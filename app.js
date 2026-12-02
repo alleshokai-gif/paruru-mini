@@ -1110,6 +1110,7 @@ const activateMembershipContext_ = function(membershipContext) {
       matchVideosApi: callAuthenticatedMatchVideos_,
       matchVideoLinkApi: callAuthenticatedMatchVideoLink_,
       matchVideoThumbnailApi: callAuthenticatedMatchVideoThumbnail_,
+      studySapuriApi: callAuthenticatedStudySapuri_,
       shoppingApi: callAuthenticatedShopping_,
       nurseOkanCommentApi: callNurseOkanComment_,
       petHealthApi: callAuthenticatedPetHealth_,
@@ -1123,6 +1124,7 @@ const activateMembershipContext_ = function(membershipContext) {
       || new URLSearchParams(globalThis.location?.search || "").get("familyScheduleSignage") === "1")
       && isViewAllowed_("family-schedules")) activeView = "family-schedules";
   if (globalThis.location?.hash === "#match-videos" && isViewAllowed_("match-videos")) activeView = "match-videos";
+  if (globalThis.location?.hash === "#study-sapuri" && isViewAllowed_("study-sapuri")) activeView = "study-sapuri";
   if (globalThis.location?.hash === "#shopping" && isViewAllowed_("shopping")) activeView = "shopping";
   if (globalThis.location?.hash === "#location-history" && isViewAllowed_("location-history")) activeView = "location-history";
   const initialViewLoad = switchView(activeView);
@@ -1971,7 +1973,7 @@ async function switchView(viewName) {
   if (!resolvedView) return;
   activeView = resolvedView;
   if (resolvedView !== "match-videos") document.dispatchEvent(new CustomEvent("match-videos:closed"));
-  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos"];
+  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri"];
   if (standaloneHashes.includes(resolvedView) || standaloneHashes.includes(globalThis.location?.hash?.slice(1))) {
     const hash = standaloneHashes.includes(resolvedView) ? "#" + resolvedView : "";
     globalThis.history?.replaceState?.(globalThis.history?.state ?? null, "", `${globalThis.location?.pathname || ""}${globalThis.location?.search || ""}${hash}`);
@@ -2005,6 +2007,13 @@ async function switchView(viewName) {
   if (resolvedView === "match-videos") {
     const pending = [];
     document.dispatchEvent(new CustomEvent("match-videos:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
+    await Promise.allSettled(pending);
+    window.scrollTo({top:0,behavior:"instant"});
+    return;
+  }
+  if (resolvedView === "study-sapuri") {
+    const pending = [];
+    document.dispatchEvent(new CustomEvent("study-sapuri:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
     await Promise.allSettled(pending);
     window.scrollTo({top:0,behavior:"instant"});
     return;
@@ -5588,6 +5597,8 @@ function isViewAllowed_(viewName) {
   if (viewName === "family-schedules" || viewName === "shopping" || viewName === "match-videos") return isViewAllowed_("home")
     && ["admin", "guardian", "self_record"].includes(activeMembershipContext?.role);
   if (viewName === "kaz-os" && activeMembershipContext?.role !== "admin") return false;
+  // Child study data: the server additionally requires the canonical Home.
+  if (viewName === "study-sapuri") return activeMembershipContext?.role === "admin" && isViewAllowed_("home");
   return appAuthenticationState === "active_member"
     && Array.isArray(activeMembershipContext?.allowedViews)
     && activeMembershipContext.allowedViews.includes(String(viewName || ""));
@@ -5878,6 +5889,23 @@ async function callMatchVideoRead_(payload, options = {}) {
   try { return await Promise.race([callHomeControlApi(payload, {signal:controller.signal,onRequestStart:options.onRequestStart}),deadline]); }
   catch(error){if(controller.signal.aborted)throw createHomeControlError("MATCH_VIDEOS_TIMEOUT");throw error;}
   finally { clearTimeout(timer);controller.signal.removeEventListener("abort",onAbort); }
+}
+
+// One authenticated Mini POST; no client spreadsheet, member or Home fields.
+async function callAuthenticatedStudySapuri_() {
+  if (appAuthenticationState !== "active_member") throw createHomeControlError("UNAUTHENTICATED");
+  if (!isViewAllowed_("study-sapuri")) throw createHomeControlError("FORBIDDEN");
+  const membership = activeMembershipContext;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const data = await callHomeControlApi({ action: "studySapuriLearning.get" }, { signal: controller.signal });
+    if (appAuthenticationState !== "active_member" || activeMembershipContext !== membership) throw createHomeControlError("UNAUTHENTICATED");
+    return data;
+  } catch (error) {
+    if (controller.signal.aborted) throw createHomeControlError("STUDY_SAPURI_TIMEOUT");
+    throw error;
+  } finally { clearTimeout(timer); }
 }
 
 async function callAuthenticatedFamilySchedule_(payload) {

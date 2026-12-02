@@ -75,6 +75,11 @@ function doPost(e) {
       return handballMatchVideos_(body);
     }
 
+    // Single authenticated POST route; there is intentionally no doGet variant.
+    if (action === 'studySapuriLearning.get') {
+      return studySapuriLearning_(body);
+    }
+
     if (action === 'auth.config.get') {
       recordCodeTransport_(transportTrace, 'CONFIG_READ_START', { outcome: 'progress' });
       const config = getFirebasePublicAuthConfig_();
