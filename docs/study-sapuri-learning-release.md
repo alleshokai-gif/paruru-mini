@@ -51,10 +51,10 @@ PWA側も `isViewAllowed_("study-sapuri")` を admin + Home に限定（表示�
 - Mini `PALURU_MINI_BUILD_ID`: `mini-20261202-study-sapuri-v1`
 - Service WorkerはJS/CSSのみ追加。API responseはPOSTのためcacheされない。PWAはデータをメモリのみに保持し、lockで破棄。
 
-## Release前提（Human）
+## Release前提
 
 1. Script Property `STUDY_SAPURI_SNAPSHOT_SPREADSHEET_ID` の設定（値は記録しない）
-2. `clasp push` 後、GAS Web App deploymentの更新（Human専用操作）
+2. 本番版と編集HEADを照合し、スタサプ差分だけを含む不変版を作って読み戻す。リリース許可の範囲で既存deploymentの版のみを切り替え、URL・実行者・アクセス設定は維持する。未認証POSTの拒否と空のデータを確認してからPWAを公開する。
 3. 実機受入: admin端末でメニュー表示・4指標・日別・単元・バッジ表示、390px幅で横スクロールなし、guardian/self_record端末でメニュー非表示かつAPIが `FORBIDDEN`
 
 ## Rollback
