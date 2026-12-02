@@ -776,7 +776,7 @@ function publicMiniAgentTrace_(trace) {
   };
 }
 
-const PALURU_MINI_BUILD_ID = 'mini-20261031-family-schedules-v1';
+const PALURU_MINI_BUILD_ID = 'mini-20261202-study-sapuri-v1';
 
 function logMiniAgentTrace_(event, trace, details) {
   const source = details || {};

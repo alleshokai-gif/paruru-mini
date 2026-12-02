@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="./features/bus/home-route.css?v=v20261012-bus-home-route-unknown-arrival-v1">
     <link rel="stylesheet" href="./features/kaz-os/personal.css?v=v20261122-kaz-six-screen-v1">
     <link rel="stylesheet" href="./features/match-videos/view.css?v=v20261124-match-videos-load-v2">
+    <link rel="stylesheet" href="./features/study/view.css?v=v20261202-study-sapuri-v1">
     <link rel="stylesheet" href="./features/family-schedules/view.css?v=v20261101-work-time-fit-v3">
     <link rel="stylesheet" href="./features/shopping/view.css?v=v20261120-supermarket-shopping-v1">
   </head>
@@ -167,6 +168,17 @@
       </section>
       <section id="matchVideosView" class="app-view" data-view="match-videos" hidden>
         <div id="matchVideosRoot"></div>
+      </section>
+      <section id="studySapuriView" class="app-view" data-view="study-sapuri" hidden>
+        <div class="view-header">
+          <h1>スタサプ学習</h1>
+          <button class="secondary-button" type="button" id="studySapuriBack">ホームへ</button>
+        </div>
+        <section id="studySapuriPanel" aria-label="スタサプ学習の記録" aria-busy="false">
+          <div class="study-sapuri-actions"><button id="studySapuriReload" type="button">再読み込み</button></div>
+          <p id="studySapuriStatus" role="status" aria-live="polite"></p>
+          <div id="studySapuriContent"></div>
+        </section>
       </section>
       <section id="familySchedulesView" class="app-view" data-view="family-schedules" hidden>
         <div class="view-header">
@@ -574,8 +586,8 @@
       <div id="familyInboxReviewCandidates" class="family-inbox-review-candidates"></div>
     </dialog>
 
-    <script src="./build.js?v=v20261124-match-videos-load-v2" defer></script>
-    <script src="./features/navigation/config.js?v=v20261121-cashflow-menu-v1" defer></script>
+    <script src="./build.js?v=v20261202-study-sapuri-v1" defer></script>
+    <script src="./features/navigation/config.js?v=v20261202-study-sapuri-v1" defer></script>
     <script src="./features/transport/diagnostics.js?v=v20260925-dynamic-daily-planning-v2" defer></script>
     <script src="./features/transport/read-v2-config.js?v=v20261105-autonomous-history-v1" defer></script>
     <script src="./features/kaz-os/autonomous-work.js?v=v20261122-kaz-six-screen-v1" defer></script>
@@ -588,7 +600,8 @@
     <script src="./features/match-videos/media.js?v=v20261124-match-videos-load-v2" defer></script>
     <script src="./features/match-videos/page.js?v=v20261124-match-videos-load-v2" defer></script>
     <script src="./features/match-videos/integration.js?v=v20261124-match-videos-load-v2" defer></script>
-    <script src="./app.js?v=v20261124-match-videos-load-v2" defer></script>
+    <script src="./app.js?v=v20261202-study-sapuri-v1" defer></script>
+    <script src="./features/study/page.js?v=v20261202-study-sapuri-v1" defer></script>
     <script src="./features/shopping/supermarket-poc.js?v=v20261120-supermarket-shopping-v1" defer></script>
     <script src="./features/shopping/page.js?v=v20261120-supermarket-shopping-v1" defer></script>
     <script src="./features/family-schedules/page.js?v=v20261106-family-schedule-refresh-v1" defer></script>
