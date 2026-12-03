@@ -2,6 +2,7 @@ import { GoogleAuth } from 'google-auth-library';
 import { pathToFileURL } from 'node:url';
 import { PREORIGIN_HEADERS, PREORIGIN_RAW_SHEET } from './preorigin-schema.js';
 import { PREORIGIN_SCHEDULER_CONFIG } from './preorigin-scheduler.js';
+import { listDayExecutions } from './preorigin-executions.js';
 import { preoriginEvaluatorConfig } from './preorigin-evaluator-config.js';
 import { evaluatePreoriginCanary } from './preorigin-evaluator.js';
 import { createPreoriginDailyStore } from './preorigin-evaluator-sheets.js';
@@ -16,13 +17,13 @@ const dayBounds = (date) => ({
   end: new Date(Date.parse(`${date}T00:00:00+09:00`) + 24 * 3600 * 1000).toISOString()
 });
 
-async function paged(client, requestForPage, key) {
+async function paged(client, requestForPage, key, stream) {
   const rows = []; let token = '';
   for (let page = 0; page < MAX_PAGES; page++) {
     const response = await requestForPage(token), values = response.data?.[key] || [];
     rows.push(...values); token = response.data?.nextPageToken || ''; if (!token) return rows;
   }
-  throw Error('PREORIGIN_EVALUATOR_PAGE_LIMIT');
+  throw Error(`PREORIGIN_EVALUATOR_${stream}_PAGE_LIMIT`);
 }
 
 async function schedulerResources(client, config) {
@@ -31,17 +32,10 @@ async function schedulerResources(client, config) {
   })).data));
 }
 
-async function loggingEntries(client, { project, filter }) {
+async function loggingEntries(client, { project, filter, stream }) {
   return paged(client, (pageToken) => client.request({ url: 'https://logging.googleapis.com/v2/entries:list',
     method: 'POST', data: { resourceNames: [`projects/${project}`], filter, orderBy: 'timestamp asc',
-      pageSize: 1000, ...(pageToken ? { pageToken } : {}) } }), 'entries');
-}
-
-async function executionRows(client, config) {
-  const base = `https://run.googleapis.com/v2/projects/${config.project}/locations/${config.region}/jobs/${config.sourceJob}/executions`;
-  return paged(client, (pageToken) => client.request({
-    url: `${base}?pageSize=100${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`
-  }), 'executions');
+      pageSize: 1000, ...(pageToken ? { pageToken } : {}) } }), 'entries', stream);
 }
 
 async function rawValues(client, spreadsheetId) {
@@ -65,8 +59,9 @@ export async function startPreoriginEvaluatorJob({ env = process.env, now = () =
   const runFilter = `resource.type="cloud_run_job" AND resource.labels.job_name="${config.sourceJob}" `
     + `AND timestamp>="${bounds.start}" AND timestamp<"${bounds.end}"`;
   const [schedulerLogEntries, executions, runLogEntries, values] = await Promise.all([
-    loggingEntries(client, { project: config.project, filter: schedulerFilter }), executionRows(client, config),
-    loggingEntries(client, { project: config.project, filter: runFilter }), rawValues(client, config.spreadsheetId)
+    loggingEntries(client, { project: config.project, filter: schedulerFilter, stream: 'SCHEDULER_LOG' }),
+    listDayExecutions(client, config, bounds),
+    loggingEntries(client, { project: config.project, filter: runFilter, stream: 'RUN_LOG' }), rawValues(client, config.spreadsheetId)
   ]);
   const result = evaluatePreoriginCanary({ targetDate, evaluatedAt: new Date(now()).toISOString(),
     schedulerResources: scheduler, schedulerLogEntries, executions, runLogEntries, rawValues: values });
