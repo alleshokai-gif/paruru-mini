@@ -16,6 +16,8 @@ steps:
         import { preoriginEvaluatorConfig } from './observation/preorigin-evaluator-config.js';
         assert.equal(PREORIGIN_DAILY_SHEET, 'Bus_Preorigin_Daily');
         assert.equal(PREORIGIN_EVALUATOR_SCHEDULE.cron, '10 9 * * 1-5');
+        const { startPreoriginEvaluatorJob } = await import('./observation/preorigin-evaluator-job.js');
+        assert.equal(typeof startPreoriginEvaluatorJob, 'function');
         const config=preoriginEvaluatorConfig({PALURU_BUS_OBSERVATION_SPREADSHEET_ID:'A'.repeat(24)});
         assert.equal(config.sourceJob, 'paluru-bus-preorigin-observer');
         const [major, minor, patch] = process.versions.node.split('.').map(Number);
