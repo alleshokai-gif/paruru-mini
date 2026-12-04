@@ -179,7 +179,7 @@ test('tool-free response', () => {
     assert(options.contentType === 'text/plain;charset=utf-8', 'wrong content type');
     assert(sent.clientRequestId === clientRequestId, 'clientRequestId did not reach Agent unchanged');
     assert(!('userId' in sent) && sent.action === 'agent.chat', 'wrong upstream contract');
-    assert(sent.actor.memberUserId === 'father' && sent.actor.displayName === '父' && sent.actor.authBindingKey === 'firebase-father', 'server actor not forwarded');
+    assert(sent.actor.memberUserId === 'father' && sent.actor.displayName === '父' && sent.actor.authBindingKey === 'firebase-father' && sent.actor.deviceId === 'firebase-father', 'server actor not forwarded');
     assert(!Object.prototype.hasOwnProperty.call(sent.actor, 'userId') && !Object.prototype.hasOwnProperty.call(sent, 'pairingToken'), 'client actor or pairing token leaked downstream');
   });
   const result = post(valid({ userId: 'father', userDisplayName: '父', deviceId: 'device' }));
@@ -836,7 +836,7 @@ test('Mini persists one request deployment chain using suffixes and null version
   assert(agentRow[headers.indexOf('miniDeploymentSuffix')] === 't-96', 'Mini deployment suffix did not stamp Agent trace');
   assert(agentRow[headers.indexOf('agentDeploymentSuffix')] === 'ag48', 'Agent deployment suffix was dropped');
   assert(agentRow[headers.indexOf('osDeploymentSuffix')] === 'os34', 'OS deployment suffix was dropped');
-  assert(agentRow[headers.indexOf('miniBuildId')] === 'mini-20261005-school-print-v3-drive-inbox', 'Mini build ID was not stamped');
+  assert(agentRow[headers.indexOf('miniBuildId')] === vm.runInContext('PALURU_MINI_BUILD_ID', context), 'Mini build ID was not stamped');
   assert(agentRow[headers.indexOf('agentBuildId')] === 'agent-20260809-prepared-contract-v1', 'Agent build ID was dropped');
   assert(agentRow[headers.indexOf('osBuildId')] === 'os-20260809-build-chain-v1', 'OS build ID was dropped');
   assert(agentRow[headers.indexOf('miniVersion')] === null && agentRow[headers.indexOf('agentVersion')] === null && agentRow[headers.indexOf('osVersion')] === null, 'unverifiable versions were not null');
@@ -1047,7 +1047,7 @@ test('P0-ACTOR-SERVER-RESOLVED', () => {
   assert(readActorCalls === 1, 'server actor was not resolved exactly once');
   assert(calls === 1, 'valid paired request did not reach Agent exactly once');
   assert(sent && sent.actor.memberUserId === 'second_son' && sent.actor.role === 'self_record'
-    && sent.actor.authBindingKey === 'firebase-son', 'Agent actor was not resolved from Firebase and Home_Members');
+    && sent.actor.authBindingKey === 'firebase-son' && sent.actor.deviceId === 'firebase-son', 'Agent actor was not resolved from Firebase and Home_Members');
   assert(JSON.stringify(sent.actor.capabilities) === JSON.stringify(['home.read']), 'client capabilities replaced the server actor capability');
   assert(sent.responsePolicyId === 'concise', 'server-resolved self_record role did not select concise response policy');
   assert(sent.requestMetadata.role === undefined, 'client role entered advisory metadata');
@@ -1207,6 +1207,15 @@ test('Agent Gateway diagnostics are absent unless development mode is explicitly
   assert(!Object.prototype.hasOwnProperty.call(result, 'diagnostics'), 'production response exposed diagnostics');
 });
 
+test('Agent actor identity uses the authenticated binding, never a supplied device ID', () => {
+  const binding = 'a'.repeat(64);
+  const actor = { authBindingKey: binding, deviceId: 'untrusted', capabilities: ['home.read'] };
+  const dto = context.buildAgentActorDto_(actor);
+  assert(dto.deviceId === binding && dto.authBindingKey === binding, 'invalid Agent device identity');
+  assert(dto.capabilities !== actor.capabilities, 'capabilities must be copied');
+  assert(context.buildAgentActorDto_({ deviceId: 'untrusted' }).deviceId === '', 'missing binding must not use any fallback');
+});
+
 test('Mini emits structured request tracing without sensitive payload fields', () => {
   configure();
   mockFetch(200, agentResponse('private reply'));
@@ -1342,7 +1351,7 @@ test('agentActionConfirm resolves control actor twice before calling Agent', () 
     assert(!Object.prototype.hasOwnProperty.call(sent, 'pairingToken'), 'pairing token sent to Agent');
     assert(!Object.prototype.hasOwnProperty.call(sent, 'operation'), 'operation sent from browser to Agent');
     assert(sent.actor && sent.actor.homeId === 'home-a' && sent.actor.memberUserId === 'father'
-      && sent.actor.authBindingKey === 'firebase-father' && sent.actor.capabilities.includes('home.control'), 'server actor was not sent to Agent');
+      && sent.actor.authBindingKey === 'firebase-father' && sent.actor.deviceId === 'firebase-father' && sent.actor.capabilities.includes('home.control'), 'server actor was not sent to Agent');
     assert(!JSON.stringify(sent.actor).includes('spoofed'), 'client actor spoof reached Agent');
   });
   const result = post({
@@ -1493,7 +1502,7 @@ test('agentActionCancel resolves control actor and sends only confirmation ident
     assert(sent.confirmationId === '88888888-8888-4888-8888-888888888888', 'confirmation id missing');
     assert(sent.clientRequestId === clientRequestId, 'clientRequestId missing');
     assert(sent.actor && sent.actor.homeId === 'home-a' && sent.actor.memberUserId === 'father'
-      && sent.actor.authBindingKey === 'firebase-father' && sent.actor.capabilities.includes('home.control'), 'server actor was not sent to Agent cancel');
+      && sent.actor.authBindingKey === 'firebase-father' && sent.actor.deviceId === 'firebase-father' && sent.actor.capabilities.includes('home.control'), 'server actor was not sent to Agent cancel');
     assert(!Object.prototype.hasOwnProperty.call(sent, 'pairingToken'), 'pairing token sent to Agent');
     ['operation', 'skill', 'roomId', 'duration', 'durationMinutes', 'confirmed', 'payload'].forEach((field) => {
       assert(!Object.prototype.hasOwnProperty.call(sent, field), field + ' leaked to Agent cancel');

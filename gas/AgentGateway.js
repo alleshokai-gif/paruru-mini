@@ -150,15 +150,23 @@ function validateAgentChatInput_(body, actor) {
     // This is derived exclusively from the actor that Mini resolved on the
     // server. It is presentation policy, not client advisory metadata.
     responsePolicyId: resolveAgentResponsePolicyId_(actor),
-    actor: {
-      memberUserId: String(actor && actor.memberUserId || '').trim().slice(0, 100),
-      displayName: String(actor && actor.displayName || '').trim().slice(0, 100),
-      role: String(actor && actor.role || '').trim().slice(0, 100),
-      capabilities: Array.isArray(actor && actor.capabilities) ? actor.capabilities.slice() : [],
-      homeId: String(actor && actor.homeId || '').trim().slice(0, 200),
-      authBindingKey: String(actor && actor.authBindingKey || '').trim().slice(0, 200),
-    },
+    actor: buildAgentActorDto_(actor),
     requestMetadata: sanitizeAgentRequestMetadata_(body.requestMetadata, sessionId, clientRequestId, actor),
+  };
+}
+
+// Keep the Agent identity tied to Mini's authenticated actor, never the PWA body.
+function buildAgentActorDto_(actor) {
+  const source = actor || {};
+  const authBindingKey = String(source.authBindingKey || '').trim().slice(0, 200);
+  return {
+    memberUserId: String(source.memberUserId || '').trim().slice(0, 100),
+    displayName: String(source.displayName || '').trim().slice(0, 100),
+    role: String(source.role || '').trim().slice(0, 100),
+    capabilities: Array.isArray(source.capabilities) ? source.capabilities.slice() : [],
+    homeId: String(source.homeId || '').trim().slice(0, 200),
+    authBindingKey: authBindingKey,
+    deviceId: authBindingKey,
   };
 }
 
@@ -374,14 +382,7 @@ function validateAgentActionConfirmInput_(body, actor) {
   return {
     confirmationId: confirmationId,
     clientRequestId: clientRequestId,
-    actor: {
-      homeId: String(actor.homeId || '').trim().slice(0, 200),
-      memberUserId: String(actor.memberUserId || '').trim().slice(0, 100),
-      displayName: String(actor.displayName || '').trim().slice(0, 100),
-      role: String(actor.role || '').trim().slice(0, 100),
-      capabilities: Array.isArray(actor.capabilities) ? actor.capabilities.slice() : [],
-      authBindingKey: String(actor.authBindingKey || '').trim().slice(0, 200),
-    },
+    actor: buildAgentActorDto_(actor),
   };
 }
 
@@ -776,7 +777,7 @@ function publicMiniAgentTrace_(trace) {
   };
 }
 
-const PALURU_MINI_BUILD_ID = 'mini-20261202-study-sapuri-v1';
+const PALURU_MINI_BUILD_ID = 'mini-20261204-agent-actor-binding-v1';
 
 function logMiniAgentTrace_(event, trace, details) {
   const source = details || {};
