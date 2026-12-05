@@ -247,10 +247,42 @@ test('Gardener Phase review is sanitized, persisted in shared ledger, and remove
 
 test('Generic Candidate WORK stores one answer and a read-only CREATE_WORK proposal after exact revision checks',()=>{
   const candidate=candidateSnapshot(),harness=createHarness({root,answerEnabled:true,decisionLedgerRows:null,inboxProvider:()=>candidate});
-  harness.setupDecisionLedger();harness.resetStats();harness.props.KAZ_OS_INBOX_READ_URL='https://gateway.example/v1/inbox';harness.props.KAZ_OS_PROGRESS_READ_TOKEN='x'.repeat(40);
+  harness.setupDecisionLedger();harness.resetStats();harness.props.KAZ_OS_INBOX_READ_URL='https://gateway.example/v1/inbox';
+  harness.ctx.getKazOsProgressReadToken_=()=> 'x'.repeat(40);
   let proposalCalls=0;harness.ctx.UrlFetchApp.fetch=(url,options)=>{proposalCalls++;assert.equal(url,'https://gateway.example/v1/candidate-work-proposal');const sent=JSON.parse(options.payload);assert.equal(sent.candidate_revision,candidate.inbox_items[0].candidate_revision);assert.equal(sent.work_fields.project_id,candidate.projects[0].id);const proposal={kind:'CREATE_WORK',status:'PROPOSED',write_allowed:false,requires_separate_write_approval:true,notion_write:0,target:{project_id:sent.work_fields.project_id},proposed:{title:sent.work_fields.title,status:'READY',action_type:'ACTION',source:'CHATGPT',estimate_min:60}};return{getResponseCode:()=>200,getContentText:()=>JSON.stringify({candidate_ref:sent.candidate_ref,candidate_revision:sent.candidate_revision,candidate_origin:'CHATGPT',proposal,writes:{notion:0}})};};
   const item=candidate.inbox_items[0],result=harness.call(harness.body('admin-local',{action:'kazOs.inbox.answer',request_id:requestId(),decision_id:item.id,question_revision:item.question_revision,source_revision_references:item.source_revision_references,selected_option:'WORK',candidate_ref:item.candidate_ref,candidate_revision:item.candidate_revision,work_fields:{project_id:candidate.projects[0].id,title:item.title,status:'READY',action_type:'ACTION',source:'CHATGPT',estimate_min:60},reason:null,idempotency_key:'candidate-work-e2e-0001'}));
   assert(result.success,JSON.stringify(result));assert.equal(proposalCalls,1);assert.equal(result.data.proposal.change.kind,'GENERIC_CANDIDATE_REVIEW');assert.equal(result.data.proposal.change.apply_status,'CREATE_WORK_PROPOSAL_READY');assert.equal(result.data.proposal.change.create_work_proposal.kind,'CREATE_WORK');assert.equal(result.data.proposal.change.create_work_proposal.write_allowed,false);assert.equal(result.data.proposal.change.create_work_proposal.notion_write,0);assert.equal(result.data.answer.candidate_revision,item.candidate_revision);assert.equal(result.data.inbox.inbox_items.length,0);assert.equal(harness.rows.Kaz_OS_Decision_Ledger.length,2);
+});
+test('Generic Candidate WORK fails closed when the Secret Manager helper is unavailable', () => {
+  const candidate = candidateSnapshot();
+  const harness = createHarness({ root, answerEnabled: true, inboxProvider: () => candidate });
+  harness.setupDecisionLedger();
+  harness.props.KAZ_OS_INBOX_READ_URL = 'https://gateway.example/v1/inbox';
+  let tokenReads = 0;
+  let proposalCalls = 0;
+  harness.ctx.getKazOsProgressReadToken_ = () => {
+    tokenReads++;
+    throw harness.ctx.homeMembershipError_('KAZ_NOT_CONNECTED');
+  };
+  harness.ctx.UrlFetchApp.fetch = () => {
+    proposalCalls++;
+    throw Error('WORK_PROPOSAL_MUST_NOT_RUN');
+  };
+
+  const item = candidate.inbox_items[0];
+  const result = harness.call(harness.body('admin-local', {
+    action: 'kazOs.inbox.answer', request_id: requestId(), decision_id: item.id,
+    question_revision: item.question_revision, source_revision_references: item.source_revision_references,
+    selected_option: 'WORK', candidate_ref: item.candidate_ref, candidate_revision: item.candidate_revision,
+    work_fields: { project_id: candidate.projects[0].id, title: item.title, status: 'READY',
+      action_type: 'ACTION', source: 'CHATGPT', estimate_min: 60 },
+    reason: null, idempotency_key: 'candidate-work-secret-failure-0001',
+  }));
+  assert.equal(result.success, false);
+  assert.equal(result.error.code, 'KAZ_NOT_CONNECTED');
+  assert.equal(tokenReads, 1);
+  assert.equal(proposalCalls, 0);
+  assert.equal(harness.rows.Kaz_OS_Decision_Ledger.length, 1);
 });
 test('Generic Candidate non-WORK answer is recorded as PENDING_APPLY without calling proposal builder',()=>{
   const candidate=candidateSnapshot(),harness=createHarness({root,answerEnabled:true,decisionLedgerRows:null,inboxProvider:()=>candidate});
@@ -266,7 +298,8 @@ test('PALURU Inbox inputs from createWithAI and PWA are projected, while unrelat
   const foreign={...row,id:'00000000-0000-4000-8000-000000000999',ownerUserId:'second_son',title:'別ユーザーの入力'};
   const harness=createHarness({root,answerEnabled:true,decisionLedgerRows:null,inboxProvider:()=>base});
   harness.setupDecisionLedger();harness.resetStats();harness.ctx.readOwnedInboxItems_=()=>[row,directPwa,unrelated,foreign];
-  harness.props.KAZ_OS_INBOX_READ_URL='https://gateway.example/v1/inbox';harness.props.KAZ_OS_PROGRESS_READ_TOKEN='x'.repeat(40);
+  harness.props.KAZ_OS_INBOX_READ_URL='https://gateway.example/v1/inbox';
+  harness.ctx.getKazOsProgressReadToken_=()=> 'x'.repeat(40);
   const read=harness.call(harness.body('admin-local',{action:'kazOs.inbox.get',request_id:requestId()}));
   assert(read.success,JSON.stringify(read));
   const paluruCandidates=read.data.inbox_items.filter(entry=>entry.kind==='generic_candidate_review'&&entry.candidate_origin==='PALURU');

@@ -347,7 +347,7 @@ function buildKazOsCandidateReviewProposal_(question, request) {
         || fields.project_id == null || !fields.title) throw homeMembershipError_('KAZ_ANSWER_INVALID');
     const props = PropertiesService.getScriptProperties();
     const inboxUrl = String(props.getProperty('KAZ_OS_INBOX_READ_URL') || '');
-    const token = String(props.getProperty('KAZ_OS_PROGRESS_READ_TOKEN') || '');
+    const token = String(getKazOsProgressReadToken_() || '');
     if (!/^https:\/\/[^\s?#]+\/v1\/inbox$/.test(inboxUrl) || token.length < 32) throw homeMembershipError_('KAZ_NOT_CONNECTED');
     const body = { candidate_ref: question.candidate_ref, candidate_revision: question.candidate_revision,
       request_id: request.request_id, idempotency_key: request.idempotency_key,
