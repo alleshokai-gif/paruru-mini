@@ -1,0 +1,106 @@
+.notifications-shortcut {
+  position: absolute;
+  inset-inline-start: 12px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 1.25rem;
+}
+
+.notifications-shortcut[hidden],
+.notifications-badge[hidden],
+.notifications-view [hidden] {
+  display: none;
+}
+
+.notifications-shortcut:focus-visible {
+  outline: 3px solid var(--accent-dark, #5140a3);
+  border-radius: 8px;
+}
+
+.notifications-badge {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-end: 0;
+  min-width: 1.3em;
+  padding: 2px 4px;
+  border-radius: 1em;
+  color: white;
+  background: #5140a3;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.notifications-view h1 {
+  margin: 0 0 12px;
+  font-size: 1.5rem;
+}
+
+.notifications-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.notifications-controls p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.notifications-controls button,
+.notifications-item a {
+  min-height: 48px;
+  font-size: 1rem;
+}
+
+.notifications-item a {
+  display: inline-flex;
+  align-items: center;
+}
+
+.notifications-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notifications-item {
+  padding: 12px;
+  border: 1px solid var(--line, #ddd);
+  border-inline-start: 4px solid transparent;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.notifications-item.is-unread {
+  border-inline-start-color: var(--accent-dark, #5140a3);
+  background: var(--accent-soft, #f2efff);
+}
+
+.notifications-item h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.notifications-item time {
+  font-size: 0.875rem;
+}
+
+.notifications-item p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+
+.notifications-new {
+  margin-inline-end: 0.5em;
+  color: var(--accent-dark, #5140a3);
+  font-size: 0.875rem;
+}

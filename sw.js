@@ -1,5 +1,4 @@
-importScripts("./build.js?v=v20261202-study-sapuri-v1");
-// Release: v20261107-location-history-page
+importScripts("./build.js?v=v20261208-notify-poc-v1");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
@@ -27,6 +26,9 @@ const APP_SHELL_RUNTIME_ASSETS = [
   versioned("features/auth/firebase-auth.js"),
   versioned("features/auth/firebase-auth-runtime.js"),
   versioned("features/navigation/config.js"),
+  versioned("features/notifications/config.js"),
+  versioned("features/notifications/page.js"),
+  versioned("features/notifications/view.css"),
   versioned("features/nurse-okan/health-routine.js"),
   versioned("features/nurse-okan/nurse-okan.js"),
   versioned("features/popio-health/popio-health.js"),
@@ -103,6 +105,72 @@ self.addEventListener("message", (event) => {
     debugLog("[Paruru SW] SKIP_WAITING message");
     self.skipWaiting();
   }
+});
+
+const NOTIFICATION_LIST_URL = "./#notifications";
+const NOTIFICATION_ICON = "assets/icons/icon-192.png";
+const NOTIFICATION_ID = /^[A-Za-z0-9._:-]{8,160}$/;
+const NOTIFICATION_CATEGORIES = new Set(["dev", "school", "home", "energy", "system", "approval"]);
+const NOTIFICATION_STATUSES = new Set(["started", "completed", "failed", "needs_approval", "info"]);
+
+function isInNotificationScope(url) {
+  const scope = new URL(self.registration.scope);
+  return url.origin === scope.origin && url.pathname.startsWith(scope.pathname);
+}
+
+function notificationTarget(url) {
+  if (typeof url === "string" && url.startsWith("./")
+      && !/[\s\\]/u.test(url) && !/[\x00-\x1f\x7f]/.test(url)
+      && !/%2f|%5c/i.test(url.split(/[?#]/, 1)[0])
+      && isInNotificationScope(new URL(url, self.registration.scope))) return url;
+  return NOTIFICATION_LIST_URL;
+}
+
+function notificationData(event) {
+  try {
+    const data = event.data?.json();
+    if (typeof data?.event_id === "string" && NOTIFICATION_ID.test(data.event_id)
+        && data.tag === data.event_id
+        && NOTIFICATION_CATEGORIES.has(data.category) && NOTIFICATION_STATUSES.has(data.status)
+        && typeof data.title === "string" && data.title.trim() && [...data.title].length <= 80
+        && typeof data.body === "string" && [...data.body].length <= 200
+        && notificationTarget(data.url) === data.url) return data;
+  } catch (_) {}
+  return { title: "PALURUからのお知らせ", body: "", event_id: "", url: NOTIFICATION_LIST_URL };
+}
+
+self.addEventListener("push", (event) => {
+  const { title, body, event_id, url } = notificationData(event);
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(title, {
+      body, tag: event_id || "paluru-notification", icon: NOTIFICATION_ICON, badge: NOTIFICATION_ICON,
+      data: { url, event_id },
+    }),
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      clients.forEach((client) => client.postMessage({ type: "PALURU_NOTIFY_PUSH", event_id }));
+    }),
+  ]));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = notificationTarget(event.notification.data?.url);
+  const id = event.notification.data?.event_id;
+  const event_id = typeof id === "string" && NOTIFICATION_ID.test(id) ? id : "";
+  event.waitUntil((async () => {
+    const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const client = clients.find((item) => {
+      try { return isInNotificationScope(new URL(item.url)); } catch (_) { return false; }
+    });
+    if (client) {
+      try {
+        const focused = await client.focus();
+        (focused || client).postMessage({ type: "PALURU_NOTIFY_OPEN", url, event_id });
+        return;
+      } catch (_) {}
+    }
+    await self.clients.openWindow(new URL(url, self.registration.scope).href);
+  })());
 });
 
 self.addEventListener("fetch", (event) => {

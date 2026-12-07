@@ -16,9 +16,10 @@
   <link rel="stylesheet" href="./features/bus/home-route.css?v=v20261012-bus-home-route-unknown-arrival-v1">
     <link rel="stylesheet" href="./features/kaz-os/personal.css?v=v20261122-kaz-six-screen-v1">
     <link rel="stylesheet" href="./features/match-videos/view.css?v=v20261124-match-videos-load-v2">
-    <link rel="stylesheet" href="./features/study/view.css?v=v20261202-study-sapuri-v1">
+    <link rel="stylesheet" href="./features/study/view.css?v=v20261208-notify-poc-v1">
     <link rel="stylesheet" href="./features/family-schedules/view.css?v=v20261101-work-time-fit-v3">
     <link rel="stylesheet" href="./features/shopping/view.css?v=v20261120-supermarket-shopping-v1">
+    <link rel="stylesheet" href="./features/notifications/view.css?v=v20261208-notify-poc-v1">
   </head>
   <body>
     <div id="splash" class="splash" aria-label="Loading">
@@ -49,7 +50,9 @@
     </section>
     <header class="app-topbar" aria-label="PALURU">
       <div class="app-topbar-inner">
-        <span aria-hidden="true"></span>
+        <button id="notificationsShortcut" class="notifications-shortcut" type="button" data-target-view="notifications" data-navigation-id="notifications" aria-label="通知" hidden>
+          <span aria-hidden="true">🔔</span><span id="notificationsBadge" class="notifications-badge" hidden></span>
+        </button>
         <span class="home-wordmark">PALURU</span>
         <button id="menuToggleButton" class="menu-toggle" type="button" aria-label="メニューを開く" aria-controls="appDrawer" aria-expanded="false"><img src="./assets/icons/paw-menu.svg" alt="" aria-hidden="true"></button>
       </div>
@@ -247,6 +250,19 @@
         <div id="inboxList" class="inbox-list" aria-live="polite"></div>
       </section>
 
+      <section id="notificationsView" class="app-view notifications-view" data-view="notifications" aria-labelledby="notificationsTitle" hidden>
+        <h1 id="notificationsTitle">通知</h1>
+        <p id="notificationsStatus" role="status">ログインしてください</p>
+        <div id="notificationsControls" class="notifications-controls" hidden>
+          <p id="notificationsDeviceStatus" role="status"></p>
+          <button id="notificationsSubscribe" class="secondary-button" type="button" hidden>この端末で通知を受け取る</button>
+          <button id="notificationsUnsubscribe" class="secondary-button" type="button" hidden>この端末の通知を解除</button>
+          <button id="notificationsSendTest" class="secondary-button" type="button">テスト通知を送る</button>
+          <button id="notificationsReadAll" class="secondary-button" type="button">すべて既読</button>
+          <p id="notificationsActionStatus" role="status" hidden></p>
+        </div>
+        <ol id="notificationsList" class="notifications-list"></ol>
+      </section>
       <section id="settingsView" class="app-view" data-view="settings">
         <div class="settings-placeholder">
           <h1>&#35373;&#23450;</h1>
@@ -586,8 +602,10 @@
       <div id="familyInboxReviewCandidates" class="family-inbox-review-candidates"></div>
     </dialog>
 
-    <script src="./build.js?v=v20261202-study-sapuri-v1" defer></script>
-    <script src="./features/navigation/config.js?v=v20261202-study-sapuri-v1" defer></script>
+    <script src="./build.js?v=v20261208-notify-poc-v1" defer></script>
+    <script src="./features/navigation/config.js?v=v20261208-notify-poc-v1" defer></script>
+    <script src="./features/notifications/config.js?v=v20261208-notify-poc-v1" defer></script>
+    <script src="./features/notifications/page.js?v=v20261208-notify-poc-v1" defer></script>
     <script src="./features/transport/diagnostics.js?v=v20260925-dynamic-daily-planning-v2" defer></script>
     <script src="./features/transport/read-v2-config.js?v=v20261105-autonomous-history-v1" defer></script>
     <script src="./features/kaz-os/autonomous-work.js?v=v20261122-kaz-six-screen-v1" defer></script>
@@ -600,8 +618,8 @@
     <script src="./features/match-videos/media.js?v=v20261124-match-videos-load-v2" defer></script>
     <script src="./features/match-videos/page.js?v=v20261124-match-videos-load-v2" defer></script>
     <script src="./features/match-videos/integration.js?v=v20261124-match-videos-load-v2" defer></script>
-    <script src="./app.js?v=v20261202-study-sapuri-v1" defer></script>
-    <script src="./features/study/page.js?v=v20261202-study-sapuri-v1" defer></script>
+    <script src="./app.js?v=v20261208-notify-poc-v1" defer></script>
+    <script src="./features/study/page.js?v=v20261208-notify-poc-v1" defer></script>
     <script src="./features/shopping/supermarket-poc.js?v=v20261120-supermarket-shopping-v1" defer></script>
     <script src="./features/shopping/page.js?v=v20261120-supermarket-shopping-v1" defer></script>
     <script src="./features/family-schedules/page.js?v=v20261106-family-schedule-refresh-v1" defer></script>
