@@ -3,7 +3,10 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const test = require('node:test');
 const vm = require('node:vm');
+const personal = require('../features/kaz-os/personal');
+const { create } = require('./fixtures/kaz-v3-component-parity');
 
 const root = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'features', 'kaz-os', 'navigation.js'), 'utf8');
@@ -49,7 +52,13 @@ function createHarness(options = {}) {
     removeAttribute() {},
   }));
   const makeElement = tag => ({ tagName: tag, children: [], dataset: {}, classList: { add() {} },
+    get ownerDocument() { return context.document; },
     setAttribute() {}, append(...items) { this.children.push(...items); }, appendChild(item) { this.children.push(item); }, prepend(...items) { this.children.unshift(...items); },
+    querySelectorAll(tagName) { return this.children.flatMap(node => [
+      ...(node.tagName === tagName ? [node] : []), ...node.querySelectorAll(tagName),
+    ]); },
+    querySelector(tagName) { return this.querySelectorAll(tagName)[0] || null; },
+    addEventListener(name, handler) { this[`on${name}`] = handler; },
     replaceChildren(...items) { this.children = [...items]; } });
   const content = makeElement('div');
   content.textContent = '';
@@ -65,7 +74,7 @@ function createHarness(options = {}) {
 
   const context = {
     console,
-    Date,
+    Date: options.Date || Date,
     Error,
     Object,
     Number,
@@ -96,7 +105,7 @@ function createHarness(options = {}) {
       constructor(type, options = {}) { this.type = type; this.detail = options.detail; }
     },
     AbortController,
-    setTimeout,
+    setTimeout: options.setTimeout || setTimeout,
     clearTimeout,
     KAZ_OS_READ_TIMEOUT_MS: 8000,
     KAZ_OS_READ_RETRY_DELAY_MS: 0,
@@ -116,11 +125,15 @@ function createHarness(options = {}) {
       return snapshot.component_data.today;
     } },
     KazPersonalView: {
+      todayConfirmations: personal.todayConfirmations,
       route(hash) {
         if (hash === '#kaz-os/work') return { page: 'work', id: null };
         return { page: 'today', id: null };
       },
-      render(host, selection, data) { rendered.push({ host, selection, data }); },
+      render(host, selection, data, now, viewOptions) {
+        rendered.push({ host, selection, data });
+        if (options.renderPersonal) personal.render(host, selection, data, now ?? context.Date.now(), viewOptions);
+      },
     },
     PALURUTransportDiagnostics: {
       start: (requestClass, action) => ({ requestClass, action }),
@@ -156,6 +169,7 @@ function createHarness(options = {}) {
         if (typeof options.dashboardApi === 'function') return options.dashboardApi();
         return { component_data: { today: { sources: {}, today: {} } } };
       },
+      kazOsInboxAnswerApi: options.answerApi,
     },
   }));
 
@@ -183,7 +197,7 @@ function createHarness(options = {}) {
   };
 }
 
-(async () => {
+test('existing TODAY navigation, partial display and bounded retry', async () => {
   const drawer = createHarness();
   drawer.authenticate();
   drawer.openFromDrawer();
@@ -268,8 +282,95 @@ function createHarness(options = {}) {
     'the timeout remains a retry diagnostic and the second attempt is successful');
   assert.equal(retried, recoveredPayload, 'the retained v2/GAS route must return its retry result');
 
-  console.log('PASS Kaz TODAY uses Snapshot read and retained v2/GAS retry remains bounded');
-})().catch(error => {
-  console.error(error);
-  process.exitCode = 1;
+});
+
+async function openGardenerToday(readDashboard, answerApi) {
+  const { dashboard } = create();
+  const plan = dashboard.component_data.today;
+  let tick;
+  const screen = createHarness({
+    Date: class TodayFixtureDate extends Date {
+      constructor(...args) { super(...(args.length ? args : [TodayFixtureDate.now()])); }
+      static now() { return Date.parse('2026-10-09T14:30:00+09:00'); }
+    },
+    renderPersonal: true,
+    dashboardApi: () => readDashboard(dashboard),
+    todayApi: async () => plan,
+    answerApi,
+    setTimeout(callback, delay) { if (delay === 60000) tick = callback; },
+  });
+  screen.authenticate();
+  screen.openFromDrawer();
+  await screen.settle();
+  return { screen, plan, host: screen.context.document.getElementById('kazPersonalContent'), tick };
+}
+
+function markup({ tagName, className, textContent, dataset, children }) {
+  return { tagName, className, textContent, dataset, children: children.map(markup) };
+}
+
+test('normal TODAY shows pending Gardener choices and keeps the answer UI across planner redraw', async () => {
+  const item = { id: 'gardener-review-fixture', short_title: 'Saved Gardener review fixture',
+    kind: 'GARDENER_IMPROVEMENT', contract: 'gardener-phase-review-1', decision_status: 'pending',
+    question_revision: 'question-sha256:' + 'a'.repeat(64),
+    source_revision_references: { projects: 'fixture:projects' },
+    answer_contract: { choices: ['ACCEPT', 'REJECT', 'HOLD'].map(value => ({ value })) } };
+  let submitted;
+  let confirmAnswer;
+  const answerResult = new Promise(resolve => { confirmAnswer = resolve; });
+  const { screen, plan, host, tick } = await openGardenerToday(async dashboard => ({ ...dashboard,
+    today: { ...dashboard.today, confirmations: [item,
+      { ...item, kind: 'human_review', short_title: 'Other review fixture' },
+      { ...item, decision_status: 'accepted', short_title: 'Answered review fixture' }] },
+  }), answer => { submitted = answer; return answerResult; });
+
+  const section = host.children.find(node => node.tagName === 'details');
+  assert.equal(section.open, true);
+  assert.equal(section.children[0].textContent, '確認待ち');
+  assert.deepEqual(section.querySelectorAll('strong').map(node => node.textContent), [item.short_title]);
+  const buttons = section.querySelectorAll('button');
+  assert.deepEqual(buttons.map(node => node.textContent), ['ACCEPT', 'REJECT', 'HOLD']);
+  assert.equal(submitted, undefined);
+  assert.equal(screen.rendered.at(-1).data, plan);
+  assert(host.querySelectorAll('h2').some(node => node.textContent === 'NOW'));
+  assert.deepEqual(screen.calls(), { dashboard: 1, today: 1 });
+
+  const answer = buttons[2].onclick();
+  const { idempotency_key, ...payload } = submitted;
+  assert.deepEqual(payload, { decision_id: item.id,
+    question_revision: item.question_revision, source_revision_references: item.source_revision_references,
+    selected_option: 'HOLD', reason: null });
+  assert.match(idempotency_key, /^gardener-/);
+  tick();
+  assert(host.children.includes(section));
+  assert(buttons.every(button => button.disabled));
+  assert.equal(screen.rendered.length, 2);
+  assert.deepEqual(screen.calls(), { dashboard: 1, today: 1 });
+  confirmAnswer({ answer: { persistence_status: 'DURABLE_PERSISTED' } });
+  await answer;
+  assert(section.querySelectorAll('p').some(node => node.textContent === '✓ 保存済み'));
+});
+
+test('missing or empty confirmations render the same normal TODAY', async () => {
+  const empty = await openGardenerToday(async dashboard => dashboard);
+  const missing = await openGardenerToday(async dashboard => {
+    delete dashboard.today.confirmations;
+    return dashboard;
+  });
+  assert.deepEqual(markup(missing.host), markup(empty.host));
+  assert.equal(empty.host.children.some(node => node.tagName === 'details'), false);
+  assert.equal(empty.screen.rendered.at(-1).data, empty.plan);
+  assert.equal(missing.screen.rendered.at(-1).data, missing.plan);
+});
+
+test('failed dashboard read preserves the existing partial TODAY view', async () => {
+  const healthy = await openGardenerToday(async dashboard => dashboard);
+  const failed = await openGardenerToday(async () => { throw Error('DIRECT_READ_FAILED'); });
+  const [summary, notice, planner] = failed.host.children;
+  assert.equal(summary.dataset.summaryState, 'unavailable');
+  assert.match(notice.textContent, /進捗情報を取得できない/);
+  assert.equal(planner.dataset.dailyPlanning, 'v2-partial');
+  assert.equal(failed.host.children.length, 3);
+  assert.deepEqual(planner.children.map(markup), healthy.screen.rendered.at(-1).host.children.map(markup));
+  assert.equal(failed.screen.rendered.at(-1).data, failed.plan);
 });

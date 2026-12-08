@@ -1453,7 +1453,20 @@
           plannerHost.dataset.dailyPlanning = 'v2';
           actionHost = document.createElement('div');
           actionHost.dataset.todayActions = 'true';
-          host.append(briefHost, plannerHost, actionHost);
+          host.append(briefHost);
+          const confirmations = snapshot?.schema_version === 'kaz-os-dashboard-v3'
+            ? snapshot.today?.confirmations : null;
+          if (!preview && Array.isArray(confirmations)) {
+            const pending = confirmations.filter(item => item?.kind === 'GARDENER_IMPROVEMENT'
+              && item.decision_status === 'pending' && item.contract === 'gardener-phase-review-1');
+            if (pending.length) {
+              // Keep answer state outside the planner's clock and progress redraws.
+              const section = globalThis.KazPersonalView.todayConfirmations(document, pending, options.answerApi);
+              section.open = true;
+              host.append(section);
+            }
+          }
+          host.append(plannerHost, actionHost);
         }
         todayFailureStage = 'TODAY_RENDER';
         globalThis.KazPersonalView.render(plannerHost, selection, data, Date.now(), options);
