@@ -176,6 +176,57 @@
     try { if (match[2]) id = decodeURIComponent(match[2]); } catch { /* Invalid URL is not an entity ID. */ }
     return { page, id };
   }
+  function todayConfirmations(doc, items, answerApi) {
+    const section = doc.createElement('details');
+    section.className = 'kp-detail';
+    const add = (tag, text, cls, parent = section) => {
+      const node = doc.createElement(tag);
+      node.textContent = text;
+      if (cls) node.className = cls;
+      parent.append(node);
+      return node;
+    };
+    add('summary', '確認待ち');
+    if (!Array.isArray(items)) add('p', '確認待ちは未観測です（0件ではありません）。', 'kp-notice');
+    else if (!items.length) add('p', '確認待ちはありません。', 'kp-muted');
+    else items.forEach(item => {
+      const row = add('article', '', 'kp-work-row');
+      add('strong', item.short_title || item.title || item.question || item.id || '確認事項', '', row);
+      if (item.kind) add('p', item.kind, 'kp-muted', row);
+      if (item.contract !== 'gardener-phase-review-1' || typeof answerApi !== 'function'
+          || !Array.isArray(item.answer_contract?.choices) || !item.answer_contract.choices.length) return;
+      const actions = add('div', '', 'kp-confirm-actions', row);
+      const status = add('p', '', 'kp-muted', row);
+      item.answer_contract.choices.forEach(choice => {
+        if (typeof choice?.value !== 'string' || !choice.value) return;
+        const button = add('button', choice.label || choice.value, 'kp-confirm-button', actions);
+        button.type = 'button';
+        button.addEventListener('click', async () => {
+          actions.querySelectorAll('button').forEach(value => { value.disabled = true; });
+          status.textContent = '保存中…';
+          try {
+            const key = 'gardener-' + (globalThis.crypto?.randomUUID?.() || String(Date.now()));
+            const result = await answerApi({
+              decision_id: item.id,
+              question_revision: item.question_revision,
+              source_revision_references: item.source_revision_references,
+              selected_option: choice.value,
+              reason: null,
+              idempotency_key: key,
+            });
+            if (!result?.answer || result.answer.persistence_status !== 'DURABLE_PERSISTED') throw Error('KAZ_PERSISTENCE_FAILED');
+            status.textContent = '✓ 保存済み';
+            actions.hidden = true;
+          } catch (error) {
+            status.textContent = '保存できませんでした。再取得して確認してください。';
+            actions.querySelectorAll('button').forEach(value => { value.disabled = false; });
+          }
+        });
+      });
+    });
+    return section;
+  }
+
   function render(host, selection, data, now = Date.now(), options = {}) {
     if (!selection || !['today', 'work', 'projects', 'capa', 'context', 'inbox'].includes(selection.page)) selection = { page: 'today', id: null };
     todayView?.dispose(host);
@@ -748,44 +799,7 @@
         }
         if (t.calendar_state?.unknown_count)
           add('p', `未分類/不明のCalendar予定 ${t.calendar_state.unknown_count}件は空き時間扱いしていません。`, 'kp-notice', overview);
-        const confirmations = fold('確認待ち');
-        if (!Array.isArray(t.confirmations)) add('p', '確認待ちは未観測です（0件ではありません）。', 'kp-notice', confirmations);
-        else if (!t.confirmations.length) add('p', '確認待ちはありません。', 'kp-muted', confirmations);
-        else (t.confirmations || []).forEach(item => {
-          const row = add('article', '', 'kp-work-row', confirmations);
-          add('strong', item.short_title || item.title || item.question || item.id || '確認事項', '', row);
-          if (item.kind) add('p', item.kind, 'kp-muted', row);
-          if (item.contract === 'gardener-phase-review-1' && typeof options.answerApi === 'function'
-              && Array.isArray(item.answer_contract?.choices) && item.answer_contract.choices.length) {
-            const actions = add('div', '', 'kp-confirm-actions', row);
-            const status = add('p', '', 'kp-muted', row);
-            item.answer_contract.choices.forEach(choice => {
-              const button = add('button', choice.label || choice.value, 'kp-confirm-button', actions);
-              button.type = 'button';
-              button.addEventListener('click', async () => {
-                actions.querySelectorAll('button').forEach(value => { value.disabled = true; });
-                status.textContent = '保存中…';
-                try {
-                  const key = 'gardener-' + (globalThis.crypto?.randomUUID?.() || String(Date.now()));
-                  const result = await options.answerApi({
-                    decision_id: item.id,
-                    question_revision: item.question_revision,
-                    source_revision_references: item.source_revision_references,
-                    selected_option: choice.value,
-                    reason: null,
-                    idempotency_key: key,
-                  });
-                  if (!result?.answer || result.answer.persistence_status !== 'DURABLE_PERSISTED') throw Error('KAZ_PERSISTENCE_FAILED');
-                  status.textContent = '✓ 保存済み';
-                  actions.hidden = true;
-                } catch (error) {
-                  status.textContent = '保存できませんでした。再取得して確認してください。';
-                  actions.querySelectorAll('button').forEach(value => { value.disabled = false; });
-                }
-              });
-            });
-          }
-        });
+        host.append(todayConfirmations(doc, t.confirmations, options.answerApi));
         add('p', `今日の3つ · ${focusCount}/3`, 'kp-muted');
       } else if (v2) {
         add('p', '確認済みの予定と、設定済みの作業可能時間を重ねて表示 · JST', 'kp-muted', head);
@@ -1448,5 +1462,5 @@
       return;
     }
   }
-  return { render, health, milestones, projectSummary, route, weekStart };
+  return { render, todayConfirmations, health, milestones, projectSummary, route, weekStart };
 });

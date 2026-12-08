@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261208-notify-poc-v1");
+importScripts("./build.js?v=v20261208-wi24-gardener-confirmations-v1");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
