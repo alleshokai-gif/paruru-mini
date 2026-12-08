@@ -824,6 +824,7 @@ function showAuthenticationState(message, state = "locked") {
     try { globalThis.PALURUBus?.setActive(false); } catch { /* Bus lifecycle must not block authentication. */ }
     try { globalThis.PALURUBusHub?.setActive(false); } catch { /* Hub lifecycle must not block authentication. */ }
     try { globalThis.PALURUBusHomeRoute?.setActive(false); } catch { /* Route decision must not block authentication. */ }
+    globalThis.PALURUNotifications?.setSession(null);
     activeMembershipContext = null;
     pendingHomeShopping = null;
     homeShoppingDraft = null;
@@ -904,7 +905,8 @@ function handleFirebaseAuthenticationState_(value) {
     return;
   }
   if (state === "signed_out") {
-    showAuthenticationState("Googleで続けてください。", "signed_out");
+    showAuthenticationState(globalThis.PALURUNotifications?.isLaunchTarget()
+      ? "通知を見るにはログインしてください。" : "Googleで続けてください。", "signed_out");
     return;
   }
   if (state === "registration_required") {
@@ -1076,6 +1078,9 @@ const activateMembershipContext_ = function(membershipContext) {
   if (authAdminLinkingSection) authAdminLinkingSection.hidden = membershipContext.role !== "admin";
   applyAllowedViews_();
   applyMembershipCapabilityVisibility_();
+  globalThis.PALURUNotifications?.setSession(isViewAllowed_("notifications")
+    ? () => appAuthenticationState === "active_member" ? firebaseAuthService?.getAuthEnvelope(false) : null
+    : null);
   document.dispatchEvent(new CustomEvent("paruru:authenticated", {
     detail: {
       context: {
@@ -1127,6 +1132,7 @@ const activateMembershipContext_ = function(membershipContext) {
   if (globalThis.location?.hash === "#study-sapuri" && isViewAllowed_("study-sapuri")) activeView = "study-sapuri";
   if (globalThis.location?.hash === "#shopping" && isViewAllowed_("shopping")) activeView = "shopping";
   if (globalThis.location?.hash === "#location-history" && isViewAllowed_("location-history")) activeView = "location-history";
+  if (globalThis.PALURUNotifications?.isLaunchTarget() && isViewAllowed_("notifications")) activeView = "notifications";
   const initialViewLoad = switchView(activeView);
   void scheduleAuthenticatedBackgroundReads_(membershipContext, initialViewLoad);
   return initialViewLoad;
@@ -1972,8 +1978,9 @@ async function switchView(viewName) {
   const resolvedView = normalizeAllowedView_(viewName);
   if (!resolvedView) return;
   activeView = resolvedView;
+  globalThis.PALURUNotifications?.setActive(resolvedView === "notifications");
   if (resolvedView !== "match-videos") document.dispatchEvent(new CustomEvent("match-videos:closed"));
-  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri"];
+  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "notifications"];
   if (standaloneHashes.includes(resolvedView) || standaloneHashes.includes(globalThis.location?.hash?.slice(1))) {
     const hash = standaloneHashes.includes(resolvedView) ? "#" + resolvedView : "";
     globalThis.history?.replaceState?.(globalThis.history?.state ?? null, "", `${globalThis.location?.pathname || ""}${globalThis.location?.search || ""}${hash}`);
@@ -1996,6 +2003,10 @@ async function switchView(viewName) {
     : resolvedView);
   showMessage("", "");
 
+  if (resolvedView === "notifications") {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    return;
+  }
   if (resolvedView === "settings" && typeof CustomEvent === "function") {
     document.dispatchEvent(new CustomEvent("paruru:settings-opened"));
   }
@@ -5592,6 +5603,7 @@ function saveUserProfileFromForm() {
 }
 
 function isViewAllowed_(viewName) {
+  if (viewName === "notifications") return isViewAllowed_("home");
   if (viewName === "location-history") return activeMembershipContext?.role === "admin" && isViewAllowed_("settings");
   // A read-only child of the existing Home permission, with the same API roles.
   if (viewName === "family-schedules" || viewName === "shopping" || viewName === "match-videos") return isViewAllowed_("home")
