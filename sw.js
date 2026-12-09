@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261210-bus-family-access-v1");
+importScripts("./build.js?v=v20261210-bus-family-access-v2");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
@@ -181,7 +181,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Bus owns freshness and explicit stale states. Never replay an API response from the PWA cache.
-  if (["/api/bus/arrivals", "/api/bus/hub", "/api/bus/journey", "/api/bus/home-route", "/api/bus/commute-route", "/api/bus/trains", "/v1/progress", "/api/kaz-os/progress"].includes(new URL(request.url).pathname)) {
+  if (["/api/bus/arrivals", "/api/bus/hub", "/api/bus/journey", "/api/bus/family-hub", "/api/bus/family-journey", "/api/bus/home-route", "/api/bus/commute-route", "/api/bus/trains", "/v1/progress", "/api/kaz-os/progress"].includes(new URL(request.url).pathname)) {
     event.respondWith(fetch(request, { cache: "no-store" }));
     return;
   }

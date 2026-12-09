@@ -71,9 +71,6 @@
   function createJourneyController(doc, root, spec, mountPoint) {
     if (root.PALURU_BUS_JOURNEY_UI_ENABLED !== true || !root.PALURUBus?.createController
       || !root.PALURUBusHub?.renderArrivalList) return null;
-    let journeySpec;
-    try { journeySpec = configuredJourneys(root); } catch { return null; }
-    if (journeySpec.id !== spec.id || journeySpec.label !== spec.label) return null;
     const status = element(doc, 'p', 'bus-journey-status', '情報を読み込み中…');
     const children = element(doc, 'div', 'bus-journey-children');
     const heading = element(doc, 'header', 'bus-hub-header');
@@ -83,6 +80,14 @@
     const controller = root.PALURUBus.createController({ hidden: () => doc.hidden,
         validateData: (data) => validate(data, spec.id),
         fetchData: async (signal) => {
+          if (spec.family) {
+            try { return validate(await root.PALURU_BUS_HOME_ROUTE_SOURCE.getJourney(spec.id, signal), spec.id); }
+            catch (error) {
+              if (!signal.aborted && ['BUS_AUTH_REQUIRED', 'BUS_MEMBER_REQUIRED'].includes(error?.message))
+                root.PALURUBusHub.setFamilyHubs([]);
+              throw error;
+            }
+          }
           const response = await root.fetch(apiUrl(root, spec.id), { method: 'GET', signal, credentials: 'omit',
             cache: 'no-store', referrerPolicy: 'no-referrer' });
           if (!response.ok) throw Error('BUS_JOURNEY_FETCH_ERROR');

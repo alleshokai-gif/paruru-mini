@@ -1,5 +1,87 @@
 {
   "schemaVersion": 1,
+  "destinationLabel": "到着地 A",
+  "railDestinationLabel": "地点 C",
+  "hubs": [
+    {
+      "id": "public-hub-a",
+      "label": "地点 A",
+      "selectorLabel": "地点 A",
+      "decisionGroups": [
+        {
+          "id": "fixture-group-1",
+          "hubId": "public-hub-a",
+          "label": "試験方面",
+          "destinations": [
+            "試験停留所"
+          ],
+          "providers": [
+            "seibu"
+          ],
+          "displayLimit": 3
+        }
+      ],
+      "sources": [
+        {
+          "provider": "seibu",
+          "sourceId": "stop_70131_to_70191",
+          "decisionGroupId": "fixture-group-1",
+          "walkMinutes": null
+        }
+      ],
+      "unresolved": []
+    },
+    {
+      "id": "public-hub-b",
+      "label": "地点 B",
+      "selectorLabel": "地点 B",
+      "decisionGroups": [
+        {
+          "id": "fixture-group-2",
+          "hubId": "public-hub-b",
+          "label": "試験方面",
+          "destinations": [
+            "試験停留所"
+          ],
+          "providers": [
+            "seibu"
+          ],
+          "displayLimit": 3
+        }
+      ],
+      "sources": [
+        {
+          "provider": "seibu",
+          "sourceId": "stop_70191_to_70131",
+          "decisionGroupId": "fixture-group-2",
+          "walkMinutes": null
+        }
+      ],
+      "unresolved": []
+    }
+  ],
+  "journeys": [
+    {
+      "id": "fixture-connection",
+      "label": "地点比較",
+      "children": [
+        {
+          "id": "option-1",
+          "hubId": "public-hub-a",
+          "decisionGroupId": "fixture-group-1",
+          "label": "地点 A",
+          "purposeLabel": "試験方面"
+        },
+        {
+          "id": "option-2",
+          "hubId": "public-hub-b",
+          "decisionGroupId": "fixture-group-2",
+          "label": "地点 B",
+          "purposeLabel": "試験方面"
+        }
+      ]
+    }
+  ],
   "rail": {
     "routes": {
       "university": {

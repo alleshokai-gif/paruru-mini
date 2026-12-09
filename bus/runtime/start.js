@@ -26,12 +26,12 @@ import { createTurnaroundObserver } from '../departure/turnaround-observer.js';
 import { createDepartureConfidence } from '../departure/confidence.js';
 import { HUBS } from '../hub/config.js';
 import { createHubService } from '../hub/service.js';
+import { validateHub } from '../hub/aggregator.js';
 import { normalizeKawasakiHubResult } from '../providers/kawasaki/hub.js';
 import { createTokyuStaticProvider } from '../providers/tokyu/static.js';
 import { createTokyuApproachSource, withTokyuApproaches } from '../providers/tokyu/approach.js';
-import { createSeibuProvider } from '../providers/seibu/provider.js';
-import { SCHOOL_TO_TACHIKAWA_SOURCE } from '../providers/seibu/config.js';
-import { JOURNEYS } from '../journey/config.js';
+import { createSeibuProvider, normalizeSeibuDirectionIds } from '../providers/seibu/provider.js';
+import { SEIBU_INBOUND_SOURCE } from '../providers/seibu/config.js';
 import { createJourneyService } from '../journey/service.js';
 import { createRailHomeRouteService } from '../rail/home-route-service.js';
 import { createCommuteRouteService } from '../rail/commute-route-service.js';
@@ -52,7 +52,7 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
   const started = performance.now(), config = runtimeConfig(env), token = config.env.ODPT_ACCESS_TOKEN;
   const p0 = read('../generated/p0-static.json');
   validateArtifact(p0, source.sourceDate);
-  const bundledSeibu = read('../generated/seibu-p2-4-static.json');
+  const bundledSeibu = normalizeSeibuDirectionIds(read('../generated/seibu-p2-4-static.json'));
   let assets = { kawasaki:{p0,journey:read('../generated/kawasaki-p2-5-static.json'),
     position:read('../generated/p1-position-static.json')},
     seibu:{artifact:bundledSeibu}, tokyu:null };
@@ -65,7 +65,8 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
   const adapter = createKawasakiAdapter({token,measure:recordStages});
   const tokyuApproach = createTokyuApproachSource();
   const store = env.BUS_SCHEDULE_BUCKET ? createScheduleStore(env.BUS_SCHEDULE_BUCKET) : null;
-  const readFamilyConfig = createFamilyConfigReader(store, env.BUS_FAMILY_CONFIG_OBJECT);
+  const readFamilyConfig = createFamilyConfigReader(store, env.BUS_FAMILY_CONFIG_OBJECT,
+    settings => current.composeFamily(settings));
   function compose(inputs) {
   const { index, position: positionArtifact } = kawasakiIndex(inputs.kawasaki);
   const queries = Object.freeze([...P0_QUERIES, ...KAWASAKI_JOURNEY_QUERIES]), providerContext = KAWASAKI_CONTEXT;
@@ -97,7 +98,7 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
   const tokyuProvider = createTokyuStaticProvider({ token,
     ...(inputs.tokyu ? {loadSnapshot:async()=>inputs.tokyu.snapshot} : {}) });
   const seibuProvider = createSeibuProvider({ artifact:inputs.seibu.artifact, token });
-  const hubService = createHubService({ hubs: HUBS, providerLoaders: {
+  const providerLoaders = {
     kawasaki: async () => {
       const { data, shadowPositions, stopSequencePositions, turnarounds } = await allKawasakiService.getArrivals({ forHub: true });
       return normalizeKawasakiHubResult(data, { index, queries,
@@ -108,8 +109,8 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
       return withTokyuApproaches(staticResult, approaches);
     },
     seibu: () => seibuProvider.getArrivals()
-  } });
-  const journeyService = createJourneyService({ journeys: JOURNEYS, hubService });
+  };
+  const hubService = createHubService({ hubs: HUBS, providerLoaders });
   let family;
   function composeFamily(settings) {
     if (family) return family;
@@ -134,10 +135,28 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
     if (Object.values(settings.commute.terminals).some(({ buses }) => buses.some(({ queryId, transferMinutes, boardingPlace }) =>
       !queries.some(query => query.id === queryId) || !Number.isFinite(transferMinutes) || !boardingPlace)))
       throw Error('BUS_FAMILY_CONFIG_INVALID');
-    family = { rail, commute, options };
+    const privateHubs = settings.hubs ?? [];
+    const journeys = settings.journeys ?? [];
+    privateHubs.forEach(validateHub);
+    const hubs = [...HUBS, ...privateHubs];
+    const hubIds = new Set(hubs.map(({ id }) => id));
+    if (journeys.some(({ id, children }) => hubIds.has(id) || children.length !== 2
+      || children.some(child => !hubs.find(hub => hub.id === child?.hubId)
+        ?.decisionGroups.some(group => group.id === child.decisionGroupId))))
+      throw Error('BUS_FAMILY_CONFIG_INVALID');
+    const familyHubService = createHubService({ hubs, providerLoaders });
+    const journeyService = journeys.length
+      ? createJourneyService({ journeys, hubService: familyHubService }) : null;
+    options.hubs = [
+      ...privateHubs.map(({ id, label, selectorLabel }) => ({ id, label, selectorLabel, kind: 'hub' })),
+      ...journeys.map(({ id, label, selectorLabel }) => ({ id, label, selectorLabel, kind: 'journey' }))
+    ];
+    options.destinationLabel = settings.destinationLabel;
+    options.railDestinationLabel = settings.railDestinationLabel;
+    family = { rail, commute, options, hubService: familyHubService, journeyService };
     return family;
   }
-  return { service, hubService, journeyService, composeFamily,
+  return { service, hubService, composeFamily,
     staticStartupMs, positionStartupMs, position, shadowPosition };
   }
   let current = compose(assets);
@@ -167,8 +186,9 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
       }
       // An older durable snapshot with the exact same GTFS hash has the
       // same trips, but predates the destination-arrival field.
+      if (provider === 'seibu') payload = { ...payload, artifact: normalizeSeibuDirectionIds(payload.artifact) };
       if (provider === 'seibu' && payload.artifact.sourceHash === bundledSeibu.sourceHash
-        && !payload.artifact.directions[SCHOOL_TO_TACHIKAWA_SOURCE].some(
+        && !payload.artifact.directions[SEIBU_INBOUND_SOURCE]?.some(
           (row) => Number.isFinite(row.scheduledArrivalSeconds))) {
         payload = {...payload,artifact:bundledSeibu};
       }
@@ -185,12 +205,12 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
     await initialRead;
   }
   const handler = createHttpHandler(() => current.service, { health: true,
-    hubServiceFactory: () => current.hubService, journeyServiceFactory: () => current.journeyService,
+    hubServiceFactory: () => current.hubService,
     authorizeFamily: createFamilyAuthorizer(env), beforeRead,
     async familyServices() {
+      await beforeRead();
       const settings = await readFamilyConfig();
       if (!settings) return null;
-      await beforeRead();
       return current.composeFamily(settings);
     },
     scheduleStatus: () => schedule?.status(fallback) ?? null });

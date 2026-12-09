@@ -1,57 +1,59 @@
-# PALURU Bus P2.4 立川・昭和第一学園 Hub PoC
+# PALURU Bus P2.4 西武バス Hub PoC
+
+Hubの定義例は合成の地点名とIDを使う。GTFSの検証結果は西武バスのProvider調査を参照。
 
 ## 1. 問題と方針
 
-利用者は「何番乗り場か」ではなく、「昭和第一学園方面へ一番早く行ける便」「立川駅へ一番早く戻れる便」を選びたい。そこで既存 P2 Hub の `decisionGroup` を再利用し、乗り場・停留所が異なる便を同じ判断単位へ集約する。
+利用者は「何番乗り場か」ではなく、「地点B方面へ一番早く行ける便」「地点Aへ一番早く戻れる便」を選びたい。そこで既存 P2 Hub の `decisionGroup` を再利用し、乗り場・停留所が異なる便を同じ判断単位へ集約する。
 
 - 既存神木本町 Hub、溝の口駅南口 Hub、P0 API は変更しない。
 - Provider は Normalized Arrival を返し、Hub Aggregator は西武固有仕様を知らない。
 - 乗り場は ranking の分割キーにせず、各便の必須表示属性とする。
-- 昭和第一学園と昭和第一学園西門は同じ判断グループへ入れるが、便ごとの乗車停留所名は明示する。
+- 地点Bと地点Bの別標柱は同じ判断グループへ入れるが、便ごとの乗車停留所名は明示する。
 - Position UI と Public departure prediction は OFF のまま。
 - Production の Hub 一覧は変更せず、追加2 Hub はローカル受入 harness だけで表示する。
 
 ## 2. Hub config
 
-### 立川駅北口 Hub
+### 地点A Hub
 
 ```json
 {
-  "id": "tachikawa-ekikitaguchi",
-  "label": "立川駅北口",
+  "id": "example-hub-a",
+  "label": "地点A",
   "decisionGroups": [
     {
-      "id": "tachikawa_showa_daiichi_gakuen",
-      "label": "昭和第一学園方面",
+      "id": "example-outbound",
+      "label": "地点B方面",
       "providers": ["seibu"],
-      "destinations": ["昭和第一学園", "昭和第一学園西門"],
+      "destinations": ["地点B", "地点Bの別標柱"],
       "displayLimit": 3
     }
   ]
 }
 ```
 
-source `tachikawa_to_showa_daiichi_gakuen` は、GTFS stop 列上で立川駅北口から昭和第一学園または昭和第一学園西門へ到達する対象便だけを返す。6・7・8・9番乗り場を同じ decision group で順位付けする。
+source `example-source-a` は、GTFS stop 列上で地点Aから地点Bまたは地点Bの別標柱へ到達する対象便だけを返す。6・7・8・9番乗り場を同じ decision group で順位付けする。
 
-### 昭和第一学園 Hub
+### 地点B Hub
 
 ```json
 {
-  "id": "showa-daiichi-gakuen",
-  "label": "昭和第一学園",
+  "id": "example-hub-b",
+  "label": "地点B",
   "decisionGroups": [
     {
-      "id": "showa_daiichi_gakuen_tachikawa",
-      "label": "立川駅方面",
+      "id": "example-inbound",
+      "label": "地点A方面",
       "providers": ["seibu"],
-      "destinations": ["立川駅北口"],
+      "destinations": ["地点A"],
       "displayLimit": 3
     }
   ]
 }
 ```
 
-source `showa_daiichi_gakuen_to_tachikawa` は、昭和第一学園 `70191-02` と昭和第一学園西門 `70181-02-15` の双方から立川駅北口着 `70131-15` へ向かう便を同じ decision group へ統合する。
+source `example-source-b` は、地点B `example-stop-b1` と地点Bの別標柱 `example-stop-b2` の双方から地点A着 `example-stop-a` へ向かう便を同じ decision group へ統合する。
 
 ## 3. データフロー
 
@@ -69,7 +71,7 @@ ODPT Seibu TripUpdates + VehiclePosition
   -> GET /api/bus/hub?id=...
 ```
 
-生成 artifact は runtime 起動時に一度だけ読む。リクエスト時に GTFS ZIP の download・展開・全件 parse は行わない。artifact は 372,176 bytes、対象 trip は立川発 657件・学校発 654件、route 13件、stop 10件だった。
+生成 artifact は runtime 起動時に一度だけ読む。リクエスト時に GTFS ZIP の download・展開・全件 parse は行わない。artifact は 372,176 bytes、対象 trip は立川発 657件・標柱70191側発 654件、route 13件、stop 10件だった。
 
 更新コマンド:
 
@@ -123,7 +125,7 @@ npm run build:seibu
 
 2026-09-14 JST の観測例。時刻で内容が変わるため、以下はデータ契約の証拠であり固定 fixture ではない。
 
-### `GET /api/bus/hub?id=tachikawa-ekikitaguchi`
+### 発着ボードAの応答例
 
 - HTTP 200 / success true
 - decision group: 1
@@ -131,7 +133,7 @@ npm run build:seibu
 - 例: 立37 6番、立38 8番、立34 7番
 - RT対象 event がない便は `static_fallback`、ETA/delay null、最速候補なし
 
-### `GET /api/bus/hub?id=showa-daiichi-gakuen`
+### 発着ボードBの応答例
 
 - HTTP 200 / success true
 - decision group: 1
@@ -145,7 +147,7 @@ npm run build:seibu
 
 | 項目 | 結果 |
 | --- | --- |
-| 「いつもの場所」に既存2 Hub + 立川駅北口 + 昭和第一学園 | PASS |
+| 停留所セレクターに既存2 Hub + 立川駅北口 + 昭和第一学園 | PASS |
 | 立川駅北口「昭和第一学園方面」1グループ | PASS |
 | 昭和第一学園「立川駅方面」1グループ | PASS |
 | 各グループ3便 | PASS |
@@ -201,7 +203,7 @@ P2.4 の変更だけを戻す場合は、Seibu provider loader と2 Hub config�
 | 西武の正規データ経路 | PASS |
 | 正式 stop / route / platform | PASS |
 | 立川発6〜9番を1 decision group | PASS |
-| 学校・西門発を1 decision group | PASS |
+| 通常停留所・別標柱発を1 decision group | PASS |
 | Static + RT Normalize | PASS |
 | Provider 障害分離 | 合成テスト PASS |
 | 390px overflow | 実ブラウザ PASS |
@@ -238,7 +240,7 @@ remote Acceptance は次を検証する。
 
 上位3便へ全乗り場が同時に出るとは限らないため、6・7・8・9番の網羅性はStatic artifact検証で確認し、remote APIでは返却便が正式集合内にあることと同一decision groupで順位付けされることを確認する。
 
-Cloud Run validation / production deploy、PWA Hub一覧の更新、公開Webアプリ更新、Android実機受入は未実施である。validation PASS前にPWAへ立川・学校Hubを追加しない。
+Cloud Run validation / production deploy、PWA Hub一覧の更新、公開Webアプリ更新、Android実機受入は未実施である。validation PASS前にPWAへ対象Hubを追加しない。
 
 ## 12. Validation remote Acceptance
 
@@ -253,7 +255,7 @@ Cloud Run validation / production deploy、PWA Hub一覧の更新、公開Webア
 | 立川駅北口 | 1 decision group×3便 PASS |
 | 昭和第一学園 | 1 decision group×3便 PASS |
 | 立川platform | 上位3便で6・7・9番を観測。8番を含む正式4乗り場の抽出・横断順位付けはStatic/合成試験 PASS |
-| 学校停留所統合 | `70191-02` と西門 `70181-02-15` を同じgroupで観測 |
+| 標柱統合 | `70191-02` と西門 `70181-02-15` を同じgroupで観測 |
 | 西武品質 | Realtime 3便、Static fallback 3便を同時観測 |
 | delay | Realtime 3便で非0 `delayMinutes` を保持。fallbackはnull |
 | Position / Public departure prediction | OFF / OFF |
@@ -277,7 +279,7 @@ Provider障害分離は、remoteで障害を注入する管理endpointを持た�
 | 既存Hub | 神木本町3 group、溝の口駅南口1 group、各3便 PASS |
 | P2.4 Hub | 立川駅北口、昭和第一学園とも1 group×3便 PASS |
 | 立川platform | 上位3便で6・7番を観測。6〜9番の正式集合・横断RankingはStatic/合成試験 PASS |
-| 学校停留所統合 | 本停留所 `70191-02` と西門 `70181-02-15` を同一responseで観測 |
+| 標柱統合 | 本停留所 `70191-02` と西門 `70181-02-15` を同一responseで観測 |
 | 西武品質 | Realtime 2便、Static fallback 4便 |
 | delay | Realtime 2便で非0 `delayMinutes` を保持。fallbackはnull |
 | Provider障害分離 | RT欠損時fallback実観測＋Provider全体失敗の合成試験 PASS |
@@ -288,7 +290,7 @@ Provider障害分離は、remoteで障害を注入する管理endpointを持た�
 
 本番revisionの `bus_request` 12件は200が11件、意図したCORS拒否403が1件。`elapsedMs` はmin 0.5 / p50 8.8 / p90 86.1 / max 212.7 ms、最大RSSは111.1 MiB。7件の処理stageでは `totalMs` p50 8.1 / max 98.8、JOIN p50 6.9 / max 14.4 ms。1回発生した外部ODPT取得は55.9 ms、RT decodeは23.7 msだった。
 
-本番API PASS後にPWA公開設定へ `tachikawa-ekikitaguchi` と `showa-daiichi-gakuen` を追加した。必要な既存Seibu表示差分は `features/bus/hub.js` のProvider名、情報品質ラベル、乗車停留所名fallbackである。Service Workerは既に `features/bus/config.js` と `features/bus/hub.js` をversion付きnetwork-first対象にしているため、asset一覧やcache戦略は変更せず、Build IDを `v20260914-bus-p2-4-tachikawa-hub-v1` へ更新した。
+本番API PASS後に当時のPWA設定へ `example-hub-a` と `example-hub-b` を追加した。必要な既存Seibu表示差分は `features/bus/hub.js` のProvider名、情報品質ラベル、乗車停留所名fallbackである。Service Workerは既に `features/bus/config.js` と `features/bus/hub.js` をversion付きnetwork-first対象にしているため、asset一覧やcache戦略は変更せず、Build IDを `v20260914-bus-p2-4-tachikawa-hub-v1` へ更新した。
 
 390px固定幅のローカル実ブラウザでは、main clientWidth/scrollWidthは390/390、Hub/decision group/rowのoverflowは0。4 Hubは `[3,3,3] / [3] / [3] / [3]` 便で表示された。30秒polling後にAPI取得が4件増え、別画面中32秒は20回のまま、Bus復帰直後に20→24回となった。ブラウザconsole error/warnは0件。
 

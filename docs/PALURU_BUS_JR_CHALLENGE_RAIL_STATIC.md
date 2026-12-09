@@ -16,11 +16,11 @@ Family-only schedules and display metadata are loaded from private configuration
 
 `PALURU_CHALLENGE_SECRET_FILE` またはサーバー環境の `ODPT_CHALLENGE_ACCESS_TOKEN` を設定した上で、`node bus/scripts/build-jr-nambu-static.js` を実行する。既存生成物と列車を比較し、追加・削除・変更が0件なら書き換えない。列車番号、発時刻、対象駅の発時刻、種別、行先の変更を確認してからPreviewを受け入れる。
 
-Previewは `bus/scripts/preview-product-acceptance.js` を使う。大学は従来のユーザー管理Static、 高校は生成済み南武線Staticを読み込む。Challenge Realtimeが取れない場合も高校列車選択はStaticで動く。Previewのバス比較は既存GTFS Staticを使い、Publicへは出さない。
+Previewは `bus/scripts/preview-product-acceptance.js` を使う。経路・列車・比較用バスは合成fixtureで供給する。実際の設定は認証済みAPIでのみ使用する。
 
 ## 未確定・安全境界
 
 - Challengeの生成物をproduction配布してよいか、運用期間や公開範囲はこのPreviewでは判定しない。
 - 土休日はSaturdayHoliday区分。平日に重なる祝日は明示的なcalendar overrideがない限り自動推測しない。Public採用前に休日指定の運用が必要。
 - 駅の着時刻がないため、乗換余裕や最速判定は発時刻を基準とする。結果に「着時刻未提供」を表示する。
-- 時刻表更新は手動・差分確認。通常の帰宅画面からTrainTimetableを毎回取得しない。
+- 時刻表更新は手動・差分確認。通常の経路比較画面からTrainTimetableを毎回取得しない。

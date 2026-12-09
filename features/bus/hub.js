@@ -145,8 +145,7 @@
     return label;
   }
 
-  function configuredHubs(root) {
-    const values = root.PALURU_BUS_HUBS;
+  function configuredHubs(root, values = root.PALURU_BUS_HUBS) {
     if (!Array.isArray(values) || !values.length) throw Error('BUS_HUB_CONFIG_INVALID');
     const ids = new Set();
     return values.map((value) => {
@@ -154,7 +153,7 @@
       const kind = value.kind == null ? 'hub' : value.kind;
       if (!['hub', 'journey'].includes(kind)) throw Error('BUS_HUB_CONFIG_INVALID');
       ids.add(value.id); return { id: value.id, label: value.label, kind,
-        selectorLabel: text(value.selectorLabel) ? value.selectorLabel : value.label };
+        ...(value.family ? { family: true } : {}), selectorLabel: text(value.selectorLabel) ? value.selectorLabel : value.label };
     });
   }
 
@@ -268,6 +267,14 @@
     return root.PALURUBus.createController({ hidden: () => doc.hidden,
       validateData: (data) => validate(data, spec.id),
       fetchData: async (signal) => {
+        if (spec.family) {
+          try { return validate(await root.PALURU_BUS_HOME_ROUTE_SOURCE.getHub(spec.id, signal), spec.id); }
+          catch (error) {
+            if (!signal.aborted && ['BUS_AUTH_REQUIRED', 'BUS_MEMBER_REQUIRED'].includes(error?.message))
+              setFamilyHubSpecs?.([]);
+            throw error;
+          }
+        }
         const response = await root.fetch(apiUrl(root, spec.id), { method: 'GET', signal, credentials: 'omit',
           cache: 'no-store', referrerPolicy: 'no-referrer' });
         if (!response.ok) throw Error('BUS_HUB_FETCH_ERROR');
@@ -283,22 +290,23 @@
       } });
   }
 
+  let setFamilyHubSpecs;
   function install(doc, root) {
     function mount() {
       if (root.PALURU_BUS_HUB_UI_ENABLED !== true || installed) return;
       const mountPoint = doc.querySelector('#busHubMount');
       if (!mountPoint || !root.PALURUBus?.createController) return;
-      let specs;
-      try { specs = configuredHubs(root); } catch {
+      let publicSpecs;
+      try { publicSpecs = configuredHubs(root); } catch {
         mountPoint.textContent = 'Hub設定を読み込めませんでした'; return;
       }
       const rootHeading = element(doc, 'header', 'bus-hub-root-header');
       const selector = element(doc, 'div', 'bus-hub-selector');
-      selector.classList.toggle('has-five', specs.length === 5);
       selector.setAttribute('role', 'tablist'); selector.setAttribute('aria-label', '表示する地点');
-      rootHeading.append(element(doc, 'p', 'bus-hub-eyebrow', 'いつもの場所'), selector);
+      rootHeading.append(element(doc, 'p', 'bus-hub-eyebrow', '停留所'), selector);
       const locations = element(doc, 'div', 'bus-hub-locations');
       const selectHub = (hubId) => {
+        if (!controllers.has(hubId)) return false;
         if (!selection.select(hubId)) return false;
         for (const [id, button] of selectorButtons) {
           const selected = id === hubId;
@@ -307,44 +315,62 @@
         }
         return true;
       };
-      specs.forEach((spec, index) => {
-        const tabId = `busHubTab-${spec.id}`, panelId = `busHubPanel-${spec.id}`;
-        const button = element(doc, 'button', 'bus-hub-selector-button', spec.selectorLabel);
-        button.type = 'button'; button.id = tabId; button.setAttribute('role', 'tab');
-        button.setAttribute('aria-controls', panelId); button.setAttribute('aria-label', `${spec.label}を表示`);
-        button.addEventListener('click', () => selectHub(spec.id));
-        button.addEventListener('keydown', (event) => {
-          let nextIndex = null;
-          if (['ArrowRight', 'ArrowDown'].includes(event.key)) nextIndex = (index + 1) % specs.length;
-          if (['ArrowLeft', 'ArrowUp'].includes(event.key)) nextIndex = (index - 1 + specs.length) % specs.length;
-          if (event.key === 'Home') nextIndex = 0;
-          if (event.key === 'End') nextIndex = specs.length - 1;
-          if (nextIndex == null) return;
-          event.preventDefault(); selectHub(specs[nextIndex].id); selectorButtons.get(specs[nextIndex].id).focus();
+      let specs = [];
+      const rebuild = (next) => {
+        const previous = selection?.selectedHubId ?? readStoredHubId(root);
+        controllers.forEach(controller => controller.setActive(false));
+        controllers.clear(); selectorButtons.clear(); locationPanels.clear();
+        selector.replaceChildren(); locations.replaceChildren();
+        specs = next;
+        selector.classList.toggle('has-five', specs.length === 5);
+        specs.forEach((spec, index) => {
+          const tabId = `busHubTab-${spec.id}`, panelId = `busHubPanel-${spec.id}`;
+          const button = element(doc, 'button', 'bus-hub-selector-button', spec.selectorLabel);
+          button.type = 'button'; button.id = tabId; button.setAttribute('role', 'tab');
+          button.setAttribute('aria-controls', panelId); button.setAttribute('aria-label', `${spec.label}を表示`);
+          button.addEventListener('click', () => selectHub(spec.id));
+          button.addEventListener('keydown', (event) => {
+            let nextIndex = null;
+            if (['ArrowRight', 'ArrowDown'].includes(event.key)) nextIndex = (index + 1) % specs.length;
+            if (['ArrowLeft', 'ArrowUp'].includes(event.key)) nextIndex = (index - 1 + specs.length) % specs.length;
+            if (event.key === 'Home') nextIndex = 0;
+            if (event.key === 'End') nextIndex = specs.length - 1;
+            if (nextIndex == null) return;
+            event.preventDefault(); selectHub(specs[nextIndex].id); selectorButtons.get(specs[nextIndex].id).focus();
+          });
+          selectorButtons.set(spec.id, button); selector.append(button);
+          const location = element(doc, 'section', 'bus-hub-location');
+          location.id = panelId; location.dataset.hubId = spec.id; location.setAttribute('role', 'tabpanel');
+          location.setAttribute('aria-labelledby', tabId);
+          const instance = spec.kind === 'journey'
+            ? root.PALURUBusJourney?.createJourneyController?.(doc, root, spec, location)
+            : createHubController(doc, root, spec, location);
+          if (!instance) { mountPoint.textContent = '地点設定を読み込めませんでした'; return; }
+          controllers.set(spec.id, instance); locationPanels.set(spec.id, location); locations.append(location);
         });
-        selectorButtons.set(spec.id, button); selector.append(button);
-        const location = element(doc, 'section', 'bus-hub-location');
-        location.id = panelId; location.dataset.hubId = spec.id; location.setAttribute('role', 'tabpanel');
-        location.setAttribute('aria-labelledby', tabId);
-        const instance = spec.kind === 'journey'
-          ? root.PALURUBusJourney?.createJourneyController?.(doc, root, spec, location)
-          : createHubController(doc, root, spec, location);
-        if (!instance) { mountPoint.textContent = '地点設定を読み込めませんでした'; return; }
-        controllers.set(spec.id, instance); locationPanels.set(spec.id, location); locations.append(location);
-      });
-      selection = createSelection({ specs, initialHubId: readStoredHubId(root),
-        activate: (hubId, value) => controllers.get(hubId).setActive(value),
-        persist: (hubId) => writeStoredHubId(root, hubId) });
-      selectHubFromRoute = selectHub;
-      const initialHubId = selection.selectedHubId;
-      for (const [id, button] of selectorButtons) {
-        const selected = id === initialHubId;
-        button.setAttribute('aria-selected', String(selected)); button.tabIndex = selected ? 0 : -1;
-        locationPanels.get(id).hidden = !selected;
-      }
+        selection = createSelection({ specs, initialHubId: previous,
+          activate: (hubId, value) => controllers.get(hubId).setActive(value),
+          persist: (hubId) => { if (publicSpecs.some(spec => spec.id === hubId)) writeStoredHubId(root, hubId); } });
+        selectHubFromRoute = selectHub;
+        const initialHubId = selection.selectedHubId;
+        for (const [id, button] of selectorButtons) {
+          const selected = id === initialHubId;
+          button.setAttribute('aria-selected', String(selected)); button.tabIndex = selected ? 0 : -1;
+          locationPanels.get(id).hidden = !selected;
+        }
+        selection.setActive(requestedActive);
+      };
+      rebuild(publicSpecs);
+      setFamilyHubSpecs = (rows) => {
+        const ids = new Set(publicSpecs.map(spec => spec.id));
+        const family = rows.filter(row => !ids.has(row.id));
+        const next = family.length
+          ? configuredHubs(root, [...publicSpecs, ...family.map(row => ({ ...row, family: true }))])
+          : publicSpecs;
+        if (JSON.stringify(next) !== JSON.stringify(specs)) rebuild(next);
+      };
       const homeRoute = doc.querySelector('#busHomeRouteMount');
       mountPoint.replaceChildren(rootHeading, ...(homeRoute ? [homeRoute] : []), locations); installed = true;
-      selection.setActive(requestedActive);
       doc.addEventListener('visibilitychange', () => controllers.forEach((value) => value.visibilityChanged()));
     }
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', mount); else mount();
@@ -353,5 +379,10 @@
     resolveSelectedHubId, createSelection,
     HUB_UI_DEFAULT_ENABLED, HUB_SELECTION_STORAGE_KEY,
     selectHub(hubId) { return selectHubFromRoute?.(hubId) ?? false; },
-    setActive(value) { requestedActive = !!value; selection?.setActive(value); } };
+    setFamilyHubs(rows) { setFamilyHubSpecs?.(rows); },
+    setActive(value) {
+      requestedActive = !!value;
+      if (!requestedActive) setFamilyHubSpecs?.([]);
+      selection?.setActive(value);
+    } };
 }));

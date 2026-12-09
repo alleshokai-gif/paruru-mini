@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { aggregateHub } from '../hub/aggregator.js';
-import { HUBS, KIBUKIHONCHO_HUB, MIZONOKUCHI_MINAMIGUCHI_HUB, NOBORITO_EKI_HUB,
-  MUKOUGAOKA_YUEN_MINAMIGUCHI_HUB } from '../hub/config.js';
+import { HUBS, KIBUKIHONCHO_HUB, MIZONOKUCHI_MINAMIGUCHI_HUB } from '../hub/config.js';
 import { normalizeHubArrival } from '../hub/model.js';
 import { rankHubArrivals } from '../hub/ranking.js';
 import { createHubService } from '../hub/service.js';
@@ -94,8 +93,7 @@ test('Kibukihoncho westbound decision group ranks mixed destinations together an
 });
 
 test('Mizonokuchi south exit config combines the three verified platforms into one decision group', () => {
-  assert.deepEqual(HUBS.map(({ id }) => id), ['kibukihoncho', 'mizonokuchi-minamiguchi',
-    'tachikawa-ekikitaguchi', 'showa-daiichi-gakuen', 'noborito-eki', 'mukougaoka-yuen-minamiguchi']);
+  assert.deepEqual(HUBS.map(({ id }) => id), ['kibukihoncho', 'mizonokuchi-minamiguchi']);
   assert.equal(MIZONOKUCHI_MINAMIGUCHI_HUB.label, '溝の口駅南口');
   assert.deepEqual(MIZONOKUCHI_MINAMIGUCHI_HUB.decisionGroups, [{
     id: 'mizonokuchi_minamiguchi_stop_184', hubId: 'mizonokuchi-minamiguchi', label: '神木本町方面',
@@ -103,19 +101,6 @@ test('Mizonokuchi south exit config combines the three verified platforms into o
   }]);
   assert.deepEqual(MIZONOKUCHI_MINAMIGUCHI_HUB.sources, [{ provider: 'kawasaki',
     sourceId: 'stop_434_to_184', decisionGroupId: 'mizonokuchi_minamiguchi_stop_184', walkMinutes: null }]);
-});
-
-test('P2.5 child Hub configs bind only verified trips through Kibukihoncho', () => {
-  assert.deepEqual(NOBORITO_EKI_HUB.decisionGroups, [{ id: 'noborito_kibukihoncho', hubId: 'noborito-eki',
-    label: '神木本町方面', destinations: ['神木本町経由'], providers: ['kawasaki'], displayLimit: 3 }]);
-  assert.deepEqual(NOBORITO_EKI_HUB.sources, [{ provider: 'kawasaki', sourceId: 'stop_362_to_184',
-    decisionGroupId: 'noborito_kibukihoncho', walkMinutes: null },
-  { provider: 'kawasaki', sourceId: 'noborito_tamagawa_to_kibukihoncho',
-    decisionGroupId: 'noborito_kibukihoncho', walkMinutes: null }]);
-  assert.deepEqual(MUKOUGAOKA_YUEN_MINAMIGUCHI_HUB.decisionGroups[0].providers, ['kawasaki', 'tokyu']);
-  assert.deepEqual(MUKOUGAOKA_YUEN_MINAMIGUCHI_HUB.sources.map((row) => `${row.provider}|${row.sourceId}`),
-    ['kawasaki|mukougaoka_to_kibukihoncho', 'tokyu|mukougaoka_to_kibukihoncho']);
-  assert.deepEqual(MUKOUGAOKA_YUEN_MINAMIGUCHI_HUB.unresolved, []);
 });
 
 test('normalized Hub model retains common fields and strips raw coordinates', () => {
@@ -193,7 +178,15 @@ test('mixed-provider Hub ranks ordinary realtime and static candidates by depart
     targetStop: { id: '184_1', name: '神木本町' }, scheduledDeparture: departure('12:07'),
     estimatedDeparture: null, effectiveDeparture: null, etaMinutes: null, delayMinutes: null,
     platform: '5番', realtimeState: 'static_fallback', departureState: 'scheduled', actionability: null });
-  const hub = aggregateHub({ hub: MUKOUGAOKA_YUEN_MINAMIGUCHI_HUB, generatedAt, providerResults: [
+  const mixedHub = {
+    id: 'fixture-hub', label: '試験停留所',
+    decisionGroups: [{ id: 'fixture-group', hubId: 'fixture-hub', label: '試験方面',
+      destinations: ['試験停留所'], providers: ['kawasaki', 'tokyu'], displayLimit: 3 }],
+    sources: ['kawasaki', 'tokyu'].map(provider => ({
+      provider, sourceId: 'mukougaoka_to_kibukihoncho', decisionGroupId: 'fixture-group'
+    }))
+  };
+  const hub = aggregateHub({ hub: mixedHub, generatedAt, providerResults: [
     { provider: 'kawasaki', arrivals: [kawasakiStatic] },
     { provider: 'tokyu', arrivals: [tokyo('tokyu-1145', '11:45'), tokyo('tokyu-1218', '12:18'),
       tokyo('tokyu-1251', '12:51')] }
@@ -206,7 +199,7 @@ test('mixed-provider Hub ranks ordinary realtime and static candidates by depart
   const kawasakiRealtime = { ...kawasakiStatic, id: 'kawasaki-mizonokuchi-realtime',
     scheduledDeparture: departure('12:02'), estimatedDeparture: departure('12:07'), etaMinutes: 27,
     delayMinutes: 5, realtimeState: 'realtime', departureState: 'realtime', actionability: 'catchable' };
-  const realtimeHub = aggregateHub({ hub: MUKOUGAOKA_YUEN_MINAMIGUCHI_HUB, generatedAt, providerResults: [
+  const realtimeHub = aggregateHub({ hub: mixedHub, generatedAt, providerResults: [
     { provider: 'kawasaki', arrivals: [kawasakiRealtime] },
     { provider: 'tokyu', arrivals: [tokyo('tokyu-1145-live-case', '11:45'), tokyo('tokyu-1218-live-case', '12:18'),
       tokyo('tokyu-1251-live-case', '12:51')] }

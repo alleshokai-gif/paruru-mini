@@ -2,12 +2,10 @@
 const originalFetch = window.fetch.bind(window);
 let requests = 0;
 window.fetch = function (url, options) {
-  if (String(url).endsWith('/api/bus/arrivals') || String(url).includes('/api/bus/hub?')
-    || String(url).includes('/api/bus/journey?')) {
+  if (String(url).endsWith('/api/bus/arrivals') || String(url).includes('/api/bus/hub?')) {
     document.querySelector('#requestCount').textContent = `API取得 ${++requests}回`;
     const scenario = document.querySelector('#scenario').value;
     if (String(url).endsWith('/api/bus/arrivals') && scenario !== 'live') return originalFetch(`/fixture/${scenario}`, options);
-    if (String(url).includes('/api/bus/journey?') && scenario === 'fixture') return originalFetch('/fixture/journey', options);
   }
   return originalFetch(url, options);
 };

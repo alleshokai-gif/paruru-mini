@@ -10,7 +10,7 @@
 | 2 | バスロケv1 | 検証済みgeometry、Position Engine | Shadow UIの部品と安全gate。Public flagはOFF |
 | 3 | 登戸駅多摩川口 | 公式GTFSのstop/trip列 | 独立query、乗り場、強調badgeをローカル実装 |
 | 4 | 未来時刻のバスと帰宅時刻 | Static stop_times、既存RT | CoreのローカルPoC。Public API未接続 |
-| 5 | 大学・高校からの帰宅比較 | 4、列車選択、出口別乗換時間 | 固定経路の比較Core/UI部品。鉄道ProviderとPublic mountは未実装 |
+| 5 | 合成入力による乗換経路の比較 | 4、列車選択、出口別乗換時間 | 固定経路の比較Core/UI部品。鉄道ProviderとPublic mountは未実装 |
 
 観測基盤の改善は2〜5のローカル実装を止めない。各機能の本番公開は、正規データの利用条件、実ブラウザ・実機受入、既存APIとの統合を別途確認して判断する。外部deploy、production設定変更、credential作成・変更は本フェーズで行わない。
 

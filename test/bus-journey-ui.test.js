@@ -10,11 +10,11 @@ const row = (id, provider) => ({ id, provider, routeLabel: provider === 'tokyu' 
   estimatedDeparture: provider === 'tokyu' ? null : NOW + 360, etaMinutes: provider === 'tokyu' ? null : 6,
   delayMinutes: null, realtimeState: provider === 'tokyu' ? 'static_only' : 'realtime', platform: provider === 'tokyu' ? '6' : '1番' });
 const group = (id, rows) => ({ id, recommendedArrivalId: rows[0].id, arrivals: rows });
-const fixture = () => ({ success: true, journeyGroupId: 'noborito-mukougaoka', journeyGroupLabel: '登戸・遊園',
+const fixture = () => ({ success: true, journeyGroupId: 'fixture-connection', journeyGroupLabel: '地点比較',
   generatedAt: NOW, attributions: [], children: [
-    { id: 'noborito', hubId: 'noborito-eki', label: '登戸駅', purposeLabel: '神木本町方面', state: 'available',
+    { id: 'noborito', hubId: 'noborito-eki', label: '登戸駅', purposeLabel: '試験方面', state: 'available',
       providers: [], decisionGroup: group('noborito_kibukihoncho', [row('n1', 'kawasaki'), row('n2', 'kawasaki'), row('n3', 'kawasaki')]) },
-    { id: 'mukougaoka', hubId: 'mukougaoka-yuen-minamiguchi', label: '向ヶ丘遊園駅南口', purposeLabel: '神木本町方面',
+    { id: 'mukougaoka', hubId: 'mukougaoka-yuen-minamiguchi', label: '向ヶ丘遊園駅南口', purposeLabel: '試験方面',
       state: 'available', providers: [], decisionGroup: group('mukougaoka_kibukihoncho',
         [row('m1', 'kawasaki'), row('m2', 'tokyu'), row('m3', 'kawasaki')]) }
   ] });
@@ -26,9 +26,8 @@ test('Journey UI stays fail-closed by default and production enables only the ve
   const html = fs.readFileSync(require.resolve('../index.html'), 'utf8');
   const sw = fs.readFileSync(require.resolve('../sw.js'), 'utf8');
   assert.match(config, /PALURU_BUS_JOURNEY_UI_ENABLED\s*=\s*true/);
-  assert.match(config, /PALURU_BUS_JOURNEYS\s*=\s*Object\.freeze\(\[/);
-  assert.match(config, /id:\s*'noborito-mukougaoka'[\s\S]*label:\s*'登戸・遊園'/);
-  assert.match(config, /id:\s*'noborito-mukougaoka'[\s\S]*kind:\s*'journey'/);
+  assert.doesNotMatch(config, /PALURU_BUS_JOURNEYS|kind:\s*'journey'/);
+  assert.match(config, /getJourney:.*\/api\/bus\/family-journey/);
   assert.match(html, /features\/bus\/journey\.css/);
   assert.match(html, /features\/bus\/journey\.js/);
   assert(html.indexOf('features/bus/journey.js') < html.indexOf('features/bus/hub.js'),
@@ -38,23 +37,20 @@ test('Journey UI stays fail-closed by default and production enables only the ve
   assert(sw.indexOf('versioned("features/bus/journey.js")') < sw.indexOf('versioned("features/bus/hub.js")'),
     'Service Worker app shell must preserve the Journey-before-Hub dependency order');
   assert.match(sw, /"\/api\/bus\/journey"/);
-  assert.match(local, /PALURU_BUS_JOURNEY_UI_ENABLED=true/);
-  assert.match(local, /noborito-mukougaoka/);
-  assert.match(local, /kind:'journey'/);
-  assert.doesNotMatch(local, /登戸・遊園連合/);
+  assert.doesNotMatch(local, /PALURU_BUS_JOURNEYS|kind:'journey'/);
 });
 
 test('Journey UI validates two independent next-three cards including mixed Mukougaoka Providers', () => {
-  const value = journey.validate(fixture(), 'noborito-mukougaoka');
+  const value = journey.validate(fixture(), 'fixture-connection');
   assert.equal(value.children.length, 2);
   assert.deepEqual(value.children.map((child) => child.decisionGroup.arrivals.length), [3, 3]);
   assert.deepEqual([...new Set(value.children[1].decisionGroup.arrivals.map((value) => value.provider))], ['kawasaki', 'tokyu']);
   assert.equal(Object.hasOwn(value, 'recommendedChildId'), false);
-  assert.throws(() => journey.validate({ ...value, journeyGroupId: 'wrong' }, 'noborito-mukougaoka'),
+  assert.throws(() => journey.validate({ ...value, journeyGroupId: 'wrong' }, 'fixture-connection'),
     /BUS_JOURNEY_RESPONSE_INVALID/);
   assert.equal(journey.apiUrl({ PALURU_BUS_API_URL: 'https://bus.example/api/bus/arrivals',
-    location: { href: 'https://paluru.example/' } }, 'noborito-mukougaoka').href,
-  'https://bus.example/api/bus/journey?id=noborito-mukougaoka');
+    location: { href: 'https://paluru.example/' } }, 'fixture-connection').href,
+  'https://bus.example/api/bus/journey?id=fixture-connection');
 });
 
 test('Journey reuses the Hub arrival renderer and keeps the 390px containment contract', () => {

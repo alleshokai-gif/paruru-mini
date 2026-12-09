@@ -1,26 +1,12 @@
-// Loopback-only product acceptance: real PALURU markup and Kawasaki GTFS, explicit synthetic rail/position input.
+// Loopback-only product acceptance: real PALURU markup with synthetic rail, bus, and position input.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, sep, extname } from 'node:path';
-import { createHomeBusLoader } from '../journey/home-bus-loader.js';
-import { compareHomeRoutes } from '../journey/home-route.js';
-import { listRailTrains } from '../rail/static-provider.js';
+import { options, trainChoices, evaluate, evaluateCommute, fixtureBoard } from './acceptance-family-fixture.js';
 import { shadowPosition } from '../position/shadow.js';
 
 const root = resolve(fileURLToPath(new URL('../../', import.meta.url)));
-const epoch = (time) => Date.parse(`2026-09-28T${time}:00+09:00`) / 1000;
-const now = epoch('18:00');
-const { rail } = JSON.parse(await readFile(new URL("../test/family-config.fixture.json", import.meta.url)));
-const { templates, transferMinutes, rushTransferMinutes, routes, artifacts } = rail;
-const trainChoices = journeyId => Object.hasOwn(artifacts, journeyId) ? listRailTrains({ trainIdKey: rail.trainIdKey, artifact: artifacts[journeyId], routes, journeyId, now }) : { trains: [] };
-const sourceIds = new Set(Object.values(templates).flatMap(places => places.flatMap(place => place.sourceIds)));
-const loadBuses = createHomeBusLoader(Object.fromEntries([...sourceIds].map((sourceId, index) => {
-  const [provider, queryId] = sourceId.split(':');
-  return [sourceId, ({ boardingAt }) => [{ provider, queryId, tripId: queryId,
-    routeLabel: '試験バス', departureAt: boardingAt + 180, estimatedArrival: boardingAt + 900 + index * 60,
-    timingQuality: 'static_only', departureState: 'scheduled', recommendable: true }]];
-})));
 let positionMode = 'safe', shadowEnabled = true;
 const artifact = Object.freeze({ approvedForShadow: true, approvedForPublic: false, geometryReady: false });
 const positionResult = () => shadowPosition({ supported: true, confidence: positionMode === 'safe' ? 0.92 : 0.4,
@@ -55,22 +41,35 @@ globalThis.PALURU_BUS_HOME_ROUTE_ENABLED=true;
 globalThis.PALURU_BUS_POSITION_SHADOW_ENABLED=${shadowEnabled};
 globalThis.PALURU_BUS_HUBS=Object.freeze([Object.freeze({id:'kibukihoncho',label:'神木本町',selectorLabel:'神木本町'})]);
 globalThis.PALURU_BUS_HOME_ROUTE_SOURCE={
+ getOptions:async()=>{const r=await fetch('/acceptance/options');if(!r.ok)throw Error('OPTIONS_UNAVAILABLE');return r.json()},
+ getHub:async(id,signal)=>{const r=await fetch('/acceptance/hub?id='+encodeURIComponent(id),{signal});if(!r.ok)throw Error('HUB_UNAVAILABLE');return r.json()},
+ getJourney:async(id,signal)=>{const r=await fetch('/acceptance/journey?id='+encodeURIComponent(id),{signal});if(!r.ok)throw Error('JOURNEY_UNAVAILABLE');return r.json()},
+ evaluateCommute:async(mode)=>{const r=await fetch('/acceptance/commute-route?mode='+encodeURIComponent(mode));if(!r.ok)throw Error('ROUTE_UNAVAILABLE');return r.json()},
  getTrainChoices:async(journeyId)=>{const r=await fetch('/acceptance/trains?journeyId='+encodeURIComponent(journeyId));if(!r.ok)throw Error('TRAIN_UNAVAILABLE');return r.json()},
  evaluate:async({journeyId,trainId})=>{const r=await fetch('/acceptance/home-route?journeyId='+encodeURIComponent(journeyId)+'&trainId='+encodeURIComponent(trainId));if(!r.ok)throw Error('ROUTE_UNAVAILABLE');return r.json()}
 };`;
 const bootstrap = `<style>#splash,#authLock,#homeView,.bottom-nav,.app-topbar,.app-drawer{display:none!important}main.app-shell,#busView{display:block!important}body{overflow:auto!important}</style>
-<div style="padding:8px;background:#fff3d0">ローカル製品受入：列車・位置は合成入力／バス時刻は公式GTFS</div>
+<div style="padding:8px;background:#fff3d0">ローカル製品受入：列車・比較用バス時刻・位置は合成入力</div>
 <script>window.addEventListener('DOMContentLoaded',()=>{const v=document.querySelector('#busView');document.querySelector('.app-shell').style.setProperty('display','block','important');v.hidden=false;v.classList.add('is-active');window.PALURUBusHub?.setActive(true);window.PALURUBusHomeRoute?.setActive(true)})</script>`;
 const server = createServer(async (request, response) => {
   try {
     if (request.method !== 'GET') return json(response, { error: 'METHOD_NOT_ALLOWED' }, 405);
     const url = new URL(request.url, 'http://127.0.0.1');
+    if (url.pathname === '/acceptance/options') return json(response, options);
+    if (['/acceptance/hub', '/acceptance/journey'].includes(url.pathname)) {
+      const board = await fixtureBoard(url.pathname.split('/').at(-1), url.searchParams.get('id'));
+      return board ? json(response, board) : json(response, { error: 'NOT_FOUND' }, 404);
+    }
+    if (url.pathname === '/acceptance/commute-route') {
+      const result = await evaluateCommute(url.searchParams.get('mode'));
+      return result ? json(response, result) : json(response, { error: 'MODE_INVALID' }, 400);
+    }
     if (url.pathname === '/acceptance/trains') return json(response, trainChoices(url.searchParams.get('journeyId')));
     if (url.pathname === '/acceptance/home-route') {
       const journeyId = url.searchParams.get('journeyId');
       const selectedTrain = trainChoices(journeyId).trains?.find((train) => train.id === url.searchParams.get('trainId'));
       if (!selectedTrain) return json(response, { error: 'TRAIN_INVALID' }, 400);
-      return json(response, await compareHomeRoutes({ journeyId, selectedTrain, templates, transferMinutes, rushTransferMinutes, loadBuses, now }));
+      return json(response, await evaluate(journeyId, selectedTrain));
     }
     if (url.pathname === '/api/bus/hub' && url.searchParams.get('id') === 'kibukihoncho') return json(response, hub());
     if (url.pathname === '/features/bus/config.js') {

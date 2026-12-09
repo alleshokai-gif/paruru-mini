@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { createHttpHandler } from '../http/handler.js';
 import { createFamilyAuthorizer } from '../runtime/family-auth.js';
 import { createFamilyConfigReader } from '../runtime/family-config.js';
+import { createHubService } from '../hub/service.js';
+import { createJourneyService } from '../journey/service.js';
 import family from './family-config.fixture.json' with { type: 'json' };
 
 const origin = 'https://app.invalid';
 const env = { ALLOWED_ORIGINS: origin, ODPT_ACCESS_TOKEN: 'synthetic' };
-const paths = ['trains?journeyId=university', 'home-route?options=1', 'commute-route?mode=option_a'];
+const paths = ['trains?journeyId=university', 'home-route?options=1', 'commute-route?mode=option_a',
+  'family-hub?id=public-hub-a', 'family-journey?id=fixture-connection'];
 const member = { sub: 'synthetic', email: 'member@example.invalid', email_verified: true,
   firebase: { sign_in_provider: 'google.com' } };
 const authEnv = { BUS_FIREBASE_PROJECT_ID: 'test-project', BUS_FAMILY_MEMBER_EMAILS: member.email };
@@ -31,9 +34,14 @@ function setup({ config = family, firebaseEnv = authEnv } = {}) {
   } }, 'private/bus/test.json');
   const handler = createHttpHandler(() => ({ getArrivals: () => ({ directions: [] }) }), {
     authorizeFamily,
+    hubServiceFactory: () => ({ hasHub: id => id === 'public', getHub: () => ({ hubLabel: '公開停留所' }) }),
     async familyServices() {
       const config = await readConfig();
-      return config && { options: { journeys: config.rail.journeys },
+      if (!config) return null;
+      const hubService = createHubService({ hubs: config.hubs, providerLoaders: {} });
+      const journeyService = createJourneyService({ journeys: config.journeys, hubService });
+      return { hubService, journeyService,
+        options: { journeys: config.rail.journeys, hubs: config.hubs.map(({ id, label }) => ({ id, label })) },
         rail: { getTrainChoices: () => ({ trains: config.rail.artifacts.university.trains }),
           stationForAlias: () => null },
         commute: { hasMode: mode => Object.hasOwn(config.commute.modes, mode),
@@ -55,7 +63,7 @@ test('family APIs reject unauthenticated and non-member callers before reading c
     assert.equal((await call(path, 'unverified')).status, 403);
   }
   assert.equal(reads(), 0);
-  assert.equal(verifications(), 9);
+  assert.equal(verifications(), paths.length * 3);
   assert.equal((await call('arrivals')).status, 200);
 });
 
@@ -90,4 +98,32 @@ test('missing membership settings or private configuration disables family route
   const missing = setup({ config: null });
   assert.equal((await missing.call(paths[0], 'member')).status, 503);
   assert.equal((await missing.call('arrivals')).status, 200);
+});
+
+test('private board selections and labels never appear on the public board routes', async () => {
+  const { call, reads } = setup();
+  assert.equal((await call('hub?id=public-hub-a')).status, 404);
+  assert.equal((await call('journey?id=fixture-connection')).status, 404);
+  assert.deepEqual(await (await call('hub?id=public')).json(), { hubLabel: '公開停留所' });
+  assert.equal(reads(), 0);
+  const board = await (await call('family-hub?id=public-hub-a', 'member')).json();
+  assert.equal(board.hubLabel, family.hubs[0].label);
+  const journey = await (await call('family-journey?id=fixture-connection', 'member')).json();
+  assert.deepEqual(journey.children.map(row => row.label), family.journeys[0].children.map(row => row.label));
+  assert.equal((await call('family-hub?id=unknown', 'member')).status, 404);
+  assert.equal((await call('family-journey?id=fixture-connection&extra=1', 'member')).status, 404);
+});
+
+test('private configuration is cached only after validation succeeds', async () => {
+  let reads = 0, valid = false;
+  const read = createFamilyConfigReader({ async read() {
+    reads++; return { body: JSON.stringify(family) };
+  } }, 'private/bus/test.json', () => {
+    if (!valid) throw Error('BUS_FAMILY_CONFIG_INVALID');
+  });
+  assert.equal(await read(), null);
+  valid = true;
+  assert.deepEqual(await read(), family);
+  assert.deepEqual(await read(), family);
+  assert.equal(reads, 2);
 });

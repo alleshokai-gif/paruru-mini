@@ -185,3 +185,14 @@ gas-bus-observation/           # 観測専用GAS日次集計
 - 原本ZIP・全線Protobuf・ODPTトークンをPWAや公開ディレクトリに置かない。
 - 不明な停留所ID・便ID・位置・遅延を推測で補完しない。
 - 公開操作はユーザー本人が行う。
+
+### Authenticated Bus boards
+
+The existing private family-config object can include `hubs` (Hub service definitions with an optional
+`selectorLabel`) and `journeys` (Journey service definitions with ordered `children` that reference Hub
+decision groups). Put family-selected station boards in `hubs` for IDs outside the public board list, including entries referenced by
+`rail.journeys[].stationHubs` and `commute.terminals[].hubId`. It can also define `destinationLabel` and
+`railDestinationLabel`. Use the synthetic test fixture for the shape. Update any persisted Seibu
+source references to `stop_70131_to_70191` and `stop_70191_to_70131`. Add the family definitions to the private object before deploying
+the matching PWA and API. Only the family options and authenticated board endpoints return those definitions'
+display data. Local and preview acceptance use the checked-in synthetic fixture.

@@ -5,14 +5,15 @@ import bindings from 'gtfs-realtime-bindings';
 import { strToU8, zipSync } from 'fflate';
 import { aggregateHub } from '../hub/aggregator.js';
 import { createHubService } from '../hub/service.js';
-import { SHOWA_DAIICHI_GAKUEN_HUB, TACHIKAWA_EKIKITAGUCHI_HUB } from '../hub/config.js';
-import { TARGET_ROUTES, STOPS, SCHOOL_TO_TACHIKAWA_SOURCE, TACHIKAWA_TO_SCHOOL_SOURCE } from '../providers/seibu/config.js';
+import family from './family-config.fixture.json' with { type: 'json' };
+import { TARGET_ROUTES, STOPS, SEIBU_INBOUND_SOURCE, SEIBU_OUTBOUND_SOURCE } from '../providers/seibu/config.js';
 import { buildSeibuPositionResearchIndex, buildSeibuStatic } from '../providers/seibu/static-build.js';
-import { buildSeibuArrivals, createSeibuProvider } from '../providers/seibu/provider.js';
+import { normalizeSeibuDirectionIds, buildSeibuArrivals, createSeibuProvider } from '../providers/seibu/provider.js';
 import { parseSeibuRealtime } from '../providers/seibu/realtime.js';
 import { seibuStopPosition } from '../providers/seibu/position.js';
 import { analyzeSeibuPositionSample, summarizeSeibuPositionObservations } from '../research/seibu-position.js';
 
+const [outboundHub, inboundHub] = family.hubs;
 const NOW = Date.parse('2026-09-14T07:00:00+09:00') / 1000;
 const UPSTREAM_STOP = 'synthetic-upstream';
 const csv = (headers, rows) => `${headers.join(',')}\r\n${rows.map((row) => headers.map((key) => row[key] ?? '').join(',')).join('\r\n')}\r\n`;
@@ -22,8 +23,8 @@ function gtfsFixture() {
     [STOPS.tachikawaPlatform6]: ['立川駅北口', '6'], [STOPS.tachikawaPlatform7Primary]: ['立川駅北口', '7'],
     [STOPS.tachikawaPlatform7Secondary]: ['立川駅北口', '7'], [STOPS.tachikawaPlatform8]: ['立川駅北口', '8'],
     [STOPS.tachikawaPlatform9]: ['立川駅北口', '9'], [STOPS.tachikawaArrival]: ['立川駅北口', ''],
-    [STOPS.schoolOutbound]: ['昭和第一学園', ''], [STOPS.schoolInbound]: ['昭和第一学園', ''],
-    [STOPS.schoolWestOutbound]: ['昭和第一学園西門', ''], [STOPS.schoolWestInbound]: ['昭和第一学園西門', ''],
+    [STOPS.stop70191Outbound]: ['昭和第一学園', ''], [STOPS.stop70191Inbound]: ['昭和第一学園', ''],
+    [STOPS.stop70181Outbound]: ['昭和第一学園西門', ''], [STOPS.stop70181Inbound]: ['昭和第一学園西門', ''],
     [UPSTREAM_STOP]: ['学園前交差点', '']
   };
   const routes = TARGET_ROUTES.map((row) => ({ route_id: row.routeId,
@@ -71,9 +72,9 @@ function artifactFixture() {
 
 test('school access keeps same-trip terminal arrival, departure prediction and walking cutoff', () => {
   const artifact = artifactFixture();
-  const row = artifact.directions[SCHOOL_TO_TACHIKAWA_SOURCE][0];
-  const access = { sourceId: SCHOOL_TO_TACHIKAWA_SOURCE, until: NOW + 3600,
-    walkMinutes: { [STOPS.schoolInbound]: 22 } };
+  const row = artifact.directions[SEIBU_INBOUND_SOURCE][0];
+  const access = { sourceId: SEIBU_INBOUND_SOURCE, until: NOW + 3600,
+    walkMinutes: { [STOPS.stop70191Inbound]: 22 } };
   const realtime = { timestamp: NOW, updates: [{
     trip: { tripId: row.tripId, routeId: row.routeId, startDate: '20260914', relationship: 0 },
     timestamp: NOW, stops: [
@@ -115,13 +116,13 @@ test('Seibu GTFS build fixes all verified 6/7/8/9 platform routes and both schoo
   const artifact = artifactFixture();
   assert.equal(artifact.stats.routeCount, 13);
   assert.deepEqual(artifact.stats.selectedTrips, {
-    [TACHIKAWA_TO_SCHOOL_SOURCE]: 13, [SCHOOL_TO_TACHIKAWA_SOURCE]: 12
+    [SEIBU_OUTBOUND_SOURCE]: 13, [SEIBU_INBOUND_SOURCE]: 12
   });
-  assert.deepEqual([...new Set(artifact.directions[TACHIKAWA_TO_SCHOOL_SOURCE].map((row) => row.platform))].sort(), ['6', '7', '8', '9']);
-  assert.ok(artifact.directions[TACHIKAWA_TO_SCHOOL_SOURCE].some((row) => row.toStopId === STOPS.schoolWestOutbound));
-  assert.ok(artifact.directions[SCHOOL_TO_TACHIKAWA_SOURCE].some((row) => row.fromStopId === STOPS.schoolWestInbound));
+  assert.deepEqual([...new Set(artifact.directions[SEIBU_OUTBOUND_SOURCE].map((row) => row.platform))].sort(), ['6', '7', '8', '9']);
+  assert.ok(artifact.directions[SEIBU_OUTBOUND_SOURCE].some((row) => row.toStopId === STOPS.stop70181Outbound));
+  assert.ok(artifact.directions[SEIBU_INBOUND_SOURCE].some((row) => row.fromStopId === STOPS.stop70181Inbound));
   assert.equal(artifact.routes['251006'].label, '系統番号なし');
-  assert.deepEqual(artifact.directions[SCHOOL_TO_TACHIKAWA_SOURCE][0].positionStops.map((stop) => stop.sequence), [3, 7, 13]);
+  assert.deepEqual(artifact.directions[SEIBU_INBOUND_SOURCE][0].positionStops.map((stop) => stop.sequence), [3, 7, 13]);
 });
 
 test('Seibu GTFS-RT retains internal GPS and reconstructs scheduled, estimated, ETA and delay', () => {
@@ -166,7 +167,7 @@ test('Seibu Provider shares its two-feed cache and falls back to static without 
 });
 
 test('Seibu stop sequence adds coarse location before the school stop without fabricating ETA', () => {
-  const artifact = artifactFixture(), row = artifact.directions[SCHOOL_TO_TACHIKAWA_SOURCE][0];
+  const artifact = artifactFixture(), row = artifact.directions[SEIBU_INBOUND_SOURCE][0];
   const vehicle = { tripId: row.tripId, routeId: row.routeId, timestamp: NOW,
     rawState: { sequence: 3, stopId: UPSTREAM_STOP, status: null } };
   const realtime = { timestamp: NOW, vehicleTimestamp: NOW, updates: [], vehicles: [vehicle] };
@@ -176,14 +177,14 @@ test('Seibu stop sequence adds coarse location before the school stop without fa
   assert.equal(inbound.etaMinutes, null);
   assert.deepEqual(inbound.position, { supported: true, fidelity: 'stop_sequence', state: 'near_stop',
     stopsAway: 1, previousStop: null, nextStop: '学園前交差点', observedAt: NOW });
-  const hub = aggregateHub({ hub: SHOWA_DAIICHI_GAKUEN_HUB, generatedAt: NOW,
+  const hub = aggregateHub({ hub: inboundHub, generatedAt: NOW,
     providerResults: [{ provider: 'seibu', arrivals }] });
   assert.equal(hub.decisionGroups[0].arrivals[0].position.supported, true);
   assert.doesNotMatch(JSON.stringify(hub), /synthetic-vehicle|"lat"|"lon"/);
 });
 
 test('Seibu coarse location rejects stale, conflicting, duplicate and already-passed vehicle evidence', () => {
-  const row = artifactFixture().directions[SCHOOL_TO_TACHIKAWA_SOURCE][0];
+  const row = artifactFixture().directions[SEIBU_INBOUND_SOURCE][0];
   const vehicle = { tripId: row.tripId, routeId: row.routeId, timestamp: NOW,
     rawState: { sequence: 3, stopId: UPSTREAM_STOP, status: null } };
   const at = (value, feedTime = NOW) => seibuStopPosition({ row, vehicle: value,
@@ -198,7 +199,7 @@ test('Seibu coarse location rejects stale, conflicting, duplicate and already-pa
   assert.equal(arrivals.find((arrival) => arrival.id.endsWith(`:${row.tripId}`)).position.supported, false);
 });
 
-const arrival = (changes = {}) => ({ id: 'seibu-a', sourceId: TACHIKAWA_TO_SCHOOL_SOURCE, provider: 'seibu',
+const arrival = (changes = {}) => ({ id: 'seibu-a', sourceId: SEIBU_OUTBOUND_SOURCE, provider: 'seibu',
   routeId: '301004', routeLabel: '立３５', destination: '東村山駅西口',
   originStop: { id: STOPS.tachikawaPlatform6, name: '立川駅北口' },
   targetStop: { id: STOPS.tachikawaPlatform6, name: '立川駅北口' },
@@ -212,26 +213,26 @@ test('Tachikawa Hub ranks 6/7/8/9 platforms as one decision and school Hub combi
   const outbound = ['6番', '7番', '8番', '9番'].map((platform, index) => arrival({ id: `out-${platform}`,
     routeId: TARGET_ROUTES[index].routeId, routeLabel: TARGET_ROUTES[index].routeLabel, platform,
     scheduledDeparture: NOW + (index + 1) * 60, estimatedDeparture: NOW + (index + 2) * 60, etaMinutes: index + 2 }));
-  const tachikawa = aggregateHub({ hub: TACHIKAWA_EKIKITAGUCHI_HUB, generatedAt: NOW,
+  const tachikawa = aggregateHub({ hub: outboundHub, generatedAt: NOW,
     providerResults: [{ provider: 'seibu', arrivals: outbound }] });
   assert.equal(tachikawa.decisionGroups.length, 1);
   assert.deepEqual(tachikawa.decisionGroups[0].arrivals.map((row) => row.platform), ['6番', '7番', '8番']);
   assert.equal(tachikawa.decisionGroups[0].recommendedArrivalId, 'out-6番');
-  const inbound = [STOPS.schoolInbound, STOPS.schoolWestInbound].map((stopId, index) => arrival({
-    id: `in-${index}`, sourceId: SCHOOL_TO_TACHIKAWA_SOURCE, destination: '立川駅北口', platform: null,
+  const inbound = [STOPS.stop70191Inbound, STOPS.stop70181Inbound].map((stopId, index) => arrival({
+    id: `in-${index}`, sourceId: SEIBU_INBOUND_SOURCE, destination: '立川駅北口', platform: null,
     originStop: { id: stopId, name: index ? '昭和第一学園西門' : '昭和第一学園' },
     targetStop: { id: stopId, name: index ? '昭和第一学園西門' : '昭和第一学園' },
     scheduledDeparture: NOW + (index + 1) * 120, estimatedDeparture: null, etaMinutes: null,
     delayMinutes: null, realtimeState: 'static_fallback', departureState: 'scheduled', actionability: null }));
-  const school = aggregateHub({ hub: SHOWA_DAIICHI_GAKUEN_HUB, generatedAt: NOW,
+  const school = aggregateHub({ hub: inboundHub, generatedAt: NOW,
     providerResults: [{ provider: 'seibu', arrivals: inbound }] });
   assert.deepEqual(school.decisionGroups[0].arrivals.map((row) => row.originStop.name), ['昭和第一学園', '昭和第一学園西門']);
 });
 
 test('Seibu failure is isolated and does not introduce Provider logic into Hub core', async () => {
-  const service = createHubService({ hubs: [TACHIKAWA_EKIKITAGUCHI_HUB], now: () => NOW,
+  const service = createHubService({ hubs: [outboundHub], now: () => NOW,
     providerLoaders: { seibu: async () => { throw new Error('private upstream message'); } } });
-  const result = await service.getHub('tachikawa-ekikitaguchi');
+  const result = await service.getHub(outboundHub.id);
   assert.equal(result.decisionGroups[0].arrivals.length, 0);
   assert.deepEqual(result.providers, [{ provider: 'seibu', state: 'unavailable', code: 'SOURCE_UNAVAILABLE', invalidCount: 0 }]);
   const hubCore = await Promise.all(['aggregator.js', 'model.js', 'ranking.js'].map((name) =>
@@ -251,10 +252,10 @@ test('Seibu runtime uses only official ODPT endpoints and keeps public Position 
 test('Seibu Position research index keeps the complete stop order outside the runtime graph', () => {
   const index = buildSeibuPositionResearchIndex(gtfsFixture());
   const outbound = index.trips['out-0'], inbound = index.trips['in-0'];
-  assert.equal(outbound.sourceId, TACHIKAWA_TO_SCHOOL_SOURCE);
+  assert.equal(outbound.sourceId, SEIBU_OUTBOUND_SOURCE);
   assert.equal(outbound.targetStopId, TARGET_ROUTES[0].outboundFrom);
   assert.deepEqual(outbound.stops.map((row) => row.sequence), [1, 7]);
-  assert.equal(inbound.sourceId, SCHOOL_TO_TACHIKAWA_SOURCE);
+  assert.equal(inbound.sourceId, SEIBU_INBOUND_SOURCE);
   assert.equal(inbound.targetStopId, TARGET_ROUTES[0].inboundFrom);
   assert.deepEqual(inbound.stops.map((row) => row.sequence), [3, 7, 13]);
 });
@@ -293,4 +294,16 @@ test('stale, contradictory and regressing Seibu sequence evidence fails safe', (
   ]);
   assert.equal(summary.sameTripPairs, 1); assert.equal(summary.sequenceRegressions, 1);
   assert.equal(summary.publicSupported, 0);
+});
+
+test('older Seibu snapshots map to neutral direction IDs by official destination stop', () => {
+  const artifact = artifactFixture();
+  const legacy = { ...artifact, directions: {
+    earlierInbound: artifact.directions[SEIBU_INBOUND_SOURCE],
+    earlierOutbound: artifact.directions[SEIBU_OUTBOUND_SOURCE]
+  } };
+  const normalized = normalizeSeibuDirectionIds(legacy);
+  assert.deepEqual(normalized.directions, artifact.directions);
+  assert.deepEqual(normalized.stats.selectedTrips, artifact.stats.selectedTrips);
+  assert.equal(normalizeSeibuDirectionIds(artifact), artifact);
 });

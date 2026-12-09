@@ -3,9 +3,15 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const ui = require('../features/bus/home-route.js');
 
+const renderDecision = (doc, mount, result) => ui.renderDecision(doc, mount, result, '到着地 A');
+const renderCommute = (doc, mount, result) => ui.renderCommute(doc, mount, result, {
+  destinationLabel: '到着地 A', railDestinationLabel: '登戸'
+});
 const epoch = (time) => Date.parse(`2026-09-28T${time}:00+09:00`) / 1000;
 function fakeDocument() {
-  return { createElement(tagName) { return { tagName, children: [], listeners: {},
+  return { createElement(tagName) { return { tagName, children: [], listeners: {}, dataset: {}, attributes: {},
+    classList: { toggle() {} },
+    setAttribute(name, value) { this.attributes[name] = value; },
     append(...children) { this.children.push(...children); },
     addEventListener(name, callback) { this.listeners[name] = callback; },
     replaceChildren(...children) { this.children = children; } }; } };
@@ -77,15 +83,15 @@ test('route decision shows station, bus, home arrival and static quality without
   const option = { stationId: 'place_d', stationLabel: 'のりば D', railStationLabel: "駅 C", stationArrivalAt: epoch('18:21'),
     departureAt: epoch('18:27'), provider: 'tokyu', routeLabel: '向０１',
     homeArrivalAt: epoch('18:39'), timingQuality: 'static_only' };
-  ui.renderDecision(doc, mount, { status: 'available', fastest: option,
+  renderDecision(doc, mount, { status: 'available', fastest: option,
     alternate: { ...option, stationId: 'station_e', stationLabel: '駅 E駅', railStationLabel: "駅 E", stationArrivalAt: epoch('18:18'),
       departureAt: epoch('18:31'), provider: 'kawasaki', routeLabel: '登０５',
       homeArrivalAt: epoch('18:44'), timingQuality: 'realtime_arrival' },
     differenceMinutes: 5, unavailablePlaces: [] });
   const text = renderedText(mount);
   assert.match(text, /時刻表上の最速候補/);
-  assert.match(text, /駅 Cで下車.*🚃 駅 C 18:21着.*↓.*🚌 18:27 東急バス 向０１.*乗り場：のりば D.*↓.*🏠 神木本町 18:39着/s);
-  assert.match(text, /駅 Eで下車.*🚃 駅 E 18:18着.*↓.*🚌 18:31 川崎市バス 登０５.*↓.*🏠 神木本町 18:44着/s);
+  assert.match(text, /駅 Cで下車.*🚃 駅 C 18:21着.*↓.*🚌 18:27 東急バス 向０１.*乗り場：のりば D.*↓.*🏠 到着地 A 18:39着/s);
+  assert.match(text, /駅 Eで下車.*🚃 駅 E 18:18着.*↓.*🚌 18:31 川崎市バス 登０５.*↓.*🏠 到着地 A 18:44着/s);
   assert.match(text, /5分差/);
   assert.doesNotMatch(text, /confidence|GPS|lat|lon|sourceId|stationTimeSource|着時刻未提供/);
   const css = fs.readFileSync(require.resolve('../features/bus/home-route.css'), 'utf8');
@@ -101,14 +107,14 @@ test('unknown-arrival boarding options stay separate from recommendations and re
   const unknown = { placeId: 'place_d', stationId: 'place_d', stationLabel: 'のりば D', railStationLabel: "駅 C",
     boardingAt: epoch('18:25'), departureAt: epoch('18:35'), provider: 'kawasaki', routeLabel: '溝１９',
     tripId: 'unknown-bus', homeArrivalAt: null, timingQuality: 'arrival_unknown', recommendable: false };
-  ui.renderDecision(doc, mount, { status: 'partial', fastest, alternate: null,
+  renderDecision(doc, mount, { status: 'partial', fastest, alternate: null,
     differenceMinutes: null, options: [fastest, unknown], unavailableSources: ['tokyu:place_d_to_kibukihoncho'] });
   const text = renderedText(mount);
   assert.match(text, /最速候補（到着時刻判明分）/);
-  assert.match(text, /最速候補.*18:31 川崎市バス 登０５.*神木本町 18:44着/s);
+  assert.match(text, /最速候補.*18:31 川崎市バス 登０５.*到着地 A 18:44着/s);
   assert.match(text, /到着時刻不明の乗車候補.*18:35 川崎市バス 溝１９.*到着時刻は不明.*最速比較・推薦の対象外/s);
   assert.match(text, /一部の経路情報を取得できませんでした/);
-  assert.doesNotMatch(text, /09:00|神木本町 null着/);
+  assert.doesNotMatch(text, /09:00|到着地 A null着/);
 });
 
 test('departure-only options remain visible when there is no rankable recommendation', () => {
@@ -116,10 +122,10 @@ test('departure-only options remain visible when there is no rankable recommenda
   const unknown = { placeId: 'place_b', stationId: 'station_e', stationLabel: '駅 E駅', railStationLabel: "駅 E",
     boardingAt: epoch('18:26'), departureAt: epoch('18:31'), provider: 'kawasaki', routeLabel: '登０５',
     tripId: 'unknown-bus', homeArrivalAt: null, timingQuality: 'arrival_unknown', recommendable: false };
-  ui.renderDecision(doc, mount, { status: 'insufficient_data', fastest: null, alternate: null,
+  renderDecision(doc, mount, { status: 'insufficient_data', fastest: null, alternate: null,
     options: [unknown], unavailablePlaces: [] });
   assert.match(renderedText(mount), /帰宅時刻を比較できません.*到着時刻不明の乗車候補.*18:31 川崎市バス 登０５.*到着時刻は不明/s);
-  assert.doesNotMatch(renderedText(mount), /09:00|神木本町 null着/);
+  assert.doesNotMatch(renderedText(mount), /09:00|到着地 A null着/);
 });
 
 test('display-only options reject invalid times, deduplicate trips, sort and cap the list', () => {
@@ -136,7 +142,7 @@ test('display-only options reject invalid times, deduplicate trips, sort and cap
     { ...option('18:08', 'invalid-boarding'), boardingAt: epoch('18:09') },
     { ...option('18:09', 'arrival-present'), homeArrivalAt: epoch('18:30') }];
   options[7] = { ...options[7], departureAt: null };
-  ui.renderDecision(doc, mount, { status: 'insufficient_data', fastest: null, alternate: null,
+  renderDecision(doc, mount, { status: 'insufficient_data', fastest: null, alternate: null,
     options, unavailablePlaces: [] });
   const text = renderedText(mount);
   assert.match(text, /18:10.*18:20.*18:30.*18:40.*18:50/s);
@@ -167,7 +173,7 @@ test('JR train choice presents station times as arrivals while preserving depart
     stationTimeSource: 'departure', railTimingQuality: 'delay_projection',
     departureAt: epoch('16:30'), provider: 'kawasaki', routeLabel: '登０５',
     homeArrivalAt: epoch('16:44'), timingQuality: 'static_only' };
-  ui.renderDecision(doc, result, { status: 'available', fastest: option,
+  renderDecision(doc, result, { status: 'available', fastest: option,
     alternate: null, differenceMinutes: null, unavailablePlaces: [] });
   assert.match(renderedText(result), /駅 Eで下車.*🚃 駅 E 16:17着・遅延に基づく見込み/s);
   assert.doesNotMatch(renderedText(result), /着時刻未提供|stationTimeSource/);
@@ -176,43 +182,43 @@ test('JR train choice presents station times as arrivals while preserving depart
 
 test('rush-transfer option is visible instead of silently dropping a close bus', () => {
   const doc = fakeDocument(), mount = doc.createElement('div');
-  ui.renderDecision(doc, mount, { status: 'available', fastest: {
+  renderDecision(doc, mount, { status: 'available', fastest: {
     placeId: 'place_b', stationId: 'station_e', stationLabel: 'のりば B', railStationLabel: "駅 E",
     stationTimeAt: epoch('19:54'), departureAt: epoch('20:00'), provider: 'kawasaki',
     routeLabel: '登０５', homeArrivalAt: epoch('20:08'), timingQuality: 'realtime_arrival',
     transferMode: 'rush', transferMinutes: 8, rushTransferMinutes: 6
   }, alternate: null, differenceMinutes: null, unavailablePlaces: [] });
-  assert.match(renderedText(mount), /駅 E 19:54着.*🏃 急げば間に合う.*🚌 20:00 川崎市バス 登０５.*🏠 神木本町 20:08着/s);
+  assert.match(renderedText(mount), /駅 E 19:54着.*🏃 急げば間に合う.*🚌 20:00 川崎市バス 登０５.*🏠 到着地 A 20:08着/s);
 });
 
 test('A decision keeps its rail station distinct from the bus stop', () => {
   const doc = fakeDocument(), mount = doc.createElement('div');
-  ui.renderDecision(doc, mount, { status: 'available', fastest: {
+  renderDecision(doc, mount, { status: 'available', fastest: {
     placeId: 'place_c', walkLabel: "南口へ徒歩", stationId: 'station_a', stationLabel: 'のりば C', railStationLabel: "駅 A",
     stationTimeAt: epoch('13:04'), stationTimeSource: 'departure',
     departureAt: epoch('13:10'), provider: 'kawasaki', routeLabel: '溝１８',
     homeArrivalAt: epoch('13:17'), timingQuality: 'static_only'
   }, alternate: null, differenceMinutes: null, unavailablePlaces: [] });
   const text = renderedText(mount);
-  assert.match(text, /駅 Aで下車.*🚃 駅 A 13:04着.*↓.*🚶 南口へ徒歩.*↓.*🚌 13:10 川崎市バス 溝１８.*乗り場：のりば C.*↓.*🏠 神木本町 13:17着/s);
+  assert.match(text, /駅 Aで下車.*🚃 駅 A 13:04着.*↓.*🚶 南口へ徒歩.*↓.*🚌 13:10 川崎市バス 溝１８.*乗り場：のりば C.*↓.*🏠 到着地 A 13:17着/s);
 });
 
 test('A separate transfer keeps the rail station and highlights the separate walk', () => {
   const doc = fakeDocument(), mount = doc.createElement('div');
-  ui.renderDecision(doc, mount, { status: 'available', fastest: {
+  renderDecision(doc, mount, { status: 'available', fastest: {
     placeId: 'place_a', walkLabel: "別出口へ徒歩", areaLabel: "別出口", stationId: 'station_e', stationLabel: 'のりば A', railStationLabel: "駅 E",
     stationTimeAt: epoch('12:35'), stationTimeSource: 'departure',
     departureAt: epoch('12:48'), provider: 'kawasaki', routeLabel: '登０６',
     homeArrivalAt: epoch('12:59'), timingQuality: 'static_only'
   }, alternate: null, differenceMinutes: null, unavailablePlaces: [] });
   const text = renderedText(mount);
-  assert.match(text, /駅 Eで下車.*別出口.*🚃 駅 E 12:35着.*↓.*🚶 別出口へ徒歩.*↓.*🚌 12:48 川崎市バス 登０６.*🏠 神木本町 12:59着/s);
+  assert.match(text, /駅 Eで下車.*別出口.*🚃 駅 E 12:35着.*↓.*🚶 別出口へ徒歩.*↓.*🚌 12:48 川崎市バス 登０６.*🏠 到着地 A 12:59着/s);
   assert.doesNotMatch(text, /🚃 のりば A/);
 });
 
 test('unavailable source warning is visible with insufficient data and no fastest option', () => {
   const doc = fakeDocument(), mount = doc.createElement('div');
-  ui.renderDecision(doc, mount, { status: 'insufficient_data', fastest: null, alternate: null,
+  renderDecision(doc, mount, { status: 'insufficient_data', fastest: null, alternate: null,
     unavailablePlaces: [], unavailableSources: ['tokyu:place_d_to_kibukihoncho'] });
   assert.match(renderedText(mount), /一部の経路情報を取得できませんでした/);
 });
@@ -228,7 +234,7 @@ test('family route selects only the public hub configured for the journey and st
 
 test('commute cards prioritize first action, transfer train and home arrival', () => {
   const doc = fakeDocument(), mount = doc.createElement('div');
-  ui.renderCommute(doc, mount, { mode: 'option_a', firstAction: '千代田線へ', routes: [
+  renderCommute(doc, mount, { mode: 'option_a', firstAction: '千代田線へ', routes: [
     { id: 'corridor_d', rank: 1, firstAction: '千代田線へ', durationMinutes: 58,
       homeArrivalAt: epoch('18:26'), steps: [
         { type: 'train', from: '出発地 A', to: '地点 B', line: '千代田線',
@@ -244,7 +250,7 @@ test('commute cards prioritize first action, transfer train and home arrival', (
   ] });
   const text = renderedText(mount);
   assert.match(text, /いま向かうなら：千代田線/);
-  assert.match(text, /17:34 出発地 A発.*地点 Bで小田急線 快速急行 藤沢行へ乗換.*18:02 地点 B発.*🚌 18:16 川崎市バス 登05・2番.*🏠 18:26 神木本町着/s);
+  assert.match(text, /17:34 出発地 A発.*地点 Bで小田急線 快速急行 藤沢行へ乗換.*18:02 地点 B発.*🚌 18:16 川崎市バス 登05・2番.*🏠 18:26 到着地 A着/s);
   assert.match(text, /\+4分/);
   assert.doesNotMatch(text, /trainId|odpt:|GPS|confidence/);
   const css = fs.readFileSync(require.resolve('../features/bus/home-route.css'), 'utf8');
@@ -254,7 +260,7 @@ test('commute cards prioritize first action, transfer train and home arrival', (
 
 test('through service is clearly distinct from a platform transfer', () => {
   const doc = fakeDocument(), mount = doc.createElement('div');
-  ui.renderCommute(doc, mount, { mode: 'rail_only', railOnly: true, firstAction: '千代田線へ', routes: [{
+  renderCommute(doc, mount, { mode: 'rail_only', railOnly: true, firstAction: '千代田線へ', routes: [{
     rank: 1, firstAction: '千代田線へ', durationMinutes: 44, steps: [
       { type: 'train', from: '出発地 A', to: '地点 B', line: '千代田線',
         trainType: '急行', destination: '唐木田', departureAt: epoch('17:34'), stationTimeAt: epoch('17:57') },
@@ -303,7 +309,7 @@ test('unknown-arrival options retain transfer guidance and rail delay notes', ()
       departureAt: epoch('18:31'), provider: 'kawasaki', tripId: entry.placeId,
       homeArrivalAt: null, timingQuality: 'arrival_unknown', recommendable: false };
     const original = { ...option };
-    ui.renderDecision(doc, mount, { status: 'insufficient_data', fastest: null,
+    renderDecision(doc, mount, { status: 'insufficient_data', fastest: null,
       alternate: null, options: [option], unavailablePlaces: [] });
     const text = renderedText(mount);
     assert.match(text, /帰宅時刻を比較できません.*到着時刻不明の乗車候補/s);
@@ -320,7 +326,7 @@ test('unknown-arrival options retain transfer guidance and rail delay notes', ()
     assert.deepEqual(badges.map((child) => child.textContent),
       entry.placeId === 'place_a' ? ['別出口'] : []);
     assert.match(text, /到着時刻は不明.*最速比較・推薦の対象外/s);
-    assert.doesNotMatch(text, /神木本町 .*着|到着予測|時刻表上の最速候補/);
+    assert.doesNotMatch(text, /到着地 A .*着|到着予測|時刻表上の最速候補/);
     assert.deepEqual(option, original);
   }
 });
@@ -333,7 +339,7 @@ test('arrival difference belongs to the alternate card and requires both known a
     provider:'kawasaki', routeLabel:'A', homeArrivalAt:epoch('18:20'), timingQuality:'static_only'};
   const alternate = {...fastest, routeLabel:'B', homeArrivalAt:epoch('18:25')};
   const render = (other, gap) => {
-    ui.renderDecision(doc,mount,{status:'available',fastest,alternate:other,differenceMinutes:gap});
+    renderDecision(doc,mount,{status:'available',fastest,alternate:other,differenceMinutes:gap});
     return mount.children;
   };
   let children = render(alternate,5);
@@ -344,7 +350,7 @@ test('arrival difference belongs to the alternate card and requires both known a
   assert.doesNotMatch(renderedText({children:render(alternate,-1)}),/分差/);
   for (const invalid of [null, undefined, NaN, Infinity, -1, 1e99, '18:25']) {
     assert.doesNotMatch(renderedText({children:render({...alternate,homeArrivalAt:invalid},5)}),/分差/);
-    ui.renderDecision(doc,mount,{status:'available',fastest:{...fastest,homeArrivalAt:invalid},
+    renderDecision(doc,mount,{status:'available',fastest:{...fastest,homeArrivalAt:invalid},
       alternate,differenceMinutes:5});
     assert.doesNotMatch(renderedText(mount),/分差/);
   }
@@ -356,7 +362,7 @@ test('arrival difference belongs to the alternate card and requires both known a
 test('unknown-arrival walking guidance does not imply a rail delay without evidence', () => {
   for (const placeId of ['place_a','place_c']) {
     const doc=fakeDocument(), mount=doc.createElement('div');
-    ui.renderDecision(doc,mount,{status:'insufficient_data',options:[{
+    renderDecision(doc,mount,{status:'insufficient_data',options:[{
       placeId, walkLabel: 'のりばへ徒歩', stationId: 'station_e',stationLabel:'架空の乗り場', railStationLabel: "駅 E",stationTimeAt:epoch('18:18'),
       departureAt:epoch('18:31'),boardingAt:epoch('18:26'),homeArrivalAt:null,
       timingQuality:'arrival_unknown',recommendable:false
@@ -381,10 +387,60 @@ test('family transport sends the current Firebase token and handles missing auth
   await source.getOptions(); await source.getTrainChoices('university');
   await source.evaluate({ journeyId: 'university', trainId: '2026-09-28:0' });
   await source.evaluateCommute('option_a');
+  await source.getHub('fixture-hub');
+  await source.getJourney('fixture-journey');
+  assert.deepEqual(calls.slice(-2).map(({ url }) => url.pathname), ['/api/bus/family-hub', '/api/bus/family-journey']);
   for (const { url, init } of calls) {
     assert.equal(init.headers.Authorization, 'Bearer synthetic');
     assert.equal(init.cache, 'no-store'); assert.doesNotMatch(url.search, /synthetic/);
   }
   status = 401; await assert.rejects(source.getOptions(), /BUS_AUTH_REQUIRED/);
   status = 403; await assert.rejects(source.getOptions(), /BUS_MEMBER_REQUIRED/);
+});
+
+test('selecting a train switches the Hub tab to the fastest station from the loaded journey', async () => {
+  const hub = require('../features/bus/hub.js');
+  const doc = fakeDocument(), hubMount = doc.createElement('div'), routeMount = doc.createElement('div');
+  doc.querySelector = selector => selector === '#busHubMount' ? hubMount : routeMount;
+  doc.addEventListener = () => {};
+  const stored = [];
+  const root = {
+    PALURU_BUS_HUB_UI_ENABLED: true, PALURU_BUS_HOME_ROUTE_ENABLED: true,
+    PALURU_BUS_HUBS: [{ id: 'public-stop', label: '停留所' }],
+    PALURUBus: { createController: () => ({ setActive() {} }) },
+    PALURUBusHub: hub, sessionStorage: { setItem: (...args) => stored.push(args) },
+    PALURU_BUS_HOME_ROUTE_SOURCE: {
+      async getOptions() { return { journeys: [{ id: 'fixture', label: '経路 A', hubId: 'hub-a',
+        stationHubs: { station_b: 'hub-b' } }], commutes: [], hubs: [
+        { id: 'hub-a', label: '地点 A' }, { id: 'hub-b', label: '地点 B' }
+      ] }; },
+      async getTrainChoices(id) {
+        assert.equal(id, 'fixture'); return { trains: [{ id: 'train', label: '列車 A' }] };
+      },
+      async evaluate({ journeyId, trainId }) {
+        assert.equal(journeyId, 'fixture'); assert.equal(trainId, 'train');
+        return { status: 'available', fastest: { stationId: 'station_b', stationLabel: '地点 B' } };
+      }
+    }
+  };
+  hub.install(doc, root); ui.install(doc, root);
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const tabs = () => hubMount.children[0].children[1].children;
+  const selectedTab = () => tabs().find(tab => tab.attributes['aria-selected'] === 'true')?.id;
+  try {
+    assert.equal(tabs().length, 1);
+    hub.setActive(true); ui.setActive(true);
+    routeMount.children[0].listeners.click();
+    await flush();
+    assert.equal(selectedTab(), 'busHubTab-hub-a');
+    const select = routeMount.children[1].children[2].children[0].children[0];
+    select.value = 'train';
+    select.listeners.change();
+    await flush();
+    assert.equal(selectedTab(), 'busHubTab-hub-b');
+    assert.deepEqual(stored, []);
+  } finally {
+    ui.setActive(false); hub.setActive(false);
+  }
+  assert.equal(tabs().length, 1);
 });

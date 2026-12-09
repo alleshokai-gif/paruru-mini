@@ -41,8 +41,8 @@
   color: #244761; font-size: 16px; }
 .bus-home-route-train-page:disabled { opacity: 0.45; }
 .bus-home-route-journey-choice { min-width: 0; min-height: 48px; padding: 9px 8px; border-radius: 9px; font-size: 16px; }
-.bus-home-route-journey-choice[data-journey-id="university"] { background: #e5f1fc; color: #22547a; border: 1px solid #9cc7e9; }
-.bus-home-route-journey-choice[data-journey-id="high_school"] { background: #edf2e4; color: #47622d; border: 1px solid #b8cf98; }
+.bus-home-route-journey-choice:first-child { background: #e5f1fc; color: #22547a; border: 1px solid #9cc7e9; }
+.bus-home-route-journey-choice:nth-child(2) { background: #edf2e4; color: #47622d; border: 1px solid #b8cf98; }
 .bus-home-route-journey-choice[aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; font-weight: 700; }
 .bus-home-route-train-label { display: block; font-size: 14px; color: #425971; }
 .bus-home-route-status { min-height: 1.4em; color: #526579; }

@@ -30,16 +30,8 @@ async function fixture(t, options = {}) {
       label: mizo ? '神木本町方面' : '登戸・向ヶ丘遊園方面', destinations: mizo ? ['神木本町'] : ['登戸駅', '向ヶ丘遊園駅南口'],
       providers: mizo ? ['kawasaki'] : ['kawasaki', 'tokyu'],
       recommendedArrivalId: hubArrival.id, arrivals: [hubArrival] }], groups: [] }; } };
-  const journeyService = { hasJourney(id) { return id === 'noborito-mukougaoka'; },
-    async getJourney(id) { return { success: true, journeyGroupId: id, journeyGroupLabel: '登戸・遊園',
-      generatedAt: now, children: [{ id: 'noborito', hubId: 'noborito-eki', label: '登戸駅',
-        purposeLabel: '神木本町方面', state: 'available', providers: [], decisionGroup: { id: 'noborito_kibukihoncho',
-          recommendedArrivalId: hubArrival.id, arrivals: [hubArrival] } }, { id: 'mukougaoka',
-        hubId: 'mukougaoka-yuen-minamiguchi', label: '向ヶ丘遊園駅南口', purposeLabel: '神木本町方面',
-        state: 'available', providers: [], decisionGroup: { id: 'mukougaoka_kibukihoncho',
-          recommendedArrivalId: hubArrival.id, arrivals: [hubArrival] } }], attributions: [] }; } };
   const server = createNodeServer({ handler: createHttpHandler(() => service,
-    { health: true, hubServiceFactory: () => hubService, journeyServiceFactory: () => journeyService, ...options }),
+    { health: true, hubServiceFactory: () => hubService, ...options }),
     env, measure: (v) => logs.push(v) });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
@@ -58,9 +50,8 @@ test('Node HTTP: health, four directions x three rows, RT fields and shared conc
   assert.equal(hubData.decisionGroups[0].arrivals[0].delayMinutes, 2); assert.equal(f.calls(), 0);
   const mizonokuchi = await f.call('/api/bus/hub?id=mizonokuchi-minamiguchi');
   assert.equal(mizonokuchi.status, 200); assert.equal((await mizonokuchi.json()).hubLabel, '溝の口駅南口');
-  const journey = await f.call('/api/bus/journey?id=noborito-mukougaoka');
-  assert.equal(journey.status, 200); const journeyData = await journey.json();
-  assert.equal(journeyData.journeyGroupLabel, '登戸・遊園'); assert.equal(journeyData.children.length, 2);
+  assert.equal((await f.call('/api/bus/journey?id=fixture-connection')).status, 404);
+  assert.equal((await f.call('/api/bus/family-journey?id=fixture-connection')).status, 401);
   const responses = await Promise.all(Array.from({ length: 4 }, () => f.call()));
   assert.equal(f.calls(), 1);
   for (const r of responses) {
@@ -115,7 +106,7 @@ test('Node HTTP: production CORS, read-only paths, secrets and metadata-only log
   assert.equal((await f.call('/api/bus/hub?id=kibukihoncho&extra=1')).status, 404);
   assert.equal((await f.call('/api/bus/journey')).status, 404);
   assert.equal((await f.call('/api/bus/journey?id=unknown')).status, 404);
-  assert.equal((await f.call('/api/bus/journey?id=noborito-mukougaoka&extra=1')).status, 404);
+  assert.equal((await f.call('/api/bus/journey?id=fixture-connection&extra=1')).status, 404);
   assert.equal((await f.call('/health?extra=1')).status, 404);
   assert.equal((await f.call('/health', { method: 'POST' })).status, 405);
   const text = JSON.stringify(f.logs) + await bad.text();

@@ -8,7 +8,7 @@
   'use strict';
   const providerName = Object.freeze({ kawasaki: '川崎市バス', tokyu: '東急バス' });
   const DISPLAY_ONLY_LIMIT = 5;
-  let active = false, expanded = false, generation = 0, mounted = false, activate = null, clear = null;
+  let active = false, expanded = false, generation = 0, mounted = false, activate = null, clear = null, clearFamilyHubs = null;
   const clock = (epoch) => new Date((epoch + 9 * 3600) * 1000).toISOString().slice(11, 16);
   const validArrival = (epoch) => Number.isFinite(epoch) && epoch >= 0
     && Number.isFinite(new Date((epoch + 9 * 3600) * 1000).getTime());
@@ -24,7 +24,7 @@
     if (error?.message === 'BUS_MEMBER_REQUIRED') return 'このアカウントでは家族ルートを利用できません。';
     return message;
   }
-  function renderOption(doc, option, primary) {
+  function renderOption(doc, option, primary, destinationLabel) {
     const section = node(doc, 'section', `bus-home-route-option${primary ? ' is-primary' : ''}`, '');
     const quality = option.timingQuality === 'static_only' ? '時刻表上の到着' :
       option.timingQuality === 'departure_delay_projection' ? '発車遅延からの推定' : '到着予測';
@@ -55,7 +55,7 @@
       node(doc, 'p', 'bus-home-route-board', `乗り場：${option.stationLabel}`),
       node(doc, 'p', 'bus-home-route-arrow', '↓'));
     if (arrivalClock) section.append(node(doc, 'p', 'bus-home-route-arrival',
-      `🏠 神木本町 ${arrivalClock}着`));
+      `🏠 ${destinationLabel ? destinationLabel + ' ' : ''}${arrivalClock}着`));
     section.append(node(doc, 'p', 'bus-home-route-quality', quality));
     return section;
   }
@@ -116,7 +116,7 @@
     return `${train.sourceStation} ${train.sourceDeparture}発・${train.trainType}・${train.candidateStations
       .map((station) => `${station.label} ${station.stationTime}着`).join('／')}`;
   }
-  function renderDecision(doc, mount, result) {
+  function renderDecision(doc, mount, result, destinationLabel) {
     if (!mount || !result || !['available', 'partial', 'insufficient_data'].includes(result.status))
       throw Error('BUS_HOME_ROUTE_RESULT_INVALID');
     const nodes = [], displayOnly = displayOnlyOptions(result.options);
@@ -125,9 +125,9 @@
       const title = staticFirst ? '時刻表上の最速候補' : '最速候補';
       nodes.push(node(doc, 'h2', 'bus-home-route-title',
         displayOnly.length ? `${title}（到着時刻判明分）` : title),
-        renderOption(doc, result.fastest, true));
+        renderOption(doc, result.fastest, true, destinationLabel));
       if (result.alternate) {
-        const alternateCard = renderOption(doc, result.alternate, false);
+        const alternateCard = renderOption(doc, result.alternate, false, destinationLabel);
         if (validArrival(result.fastest.homeArrivalAt) && validArrival(result.alternate.homeArrivalAt)
             && result.alternate.homeArrivalAt >= result.fastest.homeArrivalAt
             && Number.isFinite(result.differenceMinutes) && result.differenceMinutes >= 0) {
@@ -152,7 +152,7 @@
       '一部の経路情報を取得できませんでした'));
     mount.replaceChildren(...nodes);
   }
-  function renderCommute(doc, mount, response) {
+  function renderCommute(doc, mount, response, labels = {}) {
     if (!response || typeof response.mode !== 'string'
       || !Array.isArray(response.routes)) throw Error('BUS_COMMUTE_RESULT_INVALID');
     const nodes = [];
@@ -163,7 +163,7 @@
       const heading = node(doc, 'div', 'bus-home-route-commute-card-head', '');
       heading.append(node(doc, 'h3', '', route.firstAction || '経路'));
       if (Number.isFinite(route.durationMinutes)) heading.append(node(doc, 'strong', '',
-        `${response.railOnly ? '登戸まで' : '神木本町まで'} ${route.durationMinutes}分`));
+        `${(response.railOnly ? labels.railDestinationLabel : labels.destinationLabel) || '到着'}まで ${route.durationMinutes}分`));
       if (route.differenceMinutes > 0) heading.append(node(doc, 'span', '', `+${route.differenceMinutes}分`));
       card.append(heading);
       if (!route.steps?.length) {
@@ -189,7 +189,7 @@
         }
         if (Number.isFinite(route.homeArrivalAt)) card.append(node(doc, 'p',
           'bus-home-route-commute-arrow', '↓'), node(doc, 'p',
-          'bus-home-route-commute-home', `🏠 ${clock(route.homeArrivalAt)} 神木本町着`));
+          'bus-home-route-commute-home', `🏠 ${clock(route.homeArrivalAt)}${labels.destinationLabel ? ' ' + labels.destinationLabel : ''}着`));
         else if (!response.railOnly) card.append(node(doc, 'p', 'bus-home-route-commute-quality',
           'バス到着情報が不足しています。鉄道時刻を確認してください'));
         if (route.quality === 'bus_static') card.append(node(doc, 'p',
@@ -252,6 +252,7 @@
       if (!target) return;
       mounted = true;
       const source = root.PALURU_BUS_HOME_ROUTE_SOURCE;
+      clearFamilyHubs = () => root.PALURUBusHub?.setFamilyHubs?.([]);
       const toggle = node(doc, 'button', 'bus-home-route-toggle', '最速帰宅モード');
       toggle.type = 'button'; toggle.setAttribute('aria-expanded', 'false');
       toggle.setAttribute('aria-controls', 'busHomeRouteContent');
@@ -264,7 +265,9 @@
       const status = node(doc, 'p', 'bus-home-route-status', '');
       status.setAttribute('role', 'status');
       const reportError = (error, fallback) => {
-        if (['BUS_AUTH_REQUIRED', 'BUS_MEMBER_REQUIRED'].includes(error?.message)) clear?.();
+        if (['BUS_AUTH_REQUIRED', 'BUS_MEMBER_REQUIRED'].includes(error?.message)) {
+          clear?.(); clearFamilyHubs();
+        }
         status.textContent = routeError(error, fallback);
       };
       content.append(journeys, commutes, choices, status, result);
@@ -298,8 +301,8 @@
             result.replaceChildren(); status.textContent = '帰宅経路を比較中…';
             Promise.resolve().then(() => source.evaluate({ journeyId, trainId, page })).then((decision) => {
               if (!active || evaluation !== generation) return;
-              renderDecision(doc, result, decision); status.textContent = '';
-              const hubId = hubForJourney(journeyId, decision);
+              renderDecision(doc, result, decision, options.destinationLabel); status.textContent = '';
+              const hubId = hubForJourney(journeySpec(journeyId), decision);
               if (hubId) root.PALURUBusHub?.selectHub?.(hubId);
             }).catch(error => { if (active && evaluation === generation) reportError(error, '帰宅経路を比較できません'); });
           }, { sample: choicesData.sample, hasPrevious: choicesData.hasPrevious,
@@ -317,7 +320,7 @@
         choices.replaceChildren(); result.replaceChildren(); status.textContent = '帰宅経路を比較中…';
         Promise.resolve().then(() => source.evaluateCommute(mode)).then((response) => {
           if (!active || request !== generation) return;
-          renderCommute(doc, result, response); status.textContent = '';
+          renderCommute(doc, result, response, options); status.textContent = '';
           const hubId = response.routes?.find(route => route.rank === 1)?.hubId;
           if (!response.railOnly && hubId) root.PALURUBusHub?.selectHub?.(hubId);
         }).catch(error => { if (active && request === generation) reportError(error, '帰宅経路を比較できません'); });
@@ -329,7 +332,6 @@
         status.textContent = '';
       };
       activate = async () => {
-        if (!expanded) return;
         const request = ++generation;
         status.textContent = '家族ルートを読み込み中…';
         try {
@@ -337,6 +339,8 @@
           if (!active || request !== generation) return;
           if (!Array.isArray(next?.journeys) || !next.journeys.length || !Array.isArray(next.commutes))
             throw Error('BUS_FAMILY_OPTIONS_INVALID');
+          root.PALURUBusHub?.setFamilyHubs?.(next.hubs ?? []);
+          if (!expanded) return;
           options = next;
           const buttons = (rows, kind, select) => rows.map(({ id, label }) => {
             const button = node(doc, 'button', 'bus-home-route-' + kind + '-choice', label);
@@ -357,13 +361,17 @@
           reportError(error, '家族ルートを読み込めませんでした。');
         }
       };
-      if (active && expanded) activate();
+      if (active) activate();
     }
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', mount); else mount();
   }
   return { renderDecision, renderTrainChoices, renderCommute, hubForJourney, install,
     setActive(value) {
-      active = !!value; if (!active) { generation++; clear?.(); }
-      if (active && expanded) activate?.();
+      active = !!value;
+      if (!active) {
+        generation++; clear?.();
+        clearFamilyHubs?.();
+      }
+      if (active) activate?.();
     } };
 }));

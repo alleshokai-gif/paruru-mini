@@ -6,8 +6,8 @@ export const TRIP_UPDATE_PATH = 'gtfs/realtime/SeibuBus_trip_update';
 export const VEHICLE_PATH = 'gtfs/realtime/SeibuBus_vehicle';
 export const RT_CACHE_SEC = 25;
 
-export const TACHIKAWA_TO_SCHOOL_SOURCE = 'tachikawa_to_showa_daiichi_gakuen';
-export const SCHOOL_TO_TACHIKAWA_SOURCE = 'showa_daiichi_gakuen_to_tachikawa';
+export const SEIBU_OUTBOUND_SOURCE = 'stop_70131_to_70191';
+export const SEIBU_INBOUND_SOURCE = 'stop_70191_to_70131';
 
 // Verified against Seibu Bus GTFS feed_version 20260824 (valid 2026-09-01..2026-10-31).
 // A blank GTFS route_short_name is represented explicitly; no route number is inferred.
@@ -34,15 +34,15 @@ export const STOPS = Object.freeze({
   tachikawaPlatform8: '70131-06',
   tachikawaPlatform9: '70131-01',
   tachikawaArrival: '70131-15',
-  schoolOutbound: '70191-01-03-05',
-  schoolInbound: '70191-02',
-  schoolWestOutbound: '70181-01',
-  schoolWestInbound: '70181-02-15'
+  stop70191Outbound: '70191-01-03-05',
+  stop70191Inbound: '70191-02',
+  stop70181Outbound: '70181-01',
+  stop70181Inbound: '70181-02-15'
 });
 
 export const DIRECTIONS = Object.freeze([
-  Object.freeze({ id: TACHIKAWA_TO_SCHOOL_SOURCE, fromName: '立川駅北口',
+  Object.freeze({ id: SEIBU_OUTBOUND_SOURCE, fromName: '立川駅北口',
     targetNames: Object.freeze(['昭和第一学園', '昭和第一学園西門']) }),
-  Object.freeze({ id: SCHOOL_TO_TACHIKAWA_SOURCE, fromName: '昭和第一学園',
+  Object.freeze({ id: SEIBU_INBOUND_SOURCE, fromName: '昭和第一学園',
     targetNames: Object.freeze(['立川駅北口']) })
 ]);

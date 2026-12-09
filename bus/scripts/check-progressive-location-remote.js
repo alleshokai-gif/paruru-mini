@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 
 const base = String(process.env.BUS_REMOTE_URL || '').replace(/\/$/, '');
 assert.match(base, /^https?:\/\/[^/]+(?::\d+)?$/);
-const paths = ['/api/bus/hub?id=kibukihoncho', '/api/bus/hub?id=mizonokuchi-minamiguchi',
-  '/api/bus/journey?id=noborito-mukougaoka'];
+const paths = ['/api/bus/hub?id=kibukihoncho', '/api/bus/hub?id=mizonokuchi-minamiguchi'];
 const rows = new Map();
 const counts = { kawasaki: { eta: 0, stopSequence: 0, geometry: 0, origin: 0, turnaround: 0 },
   tokyu: { officialEta: 0, staticFallback: 0 } };

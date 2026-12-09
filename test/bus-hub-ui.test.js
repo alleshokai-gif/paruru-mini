@@ -37,8 +37,8 @@ test('Hub module stays fail-closed while production config explicitly enables it
   assert.match(config, /PALURU_BUS_POSITION_SHADOW_ENABLED\s*=\s*true/);
   assert.match(config, /PALURU_BUS_LEGACY_UI_ENABLED\s*=\s*false/);
   assert.match(config, /mizonokuchi-minamiguchi/);
-  assert.match(config, /tachikawa-ekikitaguchi/);
-  assert.match(config, /showa-daiichi-gakuen/);
+  assert.doesNotMatch(config, /tachikawa-ekikitaguchi/);
+  assert.doesNotMatch(config, /昭和第一学園|PALURU_BUS_JOURNEYS/);
   assert.deepEqual(hub.configuredHubs({ PALURU_BUS_HUBS: [
     { id: 'kibukihoncho', label: '神木本町' }, { id: 'mizonokuchi-minamiguchi', label: '溝の口駅南口' }
   ] }).map((value) => value.id), ['kibukihoncho', 'mizonokuchi-minamiguchi']);
@@ -68,7 +68,7 @@ test('Seibu imminent ETA and coarse stop location use the shared Hub card withou
     position: { supported: true, fidelity: 'stop_sequence', state: 'near_stop',
       nextStop: '昭和第一学園', stopsAway: 0, observedAt } });
   const shown = renderedText(hub.renderArrivalList(fakeDocument(),
-    { arrivals: [row], recommendedArrivalId: row.id }, 'showa-daiichi-gakuen', true));
+    { arrivals: [row], recommendedArrivalId: row.id }, 'fixture-hub-b', true));
   assert.match(shown, /西武バス.*立３４.*まもなく.*\+2分遅れ.*🚌 昭和第一学園付近・あと0停留所/s);
   assert.doesNotMatch(shown, /時刻表のみ|位置確認中/);
 });
@@ -177,21 +177,21 @@ test('Hub location selection restores a valid session choice and activates only 
   const specs = hub.configuredHubs({ PALURU_BUS_HUBS: [
     { id: 'kibukihoncho', label: '神木本町', selectorLabel: '神木本町' },
     { id: 'mizonokuchi-minamiguchi', label: '溝の口駅南口', selectorLabel: '溝の口' },
-    { id: 'tachikawa-ekikitaguchi', label: '立川駅北口', selectorLabel: '立川駅' },
-    { id: 'showa-daiichi-gakuen', label: '昭和第一学園', selectorLabel: '学校' }
+    { id: 'fixture-hub-a', label: '地点 A', selectorLabel: '地点 A' },
+    { id: 'fixture-hub-b', label: '地点 B', selectorLabel: '地点 B' }
   ] });
-  assert.equal(hub.resolveSelectedHubId(specs, 'tachikawa-ekikitaguchi'), 'tachikawa-ekikitaguchi');
+  assert.equal(hub.resolveSelectedHubId(specs, 'fixture-hub-a'), 'fixture-hub-a');
   assert.equal(hub.resolveSelectedHubId(specs, 'removed-hub'), 'kibukihoncho');
-  assert.deepEqual(specs.map((spec) => spec.selectorLabel), ['神木本町', '溝の口', '立川駅', '学校']);
+  assert.deepEqual(specs.map((spec) => spec.selectorLabel), ['神木本町', '溝の口', '地点 A', '地点 B']);
   const active = new Map(), persisted = [];
   const selection = hub.createSelection({ specs, initialHubId: 'mizonokuchi-minamiguchi',
     activate: (id, value) => active.set(id, value), persist: (id) => persisted.push(id) });
   selection.setActive(true);
   assert.deepEqual(specs.filter((spec) => active.get(spec.id)).map((spec) => spec.id), ['mizonokuchi-minamiguchi']);
-  assert.equal(selection.select('showa-daiichi-gakuen'), true);
-  assert.deepEqual(specs.filter((spec) => active.get(spec.id)).map((spec) => spec.id), ['showa-daiichi-gakuen']);
-  assert.deepEqual(persisted, ['showa-daiichi-gakuen']);
-  assert.equal(selection.select('showa-daiichi-gakuen'), false);
+  assert.equal(selection.select('fixture-hub-b'), true);
+  assert.deepEqual(specs.filter((spec) => active.get(spec.id)).map((spec) => spec.id), ['fixture-hub-b']);
+  assert.deepEqual(persisted, ['fixture-hub-b']);
+  assert.equal(selection.select('fixture-hub-b'), false);
   selection.setActive(false);
   assert.equal(specs.some((spec) => active.get(spec.id)), false);
   assert.throws(() => selection.select('unknown-hub'), /BUS_HUB_SELECTION_INVALID/);
@@ -291,7 +291,7 @@ test('Static origin badge is limited to Shinki Honcho boarding rows and coexists
     { label: 'Noborito origin', row: { ...originRow, originStop: { id: '362_1', name: '登戸駅' } }, hubId: 'noborito-eki' },
     { label: 'Mizonokuchi origin', row: { ...originRow, originStop: { id: '434_2', name: '溝口駅南口' } },
       hubId: 'mizonokuchi-minamiguchi' },
-    { label: 'Shinki origin in another Hub', row: originRow, hubId: 'showa-daiichi-gakuen' }
+    { label: 'Shinki origin in another Hub', row: originRow, hubId: 'fixture-hub-b' }
   ];
   for (const value of cases) {
     const rendered = renderOriginBadge(value.row, value.hubId);
@@ -322,8 +322,8 @@ test('decision-group UI supports multiple locations and keeps provider, route, d
   assert.match(source, /\/のりば\$\/\.test\(row\.platform\)/);
   assert.match(source, /seibu:\s*'西武バス'/);
   const local = fs.readFileSync(require.resolve('../bus/scripts/local-ui.js'), 'utf8');
-  assert.match(local, /tachikawa-ekikitaguchi/);
-  assert.match(local, /showa-daiichi-gakuen/);
+  assert.doesNotMatch(local, /tachikawa-ekikitaguchi/);
+  assert.doesNotMatch(local, /昭和第一学園|PALURU_BUS_JOURNEYS/);
   assert.match(css, /@media \(max-width: 420px\)/);
   assert.match(css, /overflow-wrap: anywhere/);
 });
@@ -354,16 +354,16 @@ test('Hub selector uses accessible tabs, session state and four non-scrolling co
   assert.match(css, /\.bus-hub-provider\.is-seibu \.bus-hub-provider-icon \{ color: #238636; \}/);
 });
 
-test('local P2.5 selector integrates Journey as a fifth tab in a balanced three-plus-two grid', () => {
+test('Hub selector supports a configured Journey as a fifth tab in a balanced three-plus-two grid', () => {
   const source = fs.readFileSync(require.resolve('../features/bus/hub.js'), 'utf8');
   const css = fs.readFileSync(require.resolve('../features/bus/hub.css'), 'utf8');
   const local = fs.readFileSync(require.resolve('../bus/scripts/local-ui.js'), 'utf8');
   const specs = hub.configuredHubs({ PALURU_BUS_HUBS: [
     { id: 'kibukihoncho', label: '神木本町' },
     { id: 'mizonokuchi-minamiguchi', label: '溝の口駅南口' },
-    { id: 'tachikawa-ekikitaguchi', label: '立川駅北口' },
-    { id: 'showa-daiichi-gakuen', label: '昭和第一学園' },
-    { id: 'noborito-mukougaoka', label: '登戸・遊園', kind: 'journey' }
+    { id: 'fixture-hub-a', label: '地点 A' },
+    { id: 'fixture-hub-b', label: '地点 B' },
+    { id: 'fixture-journey', label: '試験経路', kind: 'journey' }
   ] });
   assert.equal(specs.length, 5);
   assert.equal(specs[4].kind, 'journey');
@@ -372,6 +372,6 @@ test('local P2.5 selector integrates Journey as a fifth tab in a balanced three-
   assert.match(css, /\.bus-hub-selector\.has-five \{[^}]*grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/s);
   assert.match(css, /\.bus-hub-selector\.has-five > \.bus-hub-selector-button \{ grid-column: span 2; \}/);
   assert.match(css, /\.bus-hub-selector\.has-five > \.bus-hub-selector-button:nth-child\(n \+ 4\) \{ grid-column: span 3; \}/);
-  assert.match(local, /label:'登戸・遊園',selectorLabel:'登戸・遊園',kind:'journey'/);
+  assert.doesNotMatch(local, /PALURU_BUS_JOURNEYS|kind:'journey'/);
   assert.doesNotMatch(local, /登戸・遊園連合/);
 });

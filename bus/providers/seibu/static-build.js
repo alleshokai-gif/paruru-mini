@@ -5,7 +5,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { readZip } from '../kawasaki/static.js';
 import { clockSeconds } from '../../core/time.js';
 import { ARTIFACT_SCHEMA_VERSION, DIRECTIONS, PROVIDER_ID, STOPS, TARGET_ROUTES,
-  SCHOOL_TO_TACHIKAWA_SOURCE, TACHIKAWA_TO_SCHOOL_SOURCE } from './config.js';
+  SEIBU_INBOUND_SOURCE, SEIBU_OUTBOUND_SOURCE } from './config.js';
 
 const fail = (code) => { throw new Error(code); };
 const hash = (value) => createHash('sha256').update(value).digest('hex');
@@ -51,8 +51,8 @@ function pairFor(route, chain) {
         pairs.push({ sourceId, from, to });
     }
   };
-  add(TACHIKAWA_TO_SCHOOL_SOURCE, route.outboundFrom, route.outboundTo);
-  add(SCHOOL_TO_TACHIKAWA_SOURCE, route.inboundFrom, STOPS.tachikawaArrival);
+  add(SEIBU_OUTBOUND_SOURCE, route.outboundFrom, route.outboundTo);
+  add(SEIBU_INBOUND_SOURCE, route.inboundFrom, STOPS.tachikawaArrival);
   if (pairs.length > 1) fail('BUS_SEIBU_STATIC_AMBIGUOUS');
   return pairs[0] || null;
 }

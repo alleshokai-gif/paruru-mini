@@ -39,7 +39,7 @@ ODPT カタログ上、Static は GTFS/GTFS-JP、Realtime は Protocol Buffers �
 | trips | 28,945 |
 | stop_times | 530,296 |
 | `shapes.txt` | なし |
-| 対象 trip | 立川発 657、学校発 654 |
+| 対象 trip | 立川発 657、標柱70191側発 654 |
 
 Static の有効期限外は fail closed とし、古い時刻表を表示しない。生成 artifact は最新 GTFS から再生成する。
 
@@ -69,11 +69,11 @@ Static の有効期限外は fail closed とし、古い時刻表を表示しな
 
 ODPT JSON BusstopPole でも `SeibuBus.Tachikawaekikitaguchi.70131.*`、`SeibuBus.ShowaDaiichiGakuen.70191.*`、`SeibuBus.ShowaDaiichiGakuenNishimon.70181.*` 系の pole を照合した。runtime JOIN は GTFS の stop_id を正本とする。
 
-西武バスの[学校来校者向け公式案内](https://www.seibubus.co.jp/news/uploads/a0a2964a7d1e87d758739161e7f6757d70f20e64.pdf)は、立川駅北口 6〜9番の全乗り場から学校方面へ利用できると案内している。個々の便・系統と標柱の対応は、案内図の要約ではなく現行 GTFS を正本にした。
+西武バスの[公式乗り場案内](https://www.seibubus.co.jp/news/uploads/a0a2964a7d1e87d758739161e7f6757d70f20e64.pdf)は、立川駅北口 6〜9番の全乗り場から該当停留所方面へ利用できると案内している。個々の便・系統と標柱の対応は、案内図の要約ではなく現行 GTFS を正本にした。
 
 ## 5. 正式 route と方向
 
-| route_id | 系統表示 | 立川発乗り場 | 学校側 | 立川方面の逆方向 |
+| route_id | 系統表示 | 立川発乗り場 | 反対側 | 立川方面の逆方向 |
 | --- | --- | --- | --- | --- |
 | `251001` | 立34 | 7 | 昭和第一学園 | あり |
 | `251006` | 系統番号なし | 7（別標柱） | 昭和第一学園 | あり |
@@ -170,8 +170,8 @@ Hub Core は `provider=seibu` の Arrival を受け取り、既存の validation
 | GTFS ZIP | 4,287,847 bytes |
 | P2.4 artifact | 372,176 bytes |
 | artifact SHA-256 | `90b8b5299f0e42e693a5dd7a460139c53ee17523224d1459428c8dca41f385d0` |
-| 立川→学校候補 | 657便 |
-| 学校→立川候補 | 654便 |
+| 立川発候補 | 657便 |
+| 立川方面候補 | 654便 |
 | route / stop | 13 routes / 10 stops |
 | fetch / build | 645 ms / 3,967 ms |
 

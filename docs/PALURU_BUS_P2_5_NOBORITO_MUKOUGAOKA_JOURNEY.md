@@ -72,7 +72,7 @@ ODPT `BusroutePattern` の停留所列と `BusstopPoleTimetable` を照合した
 ## Journey / Hub契約
 
 ```text
-GET /api/bus/journey?id=noborito-mukougaoka
+GET /api/bus/journey?id=example-journey  # 当時の形式例
 
 Journey Group: 登戸・遊園
 ├─ Hub: noborito-eki
@@ -115,7 +115,7 @@ Journeyレスポンスには上位の `recommendedChildId` を置かない。各
 ### API実データ
 
 - P0 `/api/bus/arrivals`: 4方向を維持
-- 既存Hub: 神木本町3 group、溝の口1 group、立川1 group、昭和第一学園1 group
+- 既存Hub: 神木本町3 group、溝の口1 group、ほか2 Hub
 - Journey: 2子Hub、各3便
 - 登戸: `stop_362_to_184` / `10044` のみ
 - 向ヶ丘遊園: KawasakiとTokyuのProvider取得状態がともにavailable
@@ -223,7 +223,7 @@ Secret値は取得・出力していない。
 
 - `/health`: HTTP 200
 - P0: 4方向、各3便
-- 既存Hub: 神木本町3 group、溝の口駅南口1 group、立川駅北口1 group、昭和第一学園1 group
+- 既存Hub: 神木本町3 group、溝の口駅南口1 group、ほか2 Hub
 - Journey: 登戸駅3便、向ヶ丘遊園駅南口3便
 - 遊園Provider状態: Kawasaki / Tokyuともに`available`
 - 観測時点の遊園上位3便: Tokyu 3便。時刻順の結果を変更してProvider混在を強制しない
@@ -272,7 +272,7 @@ Ready、traffic 100%を確認し、service accountは
 
 - `/health`: HTTP 200
 - P0: 4方向、各3便
-- 既存Hub: 神木本町3 group、溝の口駅南口1 group、立川駅北口1 group、昭和第一学園1 group
+- 既存Hub: 神木本町3 group、溝の口駅南口1 group、ほか2 Hub
 - Journey: 登戸駅3便、向ヶ丘遊園駅南口3便
 - Provider: 登戸はKawasaki、遊園はKawasaki / Tokyuともに`available`
 - 不正Origin: Hub / JourneyともHTTP 403
@@ -290,7 +290,7 @@ production Cloud Run判定はGO。
 
 Cloud Run production受入後、次のPWA差分だけを準備した。
 
-- 検証済みJourney `noborito-mukougaoka` をFeature Gate配下で有効化
+- 検証済みJourney `example-journey` をFeature Gate配下で有効化
 - 5件目の地点切替からJourney controllerを呼び出す
 - Journey CSS / JSをHTMLとService Worker app shellへ追加
 - `/api/bus/journey` をPWA response cache対象外にする

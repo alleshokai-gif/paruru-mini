@@ -1,7 +1,7 @@
 import { LIMITS } from '../../config/policy.js';
 import { serviceActive } from '../../core/arrivals.js';
 import { ATTRIBUTION } from './attribution.js';
-import { ARTIFACT_SCHEMA_VERSION, DIRECTIONS, PROVIDER_ID, RT_CACHE_SEC } from './config.js';
+import { ARTIFACT_SCHEMA_VERSION, DIRECTIONS, PROVIDER_ID, RT_CACHE_SEC, SEIBU_INBOUND_SOURCE, SEIBU_OUTBOUND_SOURCE, STOPS } from './config.js';
 import { fetchSeibuRealtime } from './realtime.js';
 import { seibuStopPosition } from './position.js';
 
@@ -10,6 +10,21 @@ const fail = (code) => { throw new Error(code); };
 const dayStart = (seconds) => Math.floor((seconds + JST) / DAY) * DAY - JST;
 const dateKey = (seconds) => new Date((seconds + JST) * 1000).toISOString().slice(0, 10).replaceAll('-', '');
 const fresh = (timestamp, now, maxAge) => Number.isFinite(timestamp) && timestamp <= now + 5 && now - timestamp <= maxAge;
+
+export function normalizeSeibuDirectionIds(artifact) {
+  const directions = artifact?.directions;
+  if (!directions || (directions[SEIBU_OUTBOUND_SOURCE] && directions[SEIBU_INBOUND_SOURCE]))
+    return artifact;
+  const rows = Object.values(directions);
+  if (rows.length !== 2 || rows.some(list => !Array.isArray(list) || !list.length)) return artifact;
+  const inbound = rows.find(list => list.every(row => row.toStopId === STOPS.tachikawaArrival));
+  const outbound = rows.find(list => list !== inbound
+    && list.every(row => [STOPS.stop70191Outbound, STOPS.stop70181Outbound].includes(row.toStopId)));
+  if (!inbound || !outbound) return artifact;
+  return { ...artifact, directions: { [SEIBU_OUTBOUND_SOURCE]: outbound, [SEIBU_INBOUND_SOURCE]: inbound },
+    stats: { ...artifact.stats, selectedTrips: { [SEIBU_OUTBOUND_SOURCE]: outbound.length,
+      [SEIBU_INBOUND_SOURCE]: inbound.length } } };
+}
 
 function validateArtifact(value) {
   if (value?.schemaVersion !== ARTIFACT_SCHEMA_VERSION || value.provider !== PROVIDER_ID

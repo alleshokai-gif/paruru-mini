@@ -10,8 +10,8 @@ Family-only schedules and display metadata are loaded from private configuration
 | --- | --- | --- |
 | 登06 神木本町→登戸駅多摩川口 | Official Kawasaki generated GTFS `20260701_20260828`, Monday 2026-09-28 06:00 JST | route `10045`, `184_2→365_1`, 2番。次3便 06:26→06:39 / 06:44→06:57 / 07:24→07:41。116 Static rows。PASS |
 | 登06 登戸駅多摩川口→神木本町 | Same GTFS, Monday 08:00 JST | route `10045`, `365_2→184_3`, 多摩川口2番。次3便 08:06→08:18 / 09:27→09:38 / 09:48→09:59。116 Static rows。PASS |
-| 大学から | Synthetic train arrival 登戸18:18・遊園18:21, test transfer 8/11/5分; official Kawasaki GTFS, Monday 18:00 reference | Actual Bus DOM and JS: 登戸 登05 18:30→神木本町18:38, 遊園 溝19 18:38→18:53, 15分差。Tokyu offline source unavailable is displayed as partial。PASS for Kawasaki-only local flow |
-| 高校から | Synthetic train arrival 登戸18:18・武蔵溝ノ口18:30, test transfer 8/11/6分; same GTFS | 登戸 登05 18:30→18:38, 溝の口 溝15 18:36→18:45, 7分差。PASS |
+| 合成ケース A | Synthetic train arrival 地点 A 18:18・地点 B 18:21, test transfer 8/11/5分; official Kawasaki GTFS, Monday 18:00 reference | Actual Bus DOM and JS: 地点 A 18:30→18:38、地点 B 18:38→18:53, 15分差。Tokyu offline source unavailable is displayed as partial。PASS for Kawasaki-only local flow |
+| 合成ケース B | Synthetic train arrival 地点 A 18:18・地点 C 18:30, test transfer 8/11/6分; same GTFS | 地点 A 18:30→18:38、地点 C 18:36→18:45, 7分差。PASS |
 | Shadow safe | Synthetic high-confidence engine output + Shadow-approved/Public-unapproved artifact | `長尾橋〜神木本町を走行中・あと2停留所`。PASS for rendering/gate path |
 | Shadow weak | Synthetic confidence 0.4 | `位置確認中`。PASS |
 | Shadow gate OFF | Local gate override OFF | No Position row。PASS |

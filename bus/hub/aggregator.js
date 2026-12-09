@@ -5,7 +5,7 @@ const text = (value) => typeof value === 'string' && value.trim().length > 0;
 const fail = (code) => { throw new Error(code); };
 const metadataTime = (value) => Number.isFinite(value) && value >= 0 ? value : null;
 
-function validateHub(hub) {
+export function validateHub(hub) {
   if (!text(hub?.id) || !text(hub?.label) || !Array.isArray(hub.decisionGroups) || !hub.decisionGroups.length
     || !Array.isArray(hub.sources)) fail('BUS_HUB_CONFIG_INVALID');
   const decisionGroups = new Map();
