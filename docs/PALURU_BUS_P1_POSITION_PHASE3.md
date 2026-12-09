@@ -140,7 +140,7 @@ segment_coverage_insufficient
 official_reference_insufficient
 ```
 
-N07整合、GPS距離、10/10の進行方向は候補の有力な補強証拠である。ただし道路候補を正解shapeへ昇格する証拠ではない。生成物は`bus/generated/road-geometry-home-to-noborito.json`に置き、既存ignore下のローカル検証artifactとして保持する。
+N07整合、GPS距離、10/10の進行方向は候補の有力な補強証拠である。ただし道路候補を正解shapeへ昇格する証拠ではない。生成物は`bus/generated/road-geometry-stop-184-to-362.json`に置き、既存ignore下のローカル検証artifactとして保持する。
 
 ## 実装結果
 

@@ -16,7 +16,7 @@ const instance=trip=>`${trip.startDate}:${trip.tripId}`;
 try {
   const token=readLocalToken(),index=JSON.parse(readFileSync(new URL('../generated/p0-static.json',import.meta.url),'utf8'));
   const position=JSON.parse(readFileSync(new URL('../generated/p1-position-static.json',import.meta.url),'utf8'));
-  const rows=new Map(),targetDirections=new Set(['noborito_to_home','mizonokuchi_to_home']);
+  const rows=new Map(),targetDirections=new Set(['stop_362_to_184','stop_434_to_184']);
   for(const [directionId,items] of Object.entries(index.directions))for(const row of items)
     if(!rows.has(row.tripId))rows.set(row.tripId,{...row,directionId});
   const endpoints=tripId=>{

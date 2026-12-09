@@ -43,7 +43,7 @@ ProviderからHubへ渡す内部モデル。時刻はAsia/Tokyo文字列では�
 ```json
 {
   "id": "provider-stable-trip-instance",
-  "sourceId": "home_to_noborito",
+  "sourceId": "stop_184_to_362",
   "provider": "kawasaki",
   "routeId": "10044",
   "routeLabel": "登05",
@@ -81,8 +81,8 @@ Hub IDは`kibukihoncho`。Hub configはProvider内部のstop解釈を行わず�
 
 |purpose|provider source|正式stop / route|状態|
 |---|---|---|---|
-|`noborito` 登戸方面|Kawasaki `home_to_noborito`|from `184_2`, route `10044` 登05|既存P0|
-|`mizonokuchi` 溝の口方面|Kawasaki `home_to_mizonokuchi`|from `184_1`, routes `10032..10037`|既存P0|
+|`noborito` 登戸方面|Kawasaki `stop_184_to_362`|from `184_2`, route `10044` 登05|既存P0|
+|`mizonokuchi` 溝の口方面|Kawasaki `stop_184_to_434`|from `184_1`, routes `10032..10037`|既存P0|
 |`kajigaya` 梶が谷方面|Tokyu `kibukihoncho_to_kajigaya`|from `...Shibokuhonchou.00240751.a`, route `...Kou01`, pattern `...0004600073`|P2.1 Static Provider実装済み|
 |`mukougaoka` 向ヶ丘遊園方面|Tokyu `kibukihoncho_to_mukougaoka`|from `...Shibokuhonchou.00240751.b`, route `...Kou01`, pattern `...0004600232`|P2.1 Static Provider実装済み|
 

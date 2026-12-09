@@ -885,6 +885,8 @@ async function initializeAuthenticatedPwa() {
       gasWebAppUrl: GAS_WEB_APP_URL,
       onState: handleFirebaseAuthenticationState_,
     });
+    globalThis.PALURU_BUS_HOME_ROUTE_SOURCE?.setAuthProvider?.(() =>
+      appAuthenticationState === "active_member" ? firebaseAuthService?.getAuthEnvelope(false) : null);
     firebaseAuthService.renderGoogleButton(authGoogleButton);
   } catch (error) {
     const code = safeAuthenticationCode_(error);

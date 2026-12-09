@@ -64,7 +64,7 @@ test('collector limits itself to 12 trips and stores evidence without assigning 
   assert.equal(first.rows.filter((row) => row.record_kind === 'target_snapshot').length, 1);
   assert.ok(first.rows.some((row) => row.vehicle_classification === 'unassigned_candidate'
     && row.evidence_level === 'undetermined'));
-  const tripId = index.directions.home_to_mizonokuchi.find((row) => row.startTime === '06:50:00'
+  const tripId = index.directions.stop_184_to_434.find((row) => row.startTime === '06:50:00'
     && row.isOrigin && row.routeId === '10035').tripId;
   const next = NOW + 32;
   const assigned = collector.collect({ bytes: bytes([vehicle({ timestamp: next, trip: {

@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { extname, resolve, sep } from 'node:path';
 import { shadowPosition } from '../position/shadow.js';
+import { migrateDirectionIds } from '../runtime/static-artifact.js';
 import { mergeKawasakiStatic } from '../providers/kawasaki/journey-static.js';
 import { P0_QUERIES } from '../config/queries.js';
 import { KAWASAKI_JOURNEY_QUERIES } from '../providers/kawasaki/journey-config.js';
@@ -14,7 +15,7 @@ import { createHomeBusLoader } from '../journey/home-bus-loader.js';
 import { compareHomeRoutes } from '../journey/home-route.js';
 import { listRailTrains } from '../rail/static-provider.js';
 import { attachJrNambuLocations, loadJrNambuLocations } from '../rail/jr-challenge-provider.js';
-import { createKazuRouteService, KAZU_TRANSFER_MINUTES } from '../rail/kazu-route-service.js';
+import { createCommuteRouteService } from '../rail/commute-route-service.js';
 
 const root = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const port = Number(process.env.PALURU_BUS_PREVIEW_PORT || 8792);
@@ -41,19 +42,17 @@ const responseJson = (res, value, status = 200) => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(value));
 };
-const railStaticFile = process.env.PALURU_RAIL_STATIC_PATH
-  || fileURLToPath(new URL('../generated/rail-odakyu-static.json', import.meta.url));
-const jrStaticFile = process.env.PALURU_JR_NAMBU_STATIC_PATH
-  || fileURLToPath(new URL('../generated/rail-nambu-challenge-static.json', import.meta.url));
-const kazuStaticFile = fileURLToPath(new URL('../release-static/kazu-commute-static.json', import.meta.url));
-const transferMinutes = Object.freeze({ 'noborito-normal': 8, 'noborito-tamagawa': 11,
-  mukougaoka: 5, mizonokuchi: 6 }); // Preview-only user-editable estimates, not measured walking times.
+const configPath = process.env.PALURU_BUS_PRIVATE_CONFIG_FILE;
+const privateConfig = configPath ? await readFile(configPath, 'utf8').then(JSON.parse).catch(() => { throw Error('BUS_PRIVATE_CONFIG_INVALID'); }) : null;
+const { routes, artifacts, templates, transferMinutes, rushTransferMinutes, journeys = [] } = privateConfig?.rail ?? {};
+const options = { journeys, commutes: Object.entries(privateConfig?.commute.modes ?? {})
+  .map(([id, { label }]) => ({ id, label })) };
 const p0Static = JSON.parse(await readFile(new URL('../generated/p0-static.json', import.meta.url)));
 const journeyStatic = JSON.parse(await readFile(new URL('../generated/kawasaki-p2-5-static.json', import.meta.url)));
-const futureIndex = mergeKawasakiStatic(p0Static, journeyStatic);
+const futureIndex = mergeKawasakiStatic(migrateDirectionIds(p0Static).index, journeyStatic);
 const futureQueries = [...P0_QUERIES, ...KAWASAKI_JOURNEY_QUERIES];
-const futureSourceIds = ['noborito_to_home', 'noborito_tamagawa_to_kibukihoncho',
-  'mukougaoka_to_kibukihoncho', 'mizonokuchi_to_home'];
+const futureSourceIds = [...new Set(Object.values(templates ?? {}).flatMap(places =>
+  places.flatMap(place => place.sourceIds)).filter(id => id.startsWith("kawasaki:")).map(id => id.slice(9)))];
 const futureQueryMap = new Map(futureQueries.map((query) => [query.id, query]));
 const previewNow = (url) => {
   const at = url.searchParams.get('at');
@@ -76,10 +75,9 @@ async function jrLocations(now) {
   return jrLocationCache.rows;
 }
 async function railChoices(journeyId, now, page = 0) {
-  const artifact = JSON.parse(await readFile(journeyId === 'high_school'
-    ? jrStaticFile : railStaticFile, 'utf8'));
+  const artifact = artifacts?.[journeyId];
   const locations = journeyId === 'high_school' ? await jrLocations(now) : [];
-  return listRailTrains({ artifact, journeyId, now, page,
+  return listRailTrains({ trainIdKey: privateConfig.rail.trainIdKey, artifact, routes, journeyId, now, page,
     enrichTrain: (train) => journeyId === 'high_school'
       ? attachJrNambuLocations([train], locations, now)[0] : train });
 }
@@ -94,20 +92,15 @@ function futureBusLoader(now) {
   return createHomeBusLoader(sourceLoaders);
 }
 async function commutePreview(mode, now) {
-  const artifact = JSON.parse(await readFile(kazuStaticFile, 'utf8'));
-  const service = createKazuRouteService({ artifact, clock: () => now,
-    loadBuses: async ({ terminal, boardingAt }) => {
-      const ids = terminal === 'noborito'
-        ? ['noborito_to_home', 'noborito_tamagawa_to_kibukihoncho'] : ['mizonokuchi_to_home'];
-      return ids.flatMap((queryId) => getFutureBuses({ index: futureIndex,
-        queries: futureQueries.filter((query) => query.id === queryId),
-        providerContext: KAWASAKI_CONTEXT, now, realtime: null,
-        boardingAt: boardingAt + (queryId === 'noborito_tamagawa_to_kibukihoncho'
-          ? (KAZU_TRANSFER_MINUTES.noborito_tamagawa - KAZU_TRANSFER_MINUTES.noborito) * 60 : 0),
-        limit: 100 }).results.flatMap((group) => group.arrivals));
-    } });
+  const config = privateConfig.commute;
+  const service = createCommuteRouteService({ config, clock: () => now,
+    loadBuses: ({ terminal, boardingAt }) => config.terminals[terminal].buses.flatMap(({ queryId, transferMinutes }) =>
+      getFutureBuses({ index: futureIndex, queries: [futureQueryMap.get(queryId)], providerContext: KAWASAKI_CONTEXT,
+        now, boardingAt: boardingAt + (transferMinutes - config.transferMinutes[terminal]) * 60,
+        realtime: null, limit: 100 }).results.flatMap(group => group.arrivals)) });
   return service.evaluate(mode);
 }
+
 const shadowArtifact = Object.freeze({ approvedForShadow: true, approvedForPublic: false, geometryReady: false });
 function positionFixture(scenario) {
   return shadowPosition({ supported: true, confidence: scenario === 'position-safe' ? 0.92 : 0.4,
@@ -214,9 +207,12 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     const scenario = scenarioIds.has(url.searchParams.get('previewCase')) ? url.searchParams.get('previewCase')
       : scenarioIds.has(url.searchParams.get('case')) ? url.searchParams.get('case') : 'live';
+    if (url.pathname.startsWith("/preview/") && !privateConfig)
+      return responseJson(res, { error: "BUS_NOT_CONFIGURED" }, 503);
+    if (url.pathname === "/preview/options") return responseJson(res, options);
     if (url.pathname === '/preview/commute-route') {
       const mode = url.searchParams.get('mode');
-      if (!['hibiya', 'tamachi', 'pharmacy'].includes(mode))
+      if (!Object.hasOwn(privateConfig.commute.modes, mode))
         return responseJson(res, { error: 'MODE_INVALID' }, 400);
       return responseJson(res, await commutePreview(mode, previewNow(url)));
     }
@@ -230,10 +226,10 @@ const server = createServer(async (req, res) => {
       if (url.pathname === '/preview/trains') return responseJson(res, choices);
       const selectedTrain = choices.trains.find((row) => row.id === url.searchParams.get('trainId'));
       if (!selectedTrain) return responseJson(res, { error: 'TRAIN_INVALID' }, 400);
-      const decision = await compareHomeRoutes({ journeyId, selectedTrain, transferMinutes,
+      const decision = await compareHomeRoutes({ journeyId, selectedTrain, templates, transferMinutes, rushTransferMinutes,
         loadBuses: futureBusLoader(now), now });
-      const tamagawa = scenario === 'tamagawa' && decision.fastest?.placeId !== 'noborito-tamagawa'
-        ? decision.options.find((option) => option.placeId === 'noborito-tamagawa'
+      const tamagawa = scenario === 'tamagawa' && !decision.fastest?.areaLabel
+        ? decision.options.find((option) => option.areaLabel
           && Number.isFinite(option.homeArrivalAt)) : null;
       return responseJson(res, tamagawa
         ? { ...decision, alternate: tamagawa, differenceMinutes: null } : decision);
@@ -266,4 +262,4 @@ const server = createServer(async (req, res) => {
       'Cache-Control': 'no-store' }); res.end(body);
   } catch { responseJson(res, { error: 'PREVIEW_UNAVAILABLE' }, 503); }
 });
-server.listen(port, '0.0.0.0', () => console.log(`PALURU_BUS_PREVIEW_READY port=${port}`));
+server.listen(port, privateConfig ? '127.0.0.1' : '0.0.0.0', () => console.log(`PALURU_BUS_PREVIEW_READY port=${port}`));

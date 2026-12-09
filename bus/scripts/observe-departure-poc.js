@@ -15,7 +15,7 @@ try {
   const selected=new Map(),targetOrigins=new Set();
   for(const [directionId,rows] of Object.entries(index.directions))for(const row of rows) {
     selected.set(row.tripId,{...row,directionId});
-    if(['noborito_to_home','mizonokuchi_to_home'].includes(directionId)&&row.isOrigin)targetOrigins.add(row.tripId);
+    if(['stop_362_to_184','stop_434_to_184'].includes(directionId)&&row.isOrigin)targetOrigins.add(row.tripId);
   }
   const captureId=new Date().toISOString().slice(0,19).replaceAll(/[-:]/g,''),salt=`paluru-departure:${captureId}:`;
   const target=new URL(`../generated/departure-poc-${captureId}.json`,import.meta.url),temporary=new URL(`${target.href}.tmp`);

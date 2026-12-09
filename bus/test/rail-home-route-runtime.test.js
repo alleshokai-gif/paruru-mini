@@ -1,33 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import family from './family-config.fixture.json' with { type: 'json' };
 import { createHttpHandler } from '../http/handler.js';
 import { createRailHomeRouteService } from '../rail/home-route-service.js';
 import { validateRailStatic, listRailTrains } from '../rail/static-provider.js';
 import { KAWASAKI_CONTEXT } from '../providers/kawasaki/context.js';
-import { P0_QUERIES } from '../config/queries.js';
-import { KAWASAKI_JOURNEY_QUERIES } from '../providers/kawasaki/journey-config.js';
 import { indexFixture } from './fixtures.js';
 import { CALENDARS as TOKYU_CALENDARS, MUKOUGAOKA_TO_KIBUKIHONCHO,
   PROVIDER_ID as TOKYU_PROVIDER } from '../providers/tokyu/config.js';
 
-const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
-const jrStatic = json('../release-static/rail-nambu-challenge-static.json');
-const odakyuStatic = json('../release-static/rail-odakyu-static.json');
+const { routes } = family.rail;
+const { university: odakyuStatic, high_school: jrStatic } = family.rail.artifacts;
 const now = Date.parse('2026-09-28T17:30:00+09:00') / 1000;
-const futureQueries = [...P0_QUERIES, ...KAWASAKI_JOURNEY_QUERIES];
-const queryById = new Map(futureQueries.map((query) => [query.id, query]));
 const SOURCE_FIXTURES = Object.freeze([
-  Object.freeze({ id: 'noborito_to_home', from: '362_1', to: '184_3', routeId: '10044',
-    routeLabel: '登０５', departure: '18:30:00', fromName: '登戸', toName: '神木本町' }),
-  Object.freeze({ id: 'noborito_tamagawa_to_kibukihoncho', from: '365_2', to: '184_3',
-    routeId: '10045', routeLabel: '登０６', departure: '18:33:00',
-    fromName: '登戸駅多摩川口', toName: '神木本町' }),
-  Object.freeze({ id: 'mukougaoka_to_kibukihoncho', from: '474_5', to: '184_1', routeId: '10037',
-    routeLabel: '溝１９', departure: '18:36:00', fromName: '向ヶ丘遊園駅南口', toName: '神木本町' }),
-  Object.freeze({ id: 'mizonokuchi_to_home', from: '434_2', to: '184_3', routeId: '10032',
-    routeLabel: '溝１１', departure: '18:39:00', fromName: '溝の口駅南口', toName: '神木本町' })
+  Object.freeze({ id: 'demo_1', from: 'from-1', to: 'to-1', routeId: 'route-1',
+    routeLabel: '試験バス', departure: '18:30:00', fromName: '架空のりば', toName: '架空停留所' }),
+  Object.freeze({ id: 'demo_2', from: '365_2', to: '184_3',
+    routeId: '10045', routeLabel: '試験バス', departure: '18:33:00',
+    fromName: '架空のりば', toName: '架空停留所' }),
+  Object.freeze({ id: 'demo_3', from: 'from-2', to: 'to-2', routeId: 'route-2',
+    routeLabel: '試験バス', departure: '18:36:00', fromName: '架空のりば', toName: '架空停留所' }),
+  Object.freeze({ id: 'demo_5', from: 'from-3', to: 'to-3', routeId: 'route-3',
+    routeLabel: '試験バス', departure: '18:39:00', fromName: '架空のりば', toName: '架空停留所' })
 ]);
+const futureQueries = SOURCE_FIXTURES.map(row => ({ id: row.id, provider: "kawasaki", type: "favorite",
+  group: "demo", label: row.id, from: row.fromName, to: row.toName,
+  fromStopIds: [row.from], toStopIds: [row.to], routeIds: [row.routeId] }));
 const sourceFixtureById = new Map(SOURCE_FIXTURES.map((fixture) => [fixture.id, fixture]));
 const seconds = (time) => {
   const [hours, minutes, remainder = '00'] = time.split(':');
@@ -39,8 +37,6 @@ const dayStart = Math.floor((now + 9 * 3600) / 86400) * 86400 - 9 * 3600;
 function fixedBusIndex({ unknownSources = [], noCandidates = false } = {}) {
   const unknown = new Set(unknownSources), index = indexFixture();
   for (const fixture of SOURCE_FIXTURES) {
-    const query = queryById.get(fixture.id);
-    assert.ok(query, `missing fixed query ${fixture.id}`);
     index.stops[fixture.from] = { stopId: fixture.from, name: fixture.fromName };
     index.stops[fixture.to] = { stopId: fixture.to, name: fixture.toName };
     index.routes[fixture.routeId] = { routeId: fixture.routeId, label: fixture.routeLabel };
@@ -56,6 +52,7 @@ function fixedBusIndex({ unknownSources = [], noCandidates = false } = {}) {
       headsign: fixture.toName
     }];
   }
+  if (noCandidates) index.calendar = index.calendar.map(row => ({ ...row, monday: '0' }));
   return index;
 }
 
@@ -66,22 +63,22 @@ function fixedTokyuIndex(noCandidates = false) {
   return {
     provider: TOKYU_PROVIDER, queryId: MUKOUGAOKA_TO_KIBUKIHONCHO.sourceId,
     calendars: {
-      [TOKYU_CALENDARS.weekday]: [row], [TOKYU_CALENDARS.saturday]: [row],
-      'odpt.Calendar:Holiday': [row]
+      [TOKYU_CALENDARS.weekday]: noCandidates ? [] : [row], [TOKYU_CALENDARS.saturday]: noCandidates ? [] : [row],
+      'odpt.Calendar:Holiday': noCandidates ? [] : [row]
     }
   };
 }
 
 function createRuntimeService({ futureIndex = null, unknownSources = [], unavailableTokyu = false,
-  noCandidates = false, realtime = null, realtimeFailure = false, loadAccessBuses = null } = {}) {
+  noCandidates = false, realtime = null, realtimeFailure = false, loadAccessBuses = null, clock = () => now } = {}) {
   futureIndex ??= fixedBusIndex({ unknownSources, noCandidates });
-  return createRailHomeRouteService({ jrStatic, odakyuStatic, futureIndex, futureQueries,
+  return createRailHomeRouteService({ config: family.rail, futureIndex, futureQueries,
     providerContext: KAWASAKI_CONTEXT,
     adapter: { getRealtime: async () => {
       if (realtimeFailure) throw Error('RT_DOWN');
       return realtime;
     } },
-    odptToken: 'synthetic', challengeEnv: {}, clock: () => now, loadAccessBuses,
+    odptToken: 'synthetic', challengeEnv: {}, clock, loadAccessBuses,
     loadTokyuIndex: async () => {
       if (unavailableTokyu) throw Error('TOKYU_DOWN');
       return fixedTokyuIndex(noCandidates);
@@ -98,7 +95,7 @@ test('school departures exclude trains before access and reuse the station compa
   }
   const service = createRuntimeService({ futureIndex, loadAccessBuses: async ({ at, sourceId }) => {
     assert.equal(at, now);
-    assert.equal(sourceId, 'showa_daiichi_gakuen_to_tachikawa');
+    assert.equal(sourceId, 'demo_access');
     return [bus];
   } });
   for (const [journeyId, readyAt] of [['university', now + 23 * 60], ['high_school', bus.arrivalAt + 5 * 60]]) {
@@ -112,18 +109,18 @@ test('school departures exclude trains before access and reuse the station compa
 });
 
 test('confirmed station uses only its bus departures and existing walking allowances', async () => {
-  const result = await createRuntimeService().evaluate({ stationId: 'noborito' });
+  const result = await createRuntimeService().evaluate({ stationId: 'station_e' });
   assert.equal(result.selectedTrainId, null);
-  assert.equal(result.stationId, 'noborito');
+  assert.equal(result.stationId, 'station_e');
   assert.ok(result.fastest);
   assert.equal(result.fastest.stationTimeSource, 'current_station');
-  assert.ok(result.options.every((row) => row.stationId === 'noborito'
+  assert.ok(result.options.every((row) => row.stationId === 'station_e'
     && row.boardingAt > now && row.homeArrivalAt > row.departureAt));
   assert.equal(result.alternate, null);
 });
 
 function realtimeForMukougaoka(index) {
-  const fixture = sourceFixtureById.get('mukougaoka_to_kibukihoncho');
+  const fixture = sourceFixtureById.get('demo_3');
   const row = index.directions[fixture.id][0], scheduledDeparture = dayStart + row.scheduledSeconds;
   return { timestamp: now, updates: [{
     trip: { tripId: row.tripId, routeId: row.routeId, startDate: '20260928',
@@ -142,22 +139,23 @@ async function evaluateUniversity(service) {
   return service.evaluate({ journeyId: 'university', trainId: choices.trains[0].id });
 }
 
-test('production Rail Static artifacts retain exactly the accepted non-sample train counts', () => {
-  for (const [artifact, weekday, weekend] of [[jrStatic, 83, 81], [odakyuStatic, 69, 71]]) {
-    validateRailStatic(artifact);
+test('synthetic private Rail Static validates both calendars', () => {
+  for (const [artifact, weekday, weekend] of [[jrStatic, 11, 5], [odakyuStatic, 12, 5]]) {
+    validateRailStatic(artifact, routes);
     assert.equal(artifact.sample, false);
     assert.equal(artifact.trains.filter((train) => train.calendarType === 'weekday').length, weekday);
     assert.equal(artifact.trains.filter((train) => train.calendarType === 'weekend').length, weekend);
   }
 });
 
-test('production composition serves both Rail selectors and retains Static fallback', async () => {
+test('configured service serves both Rail selectors and retains Static fallback', async () => {
   const service = createRuntimeService();
   const university = await service.getTrainChoices('university');
   const school = await service.getTrainChoices('high_school');
   assert.equal(university.trains.length, 5);
   assert.equal(school.trains.length, 5);
   assert.ok(university.trains.every((train) => train.provider === 'odakyu'));
+  assert.ok(university.trains.every(train => /^[0-9a-f]{32}$/.test(train.id)));
   assert.ok(school.trains.every((train) => train.provider === 'jr_east'
     && train.railRealtimeState === 'static_fallback'));
 });
@@ -171,12 +169,12 @@ test('departure-only Static options remain in the DTO but cannot create a recomm
   assert.ok(result.options.length >= 3);
   assert.ok(result.options.every((option) => option.homeArrivalAt === null
     && option.timingQuality === 'arrival_unknown' && option.recommendable === false));
-  assert.ok(result.unavailableSources.includes('tokyu:mukougaoka_to_kibukihoncho'));
+  assert.ok(result.unavailableSources.includes('tokyu:demo_4'));
 });
 
 test('Static known and unknown arrivals coexist without changing the existing status contract', async () => {
   const service = createRuntimeService({ unknownSources: [
-    'noborito_tamagawa_to_kibukihoncho', 'mukougaoka_to_kibukihoncho'
+    'demo_2', 'demo_3'
   ] });
   const result = await evaluateUniversity(service);
   assert.equal(result.status, 'available');
@@ -188,12 +186,12 @@ test('Static known and unknown arrivals coexist without changing the existing st
 
 test('a rankable Static candidate plus a failed source is partial', async () => {
   const service = createRuntimeService({ unknownSources: [
-    'noborito_tamagawa_to_kibukihoncho', 'mukougaoka_to_kibukihoncho'
+    'demo_2', 'demo_3'
   ], unavailableTokyu: true });
   const result = await evaluateUniversity(service);
   assert.equal(result.status, 'partial');
   assert.ok(result.fastest && Number.isFinite(result.fastest.homeArrivalAt));
-  assert.ok(result.unavailableSources.includes('tokyu:mukougaoka_to_kibukihoncho'));
+  assert.ok(result.unavailableSources.includes('tokyu:demo_4'));
 });
 
 test('available sources with no buses produce an empty candidate list', async () => {
@@ -206,7 +204,7 @@ test('available sources with no buses produce an empty candidate list', async ()
 
 test('Realtime correction and Static rows keep their distinct timing quality in one result', async () => {
   const futureIndex = fixedBusIndex({ unknownSources: [
-    'noborito_tamagawa_to_kibukihoncho', 'mukougaoka_to_kibukihoncho'
+    'demo_2', 'demo_3'
   ] });
   const service = createRuntimeService({ futureIndex, realtime: realtimeForMukougaoka(futureIndex) });
   const result = await evaluateUniversity(service);
@@ -220,18 +218,19 @@ test('Realtime correction and Static rows keep their distinct timing quality in 
 });
 
 test('Odakyu and Nambu both page backward into selectable past trains', async () => {
-  const service = createRuntimeService();
+  const service = createRuntimeService({ clock: () => now + 4500 });
   for (const [journeyId, artifact] of [['university', odakyuStatic], ['high_school', jrStatic]]) {
-    const current = listRailTrains({ artifact, journeyId, now });
-    const previous = listRailTrains({ artifact, journeyId, now, page: -1 });
+    const pageNow = now + 4500;
+    const current = listRailTrains({ trainIdKey: family.rail.trainIdKey, artifact, routes, journeyId, now: pageNow });
+    const previous = listRailTrains({ trainIdKey: family.rail.trainIdKey, artifact, routes, journeyId, now: pageNow, page: -1 });
     assert.equal(current.trains.length, 5);
     assert.equal(previous.trains.length, 5);
-    assert.ok(previous.trains.every((train) => train.sourceDepartureAt < now));
+    assert.ok(previous.trains.every((train) => train.sourceDepartureAt < pageNow));
     assert.ok(previous.trains.at(-1).sourceDepartureAt < current.trains[0].sourceDepartureAt);
     const evaluated = await service.evaluate({ journeyId, page: -1, trainId: previous.trains.at(-1).id });
     assert.ok(['available', 'partial', 'insufficient_data'].includes(evaluated.status));
-    const earlier = listRailTrains({ artifact, journeyId, now, page: -3 });
-    const historical = await service.evaluate({ journeyId, page: -3, trainId: earlier.trains[0].id });
+    const earlier = listRailTrains({ trainIdKey: family.rail.trainIdKey, artifact, routes, journeyId, now: pageNow, page: -1 });
+    const historical = await service.evaluate({ journeyId, page: -1, trainId: earlier.trains[0].id });
     assert.ok(['available', 'partial', 'insufficient_data'].includes(historical.status));
   }
 });
@@ -239,7 +238,7 @@ test('Odakyu and Nambu both page backward into selectable past trains', async ()
 test('GET-only Rail endpoints retain CORS and reject malformed requests', async () => {
   const service = createRuntimeService();
   const handler = createHttpHandler(() => ({ getArrivals: async () => ({}) }), {
-    health: true, railHomeRouteServiceFactory: () => service
+    health: true, authorizeFamily: async () => 200, familyServices: () => ({ rail: service })
   });
   const env = { ALLOWED_ORIGINS: 'https://alleshokai-gif.github.io', ODPT_ACCESS_TOKEN: 'synthetic' };
   const request = (path, origin = env.ALLOWED_ORIGINS, method = 'GET') =>

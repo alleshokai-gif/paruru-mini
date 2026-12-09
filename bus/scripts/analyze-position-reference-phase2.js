@@ -9,7 +9,7 @@ try {
   for(const name of names) {
     const capture=read(name);
     for(const sample of capture.samples||[]) {
-      const direction=(sample.directions||[]).find(d=>d.id==='home_to_noborito');if(!direction)continue;
+      const direction=(sample.directions||[]).find(d=>d.id==='stop_184_to_362');if(!direction)continue;
       const vehicles=(direction.vehicles||[]).filter(v=>v.routeId==='10044'&&validPoint({lat:Number(v.lat),lon:Number(v.lon)}));
       for(const marker of direction.navi?.markers||[]) {
         const point={lat:Number(marker.lat),lon:Number(marker.lon)};if(marker.route!=='登０５'||!validPoint(point))continue;

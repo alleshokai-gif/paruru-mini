@@ -10,7 +10,7 @@ const apiUrl = `http://${config.dev.ip}:${config.dev.port}/api/bus/arrivals`;
 function journeyFixture() {
   const now = Math.floor(Date.now() / 1000);
   const arrival = (id, provider, minutes) => ({ id, sourceId: provider === 'tokyu'
-    ? 'mukougaoka_to_kibukihoncho' : id.startsWith('n') ? 'noborito_to_home' : 'mukougaoka_to_kibukihoncho',
+    ? 'mukougaoka_to_kibukihoncho' : id.startsWith('n') ? 'stop_362_to_184' : 'mukougaoka_to_kibukihoncho',
     provider, routeId: provider === 'tokyu' ? 'odpt.Busroute:TokyuBus.Kou01' : id.startsWith('n') ? '10044' : '10037',
     routeLabel: provider === 'tokyu' ? '向０１' : id.startsWith('n') ? '登０５' : '溝１９',
     destination: provider === 'tokyu' ? '梶が谷駅' : id.startsWith('n') ? '菅生車庫(蔵敷)' : '溝口駅南口(おし沼)',

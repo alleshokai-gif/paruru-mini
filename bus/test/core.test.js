@@ -43,8 +43,8 @@ test('delay-only and explicit zero differ from missing event', () => {
   assert.equal(decoded.updates[0].vehicleId,'internal-vehicle');
 });
 test('estimated order replaces scheduled order and keeps delayed past-scheduled trip', () => {
-  const index = indexFixture(); const row = index.directions.home_to_noborito[0];
-  index.directions.home_to_noborito.push({ ...row, tripId: 'synthetic-second', scheduledSeconds: row.scheduledSeconds + 60 });
+  const index = indexFixture(); const row = index.directions.stop_184_to_362[0];
+  index.directions.stop_184_to_362.push({ ...row, tripId: 'synthetic-second', scheduledSeconds: row.scheduledSeconds + 60 });
   let rows = result(realtimeFixture(), index).directions[0].arrivals;
   assert.equal(rows[0].tripId, '20260910:synthetic-second');
   rows = result(realtimeFixture({ timestamp: NOW + 330 }), index, NOW + 330).directions[0].arrivals;
@@ -87,7 +87,7 @@ test('service exceptions override weekday and duplicate exceptions fail closed',
   assert.equal(serviceActive(index, 'weekday', NOW), false);
 });
 test('previous service day 24+ hour schedule joins at midnight', () => {
-  const index = indexFixture(); index.directions.home_to_noborito[0].scheduledSeconds = 25 * 3600;
+  const index = indexFixture(); index.directions.stop_184_to_362[0].scheduledSeconds = 25 * 3600;
   const row = first(result(null, index, Date.parse('2026-09-11T00:50:00+09:00') / 1000));
   assert.equal(row.scheduledTime, '01:00'); assert.equal(row.tripId, '20260910:synthetic-0');
 });

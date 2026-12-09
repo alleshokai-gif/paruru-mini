@@ -21,11 +21,11 @@ export const KIBUKIHONCHO_HUB = Object.freeze({
       providers: ['kawasaki'], displayLimit: 3 }
   ]),
   sources: freezeList([
-    { provider: 'kawasaki', sourceId: 'home_to_noborito', decisionGroupId: 'kibukihoncho_north', walkMinutes: null },
+    { provider: 'kawasaki', sourceId: 'stop_184_to_362', decisionGroupId: 'kibukihoncho_north', walkMinutes: null },
     { provider: 'kawasaki', sourceId: 'kibukihoncho_to_noborito_tamagawa',
       decisionGroupId: 'kibukihoncho_north', walkMinutes: null },
     { provider: 'tokyu', sourceId: 'kibukihoncho_to_mukougaoka', decisionGroupId: 'kibukihoncho_north', walkMinutes: null },
-    { provider: 'kawasaki', sourceId: 'home_to_mizonokuchi', decisionGroupId: 'kibukihoncho_mizonokuchi', walkMinutes: null },
+    { provider: 'kawasaki', sourceId: 'stop_184_to_434', decisionGroupId: 'kibukihoncho_mizonokuchi', walkMinutes: null },
     { provider: 'tokyu', sourceId: 'kibukihoncho_to_kajigaya', decisionGroupId: 'kibukihoncho_kajigaya', walkMinutes: null },
     { provider: 'kawasaki', sourceId: 'kibukihoncho_to_miyamae_washigamine',
       decisionGroupId: 'kibukihoncho_miyamae_washigamine', walkMinutes: null }
@@ -37,12 +37,12 @@ export const MIZONOKUCHI_MINAMIGUCHI_HUB = Object.freeze({
   id: 'mizonokuchi-minamiguchi',
   label: '溝の口駅南口',
   decisionGroups: freezeDecisionGroups([
-    { id: 'mizonokuchi_minamiguchi_home', hubId: 'mizonokuchi-minamiguchi', label: '神木本町方面',
+    { id: 'mizonokuchi_minamiguchi_stop_184', hubId: 'mizonokuchi-minamiguchi', label: '神木本町方面',
       destinations: ['神木本町'], providers: ['kawasaki'], displayLimit: 3 }
   ]),
   sources: freezeList([
-    { provider: 'kawasaki', sourceId: 'mizonokuchi_to_home',
-      decisionGroupId: 'mizonokuchi_minamiguchi_home', walkMinutes: null }
+    { provider: 'kawasaki', sourceId: 'stop_434_to_184',
+      decisionGroupId: 'mizonokuchi_minamiguchi_stop_184', walkMinutes: null }
   ]),
   unresolved: freezeList([])
 });
@@ -83,7 +83,7 @@ export const NOBORITO_EKI_HUB = Object.freeze({
       destinations: ['神木本町経由'], providers: ['kawasaki'], displayLimit: 3 }
   ]),
   sources: freezeList([
-    { provider: 'kawasaki', sourceId: 'noborito_to_home',
+    { provider: 'kawasaki', sourceId: 'stop_362_to_184',
       decisionGroupId: 'noborito_kibukihoncho', walkMinutes: null },
     { provider: 'kawasaki', sourceId: 'noborito_tamagawa_to_kibukihoncho',
       decisionGroupId: 'noborito_kibukihoncho', walkMinutes: null }

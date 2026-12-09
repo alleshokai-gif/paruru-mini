@@ -16,7 +16,7 @@ import { getArrivals } from '../core/arrivals.js';
 
 const NOW = 1_789_260_000;
 const arrival = (changes = {}) => ({
-  id: 'kawasaki-trip-1', sourceId: 'home_to_mizonokuchi', provider: 'kawasaki', routeId: '10032',
+  id: 'kawasaki-trip-1', sourceId: 'stop_184_to_434', provider: 'kawasaki', routeId: '10032',
   routeLabel: '溝11', destination: '溝口駅南口',
   originStop: { id: '184_1', name: '神木本町' }, targetStop: { id: '184_1', name: '神木本町' },
   scheduledDeparture: NOW + 300, estimatedDeparture: NOW + 360, effectiveDeparture: null,
@@ -33,7 +33,7 @@ test('Kibukihoncho config groups by travel decision instead of Provider or platf
   const north = KIBUKIHONCHO_HUB.decisionGroups[0];
   assert.deepEqual(north.providers, ['kawasaki', 'tokyu']);
   assert.deepEqual(north.destinations, ['登戸駅', '向ヶ丘遊園駅南口']);
-  assert.ok(KIBUKIHONCHO_HUB.sources.some((row) => row.provider === 'kawasaki' && row.sourceId === 'home_to_noborito'));
+  assert.ok(KIBUKIHONCHO_HUB.sources.some((row) => row.provider === 'kawasaki' && row.sourceId === 'stop_184_to_362'));
   assert.ok(KIBUKIHONCHO_HUB.sources.some((row) => row.provider === 'tokyu' && row.sourceId === 'kibukihoncho_to_kajigaya'));
   assert.ok(KIBUKIHONCHO_HUB.sources.some((row) => row.provider === 'tokyu' && row.sourceId === 'kibukihoncho_to_mukougaoka'));
   assert.ok(!KIBUKIHONCHO_HUB.sources.some((row) => row.provider === 'tokyu'
@@ -52,7 +52,7 @@ test('Kibukihoncho config groups by travel decision instead of Provider or platf
 
 test('Hub source window keeps enough future rows for global cross-source chronological ranking', () => {
   const index = indexFixture();
-  const query = P0_INPUT.queries.find((value) => value.id === 'noborito_to_home');
+  const query = P0_INPUT.queries.find((value) => value.id === 'stop_362_to_184');
   const original = index.directions[query.id][0];
   const base = Date.parse('2026-09-10T00:00:00+09:00') / 1000;
   index.directions = { ...index.directions, [query.id]: ['10:15','10:33','10:55','11:15','11:35'].map((time, i) => {
@@ -98,17 +98,17 @@ test('Mizonokuchi south exit config combines the three verified platforms into o
     'tachikawa-ekikitaguchi', 'showa-daiichi-gakuen', 'noborito-eki', 'mukougaoka-yuen-minamiguchi']);
   assert.equal(MIZONOKUCHI_MINAMIGUCHI_HUB.label, '溝の口駅南口');
   assert.deepEqual(MIZONOKUCHI_MINAMIGUCHI_HUB.decisionGroups, [{
-    id: 'mizonokuchi_minamiguchi_home', hubId: 'mizonokuchi-minamiguchi', label: '神木本町方面',
+    id: 'mizonokuchi_minamiguchi_stop_184', hubId: 'mizonokuchi-minamiguchi', label: '神木本町方面',
     destinations: ['神木本町'], providers: ['kawasaki'], displayLimit: 3
   }]);
   assert.deepEqual(MIZONOKUCHI_MINAMIGUCHI_HUB.sources, [{ provider: 'kawasaki',
-    sourceId: 'mizonokuchi_to_home', decisionGroupId: 'mizonokuchi_minamiguchi_home', walkMinutes: null }]);
+    sourceId: 'stop_434_to_184', decisionGroupId: 'mizonokuchi_minamiguchi_stop_184', walkMinutes: null }]);
 });
 
 test('P2.5 child Hub configs bind only verified trips through Kibukihoncho', () => {
   assert.deepEqual(NOBORITO_EKI_HUB.decisionGroups, [{ id: 'noborito_kibukihoncho', hubId: 'noborito-eki',
     label: '神木本町方面', destinations: ['神木本町経由'], providers: ['kawasaki'], displayLimit: 3 }]);
-  assert.deepEqual(NOBORITO_EKI_HUB.sources, [{ provider: 'kawasaki', sourceId: 'noborito_to_home',
+  assert.deepEqual(NOBORITO_EKI_HUB.sources, [{ provider: 'kawasaki', sourceId: 'stop_362_to_184',
     decisionGroupId: 'noborito_kibukihoncho', walkMinutes: null },
   { provider: 'kawasaki', sourceId: 'noborito_tamagawa_to_kibukihoncho',
     decisionGroupId: 'noborito_kibukihoncho', walkMinutes: null }]);
@@ -151,12 +151,12 @@ test('normalized Hub model rejects contradictory ETA and malformed required valu
 
 test('ranking uses effective departure then ETA and ignores position as a ranking signal', () => {
   const values = [
-    arrival({ id: 'eta', sourceId: 'home_to_noborito', etaMinutes: 5, estimatedDeparture: NOW + 300,
+    arrival({ id: 'eta', sourceId: 'stop_184_to_362', etaMinutes: 5, estimatedDeparture: NOW + 300,
       scheduledDeparture: NOW + 240, position: { supported: true, state: 'between_stops', stopsAway: 1,
         previousStop: 'A', nextStop: 'B', confidence: 1 } }),
-    arrival({ id: 'effective', sourceId: 'home_to_noborito', effectiveDeparture: NOW + 240,
+    arrival({ id: 'effective', sourceId: 'stop_184_to_362', effectiveDeparture: NOW + 240,
       etaMinutes: null, estimatedDeparture: null, scheduledDeparture: NOW + 180 }),
-    arrival({ id: 'static', sourceId: 'home_to_noborito', etaMinutes: null, estimatedDeparture: null,
+    arrival({ id: 'static', sourceId: 'stop_184_to_362', etaMinutes: null, estimatedDeparture: null,
       scheduledDeparture: NOW + 360, realtimeState: 'static_only', departureState: 'scheduled', position: { supported: false } })
   ];
   const ranked = rankHubArrivals(values.map((value) => normalizeHubArrival(value, NOW)), NOW);
@@ -247,13 +247,13 @@ test('stale but valid arrivals keep time order while remaining non-recommendable
 test('Mizonokuchi ranking crosses platforms and only marks a sufficiently reliable fastest candidate', () => {
   const hub = aggregateHub({ hub: MIZONOKUCHI_MINAMIGUCHI_HUB, generatedAt: NOW,
     providerResults: [{ provider: 'kawasaki', arrivals: [
-      arrival({ id: 'platform-2-uncertain', sourceId: 'mizonokuchi_to_home', destination: '神木本町',
+      arrival({ id: 'platform-2-uncertain', sourceId: 'stop_434_to_184', destination: '神木本町',
         platform: '2番', scheduledDeparture: NOW + 30, estimatedDeparture: null, etaMinutes: null,
         departureState: 'departure_uncertain', actionability: 'do_not_recommend' }),
-      arrival({ id: 'platform-3', sourceId: 'mizonokuchi_to_home', destination: '神木本町', platform: '3番',
+      arrival({ id: 'platform-3', sourceId: 'stop_434_to_184', destination: '神木本町', platform: '3番',
         routeId: '10036', routeLabel: '溝１８', scheduledDeparture: NOW + 180,
         estimatedDeparture: NOW + 240, etaMinutes: 4, delayMinutes: 1 }),
-      arrival({ id: 'platform-4', sourceId: 'mizonokuchi_to_home', destination: '神木本町', platform: '4番',
+      arrival({ id: 'platform-4', sourceId: 'stop_434_to_184', destination: '神木本町', platform: '4番',
         routeId: '10032', routeLabel: '溝１１', scheduledDeparture: NOW + 300,
         estimatedDeparture: NOW + 360, etaMinutes: 6, delayMinutes: 1 })
     ] }] });
@@ -263,7 +263,7 @@ test('Mizonokuchi ranking crosses platforms and only marks a sufficiently reliab
   assert.equal(group.arrivals.find((row) => row.id === 'platform-2-uncertain').recommendable, false);
 
   const staleOnly = aggregateHub({ hub: MIZONOKUCHI_MINAMIGUCHI_HUB, generatedAt: NOW,
-    providerResults: [{ provider: 'kawasaki', arrivals: [arrival({ id: 'stale', sourceId: 'mizonokuchi_to_home',
+    providerResults: [{ provider: 'kawasaki', arrivals: [arrival({ id: 'stale', sourceId: 'stop_434_to_184',
       destination: '神木本町', platform: '2番', realtimeState: 'stale' })] }] });
   assert.equal(staleOnly.decisionGroups[0].recommendedArrivalId, null);
 });
@@ -340,7 +340,7 @@ test('Hub algorithms have no Provider dependency and public feature gates stay o
 
 test('Kawasaki Provider adapter resolves verified 2/3/4 platform stops without exposing GPS', () => {
   const index = indexFixture();
-  const directions = P0_INPUT.queries.filter((query) => query.id.startsWith('home_to_')).map((query) => {
+  const directions = P0_INPUT.queries.filter((query) => query.group === 'outbound').map((query) => {
     const routeId = query.routeIds[0], row = index.directions[query.id][0];
     return { id: query.id, to: query.to, state: 'realtime', arrivals: [{
       tripId: `20260913:${row.tripId}`, routeLabel: index.routes[routeId].label, headsign: row.headsign,
@@ -349,7 +349,7 @@ test('Kawasaki Provider adapter resolves verified 2/3/4 platform stops without e
       realtime: true, state: 'realtime', position: { supported: false, lat: 35, lon: 139 }
     }] };
   });
-  const inbound = P0_INPUT.queries.find((query) => query.id === 'mizonokuchi_to_home');
+  const inbound = P0_INPUT.queries.find((query) => query.id === 'stop_434_to_184');
   index.directions[inbound.id] = [
     { tripId: 'mizo-0', routeId: '10033', fromStopId: '434_2', isOrigin: true },
     { tripId: 'mizo-1', routeId: '10036', fromStopId: '434_3', isOrigin: true },
@@ -366,7 +366,7 @@ test('Kawasaki Provider adapter resolves verified 2/3/4 platform stops without e
   const result = normalizeKawasakiHubResult({ success: true, fetchError: false, directions },
     { index, queries: P0_INPUT.queries });
   assert.equal(result.arrivals.length, 5);
-  assert.deepEqual(result.arrivals.filter((row) => row.sourceId === 'mizonokuchi_to_home')
+  assert.deepEqual(result.arrivals.filter((row) => row.sourceId === 'stop_434_to_184')
     .map((row) => [row.originStop.id, row.platform, row.routeId]), [
     ['434_2', '2番', '10033'], ['434_3', '3番', '10036'], ['434_4', '4番', '10032']
   ]);
@@ -380,7 +380,7 @@ test('Kawasaki Provider adapter resolves verified 2/3/4 platform stops without e
 
 test('approved Kawasaki Shadow result reaches only its matching Hub trip without private evidence', () => {
   const index = indexFixture();
-  const query = P0_INPUT.queries.find((value) => value.id === 'home_to_noborito');
+  const query = P0_INPUT.queries.find((value) => value.id === 'stop_184_to_362');
   const staticRow = index.directions[query.id][0];
   const now = Date.parse('2026-09-13T07:00:00+09:00') / 1000;
   const response = { success: true, fetchError: false, directions: [{ id: query.id, to: query.to,
@@ -413,7 +413,7 @@ test('approved Kawasaki Shadow result reaches only its matching Hub trip without
 });
 
 test('Kawasaki Hub preserves Static isOrigin only for the matching Shinki Honcho boarding trip', () => {
-  const query = P0_INPUT.queries.find((value) => value.id === 'home_to_mizonokuchi');
+  const query = P0_INPUT.queries.find((value) => value.id === 'stop_184_to_434');
   const index = indexFixture();
   const staticRow = index.directions[query.id][0];
   assert.equal(staticRow.fromStopId, '184_1');
@@ -507,8 +507,8 @@ test('Hub service selects providers per Hub and isolates Provider failures', asy
   const create = ({ kawasakiFails = false, tokyuFails = false } = {}) => createHubService({
     hubs: HUBS, now: () => NOW, providerLoaders: {
       async kawasaki() { kawasakiCalls++; if (kawasakiFails) throw Error(); return { provider: 'kawasaki', arrivals: [
-        arrival({ sourceId: 'home_to_noborito' }), arrival(), arrival({ id: 'mizo-home',
-          sourceId: 'mizonokuchi_to_home', destination: '神木本町', platform: '3番' }),
+        arrival({ sourceId: 'stop_184_to_362' }), arrival(), arrival({ id: 'demo-inbound',
+          sourceId: 'stop_434_to_184', destination: '神木本町', platform: '3番' }),
         arrival({ id: 'westbound', sourceId: 'kibukihoncho_to_miyamae_washigamine', routeId: '10033',
           routeLabel: '溝１５', destination: '宮前平駅', platform: '3番' })] }; },
       async tokyu() { tokyuCalls++; if (tokyuFails) throw Error(); return { provider: 'tokyu', arrivals: [tok, tokReverse] }; }
@@ -535,7 +535,7 @@ test('Hub service selects providers per Hub and isolates Provider failures', asy
   const mizonokuchi = await create().getHub('mizonokuchi-minamiguchi');
   assert.equal(mizonokuchi.hubLabel, '溝の口駅南口');
   assert.equal(mizonokuchi.decisionGroups.length, 1);
-  assert.equal(mizonokuchi.decisionGroups[0].arrivals[0].sourceId, 'mizonokuchi_to_home');
+  assert.equal(mizonokuchi.decisionGroups[0].arrivals[0].sourceId, 'stop_434_to_184');
   assert.equal(tokyuCalls, beforeTokyu);
   assert.ok(kawasakiCalls > 0);
   const noMizonokuchi = await create({ kawasakiFails: true }).getHub('mizonokuchi-minamiguchi');

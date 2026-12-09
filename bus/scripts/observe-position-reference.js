@@ -12,7 +12,7 @@ const present = (v, key) => v && Object.hasOwn(v, key) ? v[key] : null;
 try {
   const token = readLocalToken(), tripId = process.argv[2];
   const index = JSON.parse(readFileSync(new URL('../generated/p0-static.json', import.meta.url), 'utf8'));
-  const trip = index.directions.mizonokuchi_to_home.find((r) => r.tripId === tripId);
+  const trip = index.directions.stop_434_to_184.find((r) => r.tripId === tripId);
   if (!trip) throw Error();
   const results = [];
   for (let i = 0; i < SAMPLE_COUNT; i++) {

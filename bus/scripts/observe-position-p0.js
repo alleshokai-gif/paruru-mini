@@ -9,14 +9,14 @@ import { iso, serviceActive } from '../core/arrivals.js';
 const ENDPOINT = 'https://kcbn.bus-navigation.jp/wgsys/wgp/busMarkImg.htm';
 const NAMES = { '登戸': '登戸駅（生田緑地口）', '溝の口駅南口': '溝口駅南口' };
 const SAMPLE_COUNT = 8, INTERVAL_MS = 31000, MAX_MARKERS = 24, MAX_VEHICLES = 60;
-const TARGET_FAVORITES = process.argv.slice(2).includes('--home-to-noborito-only')
-  ? FAVORITES.filter(f=>f.id==='home_to_noborito') : FAVORITES;
+const TARGET_FAVORITES = process.argv.slice(2).includes('--stop-184-to-362-only')
+  ? FAVORITES.filter(f=>f.id==='stop_184_to_362') : FAVORITES;
 // After departure the origin query loses the bus. These are reference views only;
 // ODPT selection still uses the original four P0 directions.
 const RETURN_REFERENCE = process.argv.slice(2).includes('--return-reference');
 const REFERENCES = RETURN_REFERENCE ? {
-  noborito_to_home: { from: '神木本町', to: '菅生車庫' },
-  mizonokuchi_to_home: { from: '神木本町', to: '鷲ヶ峰営業所前' }
+  stop_362_to_184: { from: '神木本町', to: '菅生車庫' },
+  stop_434_to_184: { from: '神木本町', to: '鷲ヶ峰営業所前' }
 } : {};
 const own = (v, k) => v && Object.hasOwn(v, k) ? v[k] : null;
 const number = (v, k) => own(v, k) !== null && Number.isFinite(Number(v[k])) ? Number(v[k]) : null;

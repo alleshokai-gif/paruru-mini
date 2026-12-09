@@ -39,10 +39,10 @@ ALIASES = {
     "mizonokuchi": {"溝口駅南口", "溝の口駅南口"},
 }
 DIRECTIONS = {
-    "home_to_noborito": ("home", "noborito"),
-    "home_to_mizonokuchi": ("home", "mizonokuchi"),
-    "noborito_to_home": ("noborito", "home"),
-    "mizonokuchi_to_home": ("mizonokuchi", "home"),
+    "stop_184_to_362": ("home", "noborito"),
+    "stop_184_to_434": ("home", "mizonokuchi"),
+    "stop_362_to_184": ("noborito", "home"),
+    "stop_434_to_184": ("mizonokuchi", "home"),
 }
 SECRET = ""
 

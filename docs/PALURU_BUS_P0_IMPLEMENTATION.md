@@ -6,7 +6,7 @@
 
 |境界|変更|
 |---|---|
-|Query|既存`favorites.json`は保持。`config/queries.js`でFavorite型・labelを追加し、呼出し側からCoreへ渡す|
+|Query|既存`public-directions.json`は保持。`config/queries.js`でFavorite型・labelを追加し、呼出し側からCoreへ渡す|
 |Core|`FAVORITES`、乗り場表、川崎固定attributionを除去。`core/queries.js`がOD/route条件で候補を解決し、既存の順位・時刻・stale処理へ渡す|
 |Provider|`providers/kawasaki/{config,attribution,context}.js`がID/出典/乗り場/RT schemaを供給。Static parserはQueryを明示的に受け取る|
 |Vehicle|`position:{lat,lon}`を内部保持。欠損/不正値はnull、明示0は0。trip/route/timestamp/status/sequence/stopIdを維持|
@@ -91,7 +91,7 @@ Mini GASは既存の起動時membershipでBus画面を許可するだけ。バ�
 
 ```json
 {
-  "id": "home_to_noborito",
+  "id": "stop_184_to_362",
   "provider": "kawasaki",
   "from": "神木本町",
   "to": "登戸",
@@ -164,7 +164,7 @@ RTは観測タイミングで欠損する。表のRTなしを、その方向が�
 
 | 範囲 | ファイル |
 | --- | --- |
-| 固定設定 | `bus/config/favorites.json`, `settings.js` |
+| 固定設定 | `bus/config/public-directions.json`, `settings.js` |
 | Adapter | `bus/providers/kawasaki/static.js`, `adapter.js` |
 | Core | `bus/core/time.js`, `arrivals.js` |
 | Worker | `bus/worker/service.js`, `index.js`, `bus/wrangler.local.jsonc` |

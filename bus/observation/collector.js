@@ -32,7 +32,7 @@ function staticRows(index) {
 export function createObservationCollector({index,positionStatic,hashKey,provider='kawasaki'}={}) {
   if(!index?.directions||!positionStatic?.trips||!positionStatic?.chains||typeof hashKey!=='string'||hashKey.length<32)
     throw Error('OBSERVATION_COLLECTOR_CONFIG_INVALID');
-  const rows=staticRows(index),departureDirections=new Set(['noborito_to_home','mizonokuchi_to_home']);
+  const rows=staticRows(index),departureDirections=new Set(['stop_362_to_184','stop_434_to_184']);
   const routeIndex=createRouteIndex(positionStatic,index,provider),positionEngine=createPositionEngine({routeIndex});
   const departure=createDepartureConfidence({index,positionStatic});
   const scheduleCache=new Map();

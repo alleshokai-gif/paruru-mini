@@ -89,10 +89,10 @@
 
 | ID | グループ | 方向（ユーザー指定） |
 | --- | --- | --- |
-| `home_to_noborito` | 行き | 神木本町 → 登戸方面 |
-| `home_to_mizonokuchi` | 行き | 神木本町 → 溝の口駅南口方面 |
-| `noborito_to_home` | 帰り | 登戸 → 神木本町 |
-| `mizonokuchi_to_home` | 帰り | 溝の口駅南口 → 神木本町 |
+| `stop_184_to_362` | 行き | 神木本町 → 登戸方面 |
+| `stop_184_to_434` | 行き | 神木本町 → 溝の口駅南口方面 |
+| `stop_362_to_184` | 帰り | 登戸 → 神木本町 |
+| `stop_434_to_184` | 帰り | 溝の口駅南口 → 神木本町 |
 
 全国対応、路線検索、地図、ユーザー登録、お気に入り編集、管理画面、DB新設、通知、AI到着予測、非公式HTMLスクレイピング、東急・西武・伊予鉄対応は対象外。
 既存のMini GASはリアルタイム取得ホットパスに入れない。
@@ -145,7 +145,7 @@ paruru-mini/
   docs/PALURU_BUS_P0_DESIGN.md   # 今回作成する設計正本
   bus/
     README.md                  # 今回作成する作業フォルダ入口
-    config/favorites.json      # 以下はGO後に作成
+    config/public-directions.json      # 以下はGO後に作成
     core/
     providers/kawasaki/
     worker/
@@ -341,7 +341,7 @@ getArrivals({
   "pollAfterSeconds": 15,
   "favorites": [
     {
-      "id": "home_to_noborito",
+      "id": "stop_184_to_362",
       "group": "outbound",
       "provider": "kawasaki",
       "from": { "stopIds": [], "name": "神木本町" },
@@ -412,7 +412,7 @@ updatedAt: 上流の位置観測日時 | null
 5. 日付境界では前日運行分/当日/翌日の必要範囲を見る。翌朝便には「翌日」を表示する。
 6. その上でGTFS-RTと便・運行日・停留所を結合する。結合不能な動的情報を別便へ付けない。
 
-本番 `favorites.json` は4件だけ持ち、`group`、`displayOrder`、`provider`、`boardingStopIds`、`destinationStopIds`、`routeIds`、確認済みfeed versionを設定する。
+本番 `public-directions.json` は4件だけ持ち、`group`、`displayOrder`、`provider`、`boardingStopIds`、`destinationStopIds`、`routeIds`、確認済みfeed versionを設定する。
 ID未解決時の空配列を「全停留所/全系統」の意味にしない。起動時検証で取得対象外にする。
 
 ### 8.2 便の順序と欠落

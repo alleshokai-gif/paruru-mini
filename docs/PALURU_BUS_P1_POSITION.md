@@ -116,7 +116,7 @@ UI解禁候補は高confidenceの公式一致率95%以上に加え、4方向、�
 
 ### 新しく確認した時点差
 
-第2窓の`home_to_noborito`、ODPT trip `4112_01_100001257`、route `10044`の例。Naviは同系統の候補であり、共通trip IDと位置timestampによる確定joinではない。
+第2窓の`stop_184_to_362`、ODPT trip `4112_01_100001257`、route `10044`の例。Naviは同系統の候補であり、共通trip IDと位置timestampによる確定joinではない。
 
 |受信時刻|Navi content / 座標|ODPT GPS timestamp / 座標|補助sequence / stop_id / status|
 |---|---|---|---|

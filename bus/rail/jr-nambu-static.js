@@ -3,10 +3,6 @@ import { validateRailStatic } from './static-provider.js';
 const OPERATOR = 'odpt.Operator:JR-East';
 const RAILWAY = 'odpt.Railway:JR-East.Nambu';
 const DIRECTION = 'odpt.RailDirection:Inbound';
-const STATIONS = Object.freeze([
-  ['Tachikawa', 'tachikawa'], ['Noborito', 'noborito'],
-  ['MusashiMizonokuchi', 'musashi_mizonokuchi']
-]);
 const CALENDARS = Object.freeze({
   'odpt.Calendar:Weekday': 'weekday',
   'odpt.Calendar:SaturdayHoliday': 'weekend'
@@ -19,7 +15,9 @@ const suffix = (value, key) => typeof value === 'string' && value.endsWith(`.${k
 
 // Only the three published departure markers are used. No arrival is inferred.
 export function buildJrNambuStatic(rows, { generatedAt = new Date().toISOString(),
-  sourceCheckedAt = generatedAt } = {}) {
+  sourceCheckedAt = generatedAt, route, stationMarkers } = {}) {
+  const stations = [route.sourceStation, ...route.candidates.map(candidate => candidate.station)];
+  if (stationMarkers?.length !== stations.length) fail();
   if (!Array.isArray(rows) || !rows.length) fail();
   const trains = [], ids = new Set();
   for (const row of rows) {
@@ -29,7 +27,7 @@ export function buildJrNambuStatic(rows, { generatedAt = new Date().toISOString(
     if (!calendarType) continue;
     const objects = row['odpt:trainTimetableObject'];
     if (!Array.isArray(objects)) fail();
-    const indexes = STATIONS.map(([name]) => objects.findIndex((object) =>
+    const indexes = stationMarkers.map(name => objects.findIndex((object) =>
       suffix(object?.['odpt:departureStation'], name)));
     if (indexes.some((index) => index < 0)) continue;
     if (!(indexes[0] < indexes[1] && indexes[1] < indexes[2])) fail();
@@ -54,11 +52,11 @@ export function buildJrNambuStatic(rows, { generatedAt = new Date().toISOString(
     const destinationCode = destinationId[0].split('.').at(-1);
     const destination = DESTINATIONS[destinationCode];
     if (!destination) fail();
-    trains.push({ provider: 'jr_east', route: 'tachikawa_to_mizonokuchi', railway: RAILWAY,
-      calendarType, sourceStation: 'tachikawa', sourceDeparture: times[0], trainNumber,
+    trains.push({ provider: 'jr_east', route: route.route, railway: RAILWAY,
+      calendarType, sourceStation: route.sourceStation, sourceDeparture: times[0], trainNumber,
       trainType, destination, destinationStationId: destinationId[0],
       internalTripId: `jr-nambu-${calendarType}-${trainNumber}`,
-      candidateStations: STATIONS.slice(1).map(([, station], index) => ({
+      candidateStations: stations.slice(1).map((station, index) => ({
         station, stationTime: times[index + 1], stationTimeSource: 'departure'
       })) });
   }
@@ -73,7 +71,7 @@ export function buildJrNambuStatic(rows, { generatedAt = new Date().toISOString(
       endpoint: 'odpt:TrainTimetable', stationTimeSource: 'departure',
       serviceCalendars: ['weekday', 'weekend'], earliestSourceDeparture: '12:00' },
     calendarOverrides: {}, trains };
-  validateRailStatic(artifact);
+  validateRailStatic(artifact, { high_school: route });
   return artifact;
 }
 

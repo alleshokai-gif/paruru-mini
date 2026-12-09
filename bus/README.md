@@ -38,8 +38,8 @@
 
 | Provider | 路線・区間 | 当日確認した出典表示 |
 |---|---|---|
-| Odakyu | 小田急線 玉川学園前 → 向ヶ丘遊園 → 登戸 | 平日 2026-03-16改正、土休日 2026-03-14改正 |
-| JR East | JR南武線 立川 → 登戸 → 武蔵溝ノ口 | JR時刻表 2026年10月号に基づく旨の記載 |
+| Odakyu | Private runtime timetable | Repository fixtures are synthetic |
+| JR East | Private runtime timetable | Repository fixtures are synthetic |
 
 同日、ODPT Challenge 2026のJR東日本・南武線 `TrainTimetable` を読み取り専用で確認した。応答には平日400件、土休日333件の列車レコードがあり、立川発12時以降はそれぞれ83件、81件だった。その対象レコードには登戸と武蔵溝ノ口の両駅について正確な到着イベントがなく、中間駅の出発時刻が記録されていた。出発時刻や推定値を到着時刻として代用していない。
 
@@ -116,7 +116,7 @@ bus/.venv/Scripts/python.exe bus/validate_odpt.py --static-date 20260828 --sampl
 
 ```powershell
 cd bus
-node scripts/observe-position-p0.js --home-to-noborito-only
+node scripts/observe-position-p0.js --stop-184-to-362-only
 npm run build:corridor:poc
 npm run analyze:position:reference
 ```
@@ -160,7 +160,7 @@ Cloud Build用の定義、Job entry、固定Sheet schemaは `observation/` に�
 bus/
   README.md
   config/
-    favorites.json             # 検証済みの正式IDで固定4方向
+    public-directions.json             # 検証済みの正式IDで固定4方向
   core/                        # 共通DTO・選別・並び順・鮮度
   hub/                         # Provider非依存のHub集約・品質別ranking
   providers/

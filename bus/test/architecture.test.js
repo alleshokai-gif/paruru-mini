@@ -15,7 +15,7 @@ import { createKawasakiContext } from '../providers/kawasaki/context.js';
 const run = (input = {}) => getArrivals({ index: indexFixture(), now: NOW, ...P0_INPUT, ...input });
 const query = (changes = {}) => ({ ...P0_INPUT.queries[0], ...changes });
 
-for (const { name, input } of p0Cases()) test(`P0 complete DTO unchanged: ${name}`, () => {
+for (const { name, input } of p0Cases()) test(`P0 complete DTO with neutral IDs: ${name}`, () => {
   const actual = createHash('sha256').update(JSON.stringify(run(input))).digest('hex');
   assert.equal(actual, baseline.results.find(r => r.name === name)?.sha256);
 });
@@ -26,7 +26,7 @@ test('Core dependency graph contains neither fixed queries nor Provider/runtime 
   const paths = Object.keys(result.metafile.inputs).join('\n');
   for (const forbidden of ['favorites', 'settings', 'config/queries', 'providers/', 'runtime/', 'worker/']) assert.ok(!paths.includes(forbidden), forbidden);
   const code = result.outputFiles[0].text;
-  for (const forbidden of ['FAVORITES', 'kawasaki', '川崎', 'ODPT', '184_2', 'home_to_', 'caches.default']) assert.ok(!code.includes(forbidden), forbidden);
+  for (const forbidden of ['FAVORITES', 'kawasaki', '川崎', 'ODPT', '184_2', 'stop_184_to_362', 'caches.default']) assert.ok(!code.includes(forbidden), forbidden);
 });
 
 test('injected query IDs, order and filters work independently of P0 storage keys', () => {
@@ -42,7 +42,7 @@ test('injected query IDs, order and filters work independently of P0 storage key
 });
 
 test('a synthetic Provider supplies its own identities, labels, attribution and platforms', () => {
-  const index = indexFixture(), row = index.directions.home_to_noborito[0];
+  const index = indexFixture(), row = index.directions.stop_184_to_362[0];
   index.rows = [{ ...row, tripId: 'demo-trip', fromStopId: 'demo-a', toStopId: 'demo-b', routeId: 'demo-line', routeLabel: 'DEMO', headsign: 'B' }];
   delete index.directions;
   index.stops = { 'demo-a': { stopId: 'demo-a', name: 'A' }, 'demo-b': { stopId: 'demo-b', name: 'B' } };
@@ -73,11 +73,11 @@ test('unsupported, malformed and ambiguous queries fail before source fetching',
     ...['hub', 'platform', 'nearby'].map(type => [query({ type })])]) assert.throws(() => create(queries), /BUS_QUER/);
   assert.throws(() => create([query()], indexFixture(), {}), /BUS_PROVIDER_CONTEXT_INVALID/);
   assert.throws(() => create([query({ toStopIds: ['184_3'] })]), /BUS_QUERY_STATIC_UNAVAILABLE/);
-  const index = indexFixture(), row = index.directions.home_to_noborito[0];
-  index.directions.home_to_noborito.push({ ...row, stopSequence: 2 });
+  const index = indexFixture(), row = index.directions.stop_184_to_362[0];
+  index.directions.stop_184_to_362.push({ ...row, stopSequence: 2 });
   assert.throws(() => create([query()], index), /BUS_QUERY_AMBIGUOUS_VISIT/);
   const conflict = indexFixture();
-  conflict.directions.home_to_noborito.push({ ...conflict.directions.home_to_noborito[0], scheduledSeconds: 123 });
+  conflict.directions.stop_184_to_362.push({ ...conflict.directions.stop_184_to_362[0], scheduledSeconds: 123 });
   assert.throws(() => create([query()], conflict), /BUS_STATIC_AMBIGUOUS/);
   assert.equal(calls, 0);
 });
@@ -109,7 +109,7 @@ test('missing Vehicle position is null; invalid coordinates are not fabricated o
 test('Public DTO never exposes internal Vehicle/static coordinates; Position remains disabled', () => {
   const index = indexFixture(), rt = realtimeFixture();
   rt.vehicles = vehicleFeed({ latitude: 35.5, longitude: 139.5 }).vehicles;
-  index.directions.home_to_noborito[0].internalPosition = { lat: 35.5, lon: 139.5 };
+  index.directions.stop_184_to_362[0].internalPosition = { lat: 35.5, lon: 139.5 };
   const data = run({ index, realtime: rt });
   assert.equal(data.positionUiEnabled, false);
   for (const d of data.directions) for (const a of d.arrivals) assert.deepEqual(a.position,
@@ -119,7 +119,7 @@ test('Public DTO never exposes internal Vehicle/static coordinates; Position rem
 });
 
 test('Position Static seam requires a version-matched complete trip chain and stays internal', () => {
-  const index = indexFixture(), row = index.directions.home_to_noborito[0];
+  const index = indexFixture(), row = index.directions.stop_184_to_362[0];
   const source = { sourceVersion: index.feedInfo.feed_version, trips: { [row.tripId]: { tripId: row.tripId, routeId: row.routeId,
     complete: true, shapeId: 'synthetic-shape', stops: [
       { stopId: row.fromStopId, sequence: 1, position: { lat: 35.5, lon: 139.5 } },

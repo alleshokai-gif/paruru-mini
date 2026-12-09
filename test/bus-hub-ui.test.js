@@ -237,7 +237,7 @@ test('Hub response identity and URL are resolved per configured location', () =>
   const mizo = { ...fixture(arrival({ provider: 'kawasaki', routeLabel: '溝１８', destination: '神木本町',
     realtimeState: 'realtime', platform: '3番', estimatedDeparture: NOW + 360, etaMinutes: 6, delayMinutes: 2 })),
     hubId: 'mizonokuchi-minamiguchi', hubLabel: '溝の口駅南口' };
-  mizo.decisionGroups = mizo.decisionGroups.map((group) => ({ ...group, id: 'mizonokuchi_minamiguchi_home',
+  mizo.decisionGroups = mizo.decisionGroups.map((group) => ({ ...group, id: 'mizonokuchi_minamiguchi_stop_184',
     hubId: mizo.hubId, label: '神木本町方面', destinations: ['神木本町'], providers: ['kawasaki'] }));
   assert.equal(hub.validate(mizo, 'mizonokuchi-minamiguchi').hubLabel, '溝の口駅南口');
   assert.throws(() => hub.validate(mizo, 'kibukihoncho'), /BUS_HUB_RESPONSE_INVALID/);

@@ -561,10 +561,10 @@ GET /api/bus/arrivals → Origin/固定path/method検証 → 同梱Static参照
 
 |方向ID|乗車stop_id|降車stop_id|route_id|抽出件数|
 |---|---|---|---|---:|
-|home_to_noborito|184_2|362_1|10044|660|
-|home_to_mizonokuchi|184_1|434_5 / 434_1|10032〜10037|3,820|
-|noborito_to_home|362_1|184_3|10044|660|
-|mizonokuchi_to_home|434_2 / 434_3 / 434_4|184_3|10032〜10037|3,716|
+|stop_184_to_362|184_2|362_1|10044|660|
+|stop_184_to_434|184_1|434_5 / 434_1|10032〜10037|3,820|
+|stop_362_to_184|362_1|184_3|10044|660|
+|stop_434_to_184|434_2 / 434_3 / 434_4|184_3|10032〜10037|3,716|
 
 件数は複数serviceを含む配布期間全体のtrip記録数。今日の運行本数ではない。実生成物のdirectionIdは行き2方向が0、帰り2方向が1。stop辞書9件、route辞書7件、calendar12行、calendar_dates14行。
 JSONは`directions[id]`の行にtripId、routeId、serviceId、directionId（欠損ならnull）、from/to stop、乗車/降車sequence、scheduledSeconds（運行日0時からの秒）、startTime、routeLabel、headsign、platformを保持する。

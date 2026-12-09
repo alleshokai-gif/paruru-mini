@@ -25,12 +25,12 @@
 | 項目 | 値 |
 |---|---|
 | Provider | `kawasaki` |
-| source/query | `noborito_to_home` |
+| source/query | `stop_362_to_184` |
 | from stop | `362_1` 登戸駅 |
 | target stop | `184_3` 神木本町 |
 | route | `10044` 登05 |
 
-この子Hubは `noborito_to_home` 以外を受け取らない。
+この子Hubは `stop_362_to_184` 以外を受け取らない。
 
 ### 向ヶ丘遊園駅南口 → 神木本町方面（川崎市バス）
 
@@ -117,7 +117,7 @@ Journeyレスポンスには上位の `recommendedChildId` を置かない。各
 - P0 `/api/bus/arrivals`: 4方向を維持
 - 既存Hub: 神木本町3 group、溝の口1 group、立川1 group、昭和第一学園1 group
 - Journey: 2子Hub、各3便
-- 登戸: `noborito_to_home` / `10044` のみ
+- 登戸: `stop_362_to_184` / `10044` のみ
 - 向ヶ丘遊園: KawasakiとTokyuのProvider取得状態がともにavailable
 - Position: 全便Public `supported=false`
 - Secret露出: なし

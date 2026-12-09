@@ -7,8 +7,14 @@ import { buildOdakyuStatic, extractOdakyuDetail, extractOdakyuDetailLinks,
   ODAKYU_IDS } from '../rail/odakyu-static.js';
 
 const OUTPUT = fileURLToPath(new URL('../generated/rail-odakyu-static.json', import.meta.url));
-const SOURCE = 'https://transfer.navitime.biz/odakyu-transit/smart/diagram/Search'
-  + '?startId=00001803&linkId=00000686&direction=up&nodeType=train&initDispWeekdayTab=weekday';
+const configPath = process.env.PALURU_BUS_PRIVATE_CONFIG_FILE;
+if (!configPath) throw Error('BUS_PRIVATE_CONFIG_REQUIRED');
+const config = await readFile(configPath, 'utf8').then(JSON.parse).catch(() => { throw Error('BUS_PRIVATE_CONFIG_INVALID'); });
+const route = config.rail.routes.university;
+const { sourceUrl, stationId, sourcePage } = config.build.odakyu;
+const source = new URL(sourceUrl);
+if (source.origin !== 'https://transfer.navitime.biz' || source.pathname !== '/odakyu-transit/smart/diagram/Search')
+  throw Error('ODAKYU_SOURCE_INVALID');
 const CHALLENGE = 'https://api-challenge.odpt.org/api/v4/odpt:StationTimetable';
 const MAX_DETAILS = 160; // Bounded to the user's two calendars, after 12:00 only.
 
@@ -22,7 +28,7 @@ const token = await readChallengeToken();
 if (!token) throw Error('CHALLENGE_CREDENTIAL_UNAVAILABLE');
 const challengeUrl = new URL(CHALLENGE);
 challengeUrl.searchParams.set('odpt:operator', ODAKYU_IDS.operator);
-challengeUrl.searchParams.set('odpt:station', ODAKYU_IDS.station);
+challengeUrl.searchParams.set('odpt:station', stationId);
 challengeUrl.searchParams.set('acl:consumerKey', token);
 let response;
 try { response = await fetch(challengeUrl, { signal: AbortSignal.timeout(20000) }); }
@@ -30,17 +36,17 @@ catch { throw Error('CHALLENGE_FETCH_FAILED'); }
 if (!response.ok) throw Error(`CHALLENGE_HTTP_${response.status}`);
 const rows = await response.json();
 if (!Array.isArray(rows)) throw Error('CHALLENGE_RESPONSE_INVALID');
-const links = extractOdakyuDetailLinks(await readHtml(SOURCE));
+const links = extractOdakyuDetailLinks(await readHtml(source));
 if (links.length > MAX_DETAILS) throw Error('ODAKYU_DETAIL_LIMIT_EXCEEDED');
 const details = new Array(links.length);
 let next = 0;
 await Promise.all(Array.from({ length: 3 }, async () => {
   while (next < links.length) {
     const index = next++;
-    details[index] = extractOdakyuDetail(await readHtml(links[index].url), links[index]);
+    details[index] = extractOdakyuDetail(await readHtml(links[index].url), links[index], route);
   }
 }));
-const artifact = buildOdakyuStatic(rows, details);
+const artifact = buildOdakyuStatic(rows, details, { route, stationId, sourcePage });
 let previous = null;
 try { previous = JSON.parse(await readFile(OUTPUT, 'utf8')); } catch { /* first build */ }
 const key = (train) => `${train.calendarType}:${train.sourceDeparture}`;

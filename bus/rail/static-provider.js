@@ -1,29 +1,13 @@
+import { createHmac } from 'node:crypto';
+
+export const validTrainIdKey = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
+
 const JST_SECONDS = 9 * 3600;
 const DAY_SECONDS = 24 * 3600;
 const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const ID_PATTERN = /^[a-z0-9][a-z0-9_-]*$/i;
 const fail = () => { throw Error('RAIL_STATIC_INVALID'); };
-
-// These are PALURU's fixed family routes, not a railway timetable or data source.
-export const RAIL_ROUTES = Object.freeze({
-  university: Object.freeze({
-    provider: 'odakyu', route: 'tamagawa_to_noborito',
-    sourceStation: 'tamagawagakuenmae', sourceLabel: '玉川学園前',
-    candidates: Object.freeze([
-      Object.freeze({ station: 'mukougaoka', label: '向ヶ丘遊園' }),
-      Object.freeze({ station: 'noborito', label: '登戸' })
-    ])
-  }),
-  high_school: Object.freeze({
-    provider: 'jr_east', route: 'tachikawa_to_mizonokuchi',
-    sourceStation: 'tachikawa', sourceLabel: '立川',
-    candidates: Object.freeze([
-      Object.freeze({ station: 'noborito', label: '登戸' }),
-      Object.freeze({ station: 'musashi_mizonokuchi', label: '武蔵溝ノ口' })
-    ])
-  })
-});
 
 function minutes(value) {
   const match = TIME_PATTERN.exec(value);
@@ -37,7 +21,7 @@ function validDate(value) {
     && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 }
 
-export function validateRailStatic(artifact) {
+export function validateRailStatic(artifact, routes) {
   if (!artifact || artifact.schemaVersion !== 1 || artifact.timezone !== 'Asia/Tokyo'
     || !['user', 'challenge_generated'].includes(artifact.management)
     || typeof artifact.sample !== 'boolean'
@@ -49,7 +33,7 @@ export function validateRailStatic(artifact) {
     if (!validDate(date) || !['weekday', 'weekend'].includes(type)) fail();
   const ids = new Set();
   for (const train of artifact.trains) {
-    const route = Object.values(RAIL_ROUTES).find((candidate) =>
+    const route = Object.values(routes ?? {}).find((candidate) =>
       candidate.provider === train?.provider && candidate.route === train?.route);
     if (!route || !['weekday', 'weekend'].includes(train.calendarType)
       || train.sourceStation !== route.sourceStation || !ID_PATTERN.test(train.internalTripId)
@@ -58,7 +42,7 @@ export function validateRailStatic(artifact) {
       || !Array.isArray(train.candidateStations)
       || train.candidateStations.length !== route.candidates.length) fail();
     if (artifact.management === 'challenge_generated'
-      && (train.provider !== 'jr_east' || train.railway !== 'odpt.Railway:JR-East.Nambu'
+      && (train.provider !== 'jr_east' || train.railway !== route.railway
         || typeof train.trainNumber !== 'string' || !train.trainNumber.trim()
         || artifact.sample !== false)) fail();
     const id = `${train.calendarType}:${train.internalTripId}`;
@@ -80,20 +64,22 @@ export function validateRailStatic(artifact) {
   return artifact;
 }
 
-export function listRailTrains({ artifact, journeyId, now, page = 0, pageSize = 5,
+export function listRailTrains({ artifact, journeyId, now, page = 0, pageSize = 5, routes, trainIdKey,
   enrichTrain = (train) => train } = {}) {
-  validateRailStatic(artifact);
-  const route = RAIL_ROUTES[journeyId];
+  validateRailStatic(artifact, routes);
+  const route = routes[journeyId];
   if (!route || !Number.isFinite(now) || !Number.isSafeInteger(page) || Math.abs(page) > 50
     || !Number.isSafeInteger(pageSize) || pageSize < 3 || pageSize > 5
-    || typeof enrichTrain !== 'function') fail();
+    || typeof enrichTrain !== 'function' || !validTrainIdKey(trainIdKey)) fail();
   const local = new Date((now + JST_SECONDS) * 1000);
   const serviceDate = local.toISOString().slice(0, 10);
   const calendarType = artifact.calendarOverrides[serviceDate]
     || ([0, 6].includes(local.getUTCDay()) ? 'weekend' : 'weekday');
   const dayStart = Math.floor((now + JST_SECONDS) / DAY_SECONDS) * DAY_SECONDS - JST_SECONDS;
   const rows = artifact.trains.filter((train) => train.provider === route.provider
-    && train.route === route.route && train.calendarType === calendarType).map((train) => {
+    && train.route === route.route && train.calendarType === calendarType)
+    .sort((a, b) => a.sourceDeparture.localeCompare(b.sourceDeparture) || a.internalTripId.localeCompare(b.internalTripId))
+    .map((train) => {
     const sourceDepartureAt = dayStart + minutes(train.sourceDeparture) * 60;
     const sourceMinutes = minutes(train.sourceDeparture);
     const stationTimes = Object.fromEntries(train.candidateStations.map((station) => {
@@ -103,8 +89,10 @@ export function listRailTrains({ artifact, journeyId, now, page = 0, pageSize = 
     }));
     const stationTimeSources = Object.fromEntries(train.candidateStations.map((station) =>
       [station.station, station.stationTimeSource]));
+    const id = createHmac('sha256', trainIdKey)
+      .update(JSON.stringify([journeyId, serviceDate, train.internalTripId])).digest('hex').slice(0, 32);
     return {
-      id: `${serviceDate}:${train.internalTripId}`, sourceDepartureAt,
+      id, sourceDepartureAt,
       sourceDeparture: train.sourceDeparture, sourceStation: route.sourceLabel,
       trainType: train.trainType, destination: train.destination,
       provider: train.provider, railway: train.railway ?? null, trainNumber: train.trainNumber ?? null,
@@ -119,8 +107,7 @@ export function listRailTrains({ artifact, journeyId, now, page = 0, pageSize = 
         stationTimeSource: train.candidateStations[index].stationTimeSource
       }))
     };
-  }).map(enrichTrain)
-    .sort((a, b) => a.sourceDepartureAt - b.sourceDepartureAt || a.id.localeCompare(b.id));
+  }).map(enrichTrain);
   // Signed pages are anchored at the first source departure at/after now.
   // 0 is the next five, -1 the preceding five, +1 the following five.
   const nextIndex = rows.findIndex((train) => train.sourceDepartureAt >= now);

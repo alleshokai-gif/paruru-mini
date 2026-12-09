@@ -7,10 +7,8 @@
 }(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
   const providerName = Object.freeze({ kawasaki: '川崎市バス', tokyu: '東急バス' });
-  const railStationName = Object.freeze({ noborito: '登戸', mukougaoka: '向ヶ丘遊園',
-    musashi_mizonokuchi: '武蔵溝ノ口' });
   const DISPLAY_ONLY_LIMIT = 5;
-  let active = false, expanded = false, generation = 0, mounted = false, activate = null;
+  let active = false, expanded = false, generation = 0, mounted = false, activate = null, clear = null;
   const clock = (epoch) => new Date((epoch + 9 * 3600) * 1000).toISOString().slice(11, 16);
   const validArrival = (epoch) => Number.isFinite(epoch) && epoch >= 0
     && Number.isFinite(new Date((epoch + 9 * 3600) * 1000).getTime());
@@ -18,19 +16,20 @@
     const result = doc.createElement(tag); result.className = className; result.textContent = value;
     return result;
   };
-  function hubForJourney(journeyId, decision) {
-    if (journeyId === 'university') return 'noborito-mukougaoka';
-    if (journeyId !== 'high_school') return null;
-    if (decision?.fastest?.stationId === 'musashi_mizonokuchi') return 'mizonokuchi-minamiguchi';
-    if (decision?.fastest?.stationId === 'noborito') return 'noborito-mukougaoka';
-    return null;
+  function hubForJourney(journey, decision) {
+    return journey?.stationHubs?.[decision?.fastest?.stationId] ?? journey?.hubId ?? null;
+  }
+  function routeError(error, message) {
+    if (error?.message === 'BUS_AUTH_REQUIRED') return '家族ルートを見るにはログインしてください。';
+    if (error?.message === 'BUS_MEMBER_REQUIRED') return 'このアカウントでは家族ルートを利用できません。';
+    return message;
   }
   function renderOption(doc, option, primary) {
     const section = node(doc, 'section', `bus-home-route-option${primary ? ' is-primary' : ''}`, '');
     const quality = option.timingQuality === 'static_only' ? '時刻表上の到着' :
       option.timingQuality === 'departure_delay_projection' ? '発車遅延からの推定' : '到着予測';
     const stationTime = option.stationTimeAt ?? option.stationArrivalAt;
-    const station = railStationName[option.stationId] ?? option.stationLabel;
+    const station = option.railStationLabel ?? option.stationLabel;
     const stationClock = Number.isFinite(stationTime) && stationTime >= 0 ? clock(stationTime) : null;
     const departureClock = Number.isFinite(option.departureAt) && option.departureAt >= 0
       ? clock(option.departureAt) : null;
@@ -40,10 +39,9 @@
       ? '・遅延に基づく見込み' : '';
     const header = node(doc, 'div', 'bus-home-route-option-header', '');
     header.append(node(doc, 'h3', 'bus-home-route-station', `${station}で下車`));
-    const transferLabel = option.placeId === 'noborito-tamagawa' ? '多摩川口側へ移動'
-      : option.placeId === 'mizonokuchi' ? '溝の口駅南口へ移動' : null;
-    if (option.placeId === 'noborito-tamagawa')
-      header.append(node(doc, 'span', 'bus-home-route-area', '多摩川口'));
+    const transferLabel = option.walkLabel;
+    if (option.areaLabel)
+      header.append(node(doc, 'span', 'bus-home-route-area', option.areaLabel));
     section.append(header,
       node(doc, 'p', 'bus-home-route-rail', `🚃 ${station}${stationClock ? ` ${stationClock}着` : ''}${railQuality}`),
       node(doc, 'p', 'bus-home-route-arrow', '↓'));
@@ -82,15 +80,14 @@
   }
   function renderDisplayOnlyOption(doc, option) {
     const section = node(doc, 'section', 'bus-home-route-option bus-home-route-display-only', '');
-    const station = railStationName[option.stationId] ?? option.stationLabel ?? '乗換駅';
+    const station = option.railStationLabel ?? option.stationLabel ?? '乗換駅';
     const railQuality = option.railTimingQuality === 'delay_projection'
       ? '・遅延に基づく見込み' : '';
-    const transferLabel = option.placeId === 'noborito-tamagawa' ? '多摩川口側へ移動'
-      : option.placeId === 'mizonokuchi' ? '溝の口駅南口へ移動' : null;
+    const transferLabel = option.walkLabel;
     const header = node(doc, 'div', 'bus-home-route-option-header', '');
     header.append(node(doc, 'h3', 'bus-home-route-station', `${station}で下車`));
-    if (option.placeId === 'noborito-tamagawa')
-      header.append(node(doc, 'span', 'bus-home-route-area', '多摩川口'));
+    if (option.areaLabel)
+      header.append(node(doc, 'span', 'bus-home-route-area', option.areaLabel));
     section.append(header);
     const hasRailTime = Number.isFinite(option.stationTimeAt) && option.stationTimeAt >= 0;
     if (hasRailTime)
@@ -156,7 +153,7 @@
     mount.replaceChildren(...nodes);
   }
   function renderCommute(doc, mount, response) {
-    if (!response || !['hibiya', 'tamachi', 'pharmacy'].includes(response.mode)
+    if (!response || typeof response.mode !== 'string'
       || !Array.isArray(response.routes)) throw Error('BUS_COMMUTE_RESULT_INVALID');
     const nodes = [];
     if (response.firstAction) nodes.push(node(doc, 'h2', 'bus-home-route-commute-head',
@@ -166,7 +163,7 @@
       const heading = node(doc, 'div', 'bus-home-route-commute-card-head', '');
       heading.append(node(doc, 'h3', '', route.firstAction || '経路'));
       if (Number.isFinite(route.durationMinutes)) heading.append(node(doc, 'strong', '',
-        `${response.mode === 'pharmacy' ? '登戸まで' : '神木本町まで'} ${route.durationMinutes}分`));
+        `${response.railOnly ? '登戸まで' : '神木本町まで'} ${route.durationMinutes}分`));
       if (route.differenceMinutes > 0) heading.append(node(doc, 'span', '', `+${route.differenceMinutes}分`));
       card.append(heading);
       if (!route.steps?.length) {
@@ -193,7 +190,7 @@
         if (Number.isFinite(route.homeArrivalAt)) card.append(node(doc, 'p',
           'bus-home-route-commute-arrow', '↓'), node(doc, 'p',
           'bus-home-route-commute-home', `🏠 ${clock(route.homeArrivalAt)} 神木本町着`));
-        else if (response.mode !== 'pharmacy') card.append(node(doc, 'p', 'bus-home-route-commute-quality',
+        else if (!response.railOnly) card.append(node(doc, 'p', 'bus-home-route-commute-quality',
           'バス到着情報が不足しています。鉄道時刻を確認してください'));
         if (route.quality === 'bus_static') card.append(node(doc, 'p',
           'bus-home-route-commute-quality', 'バスは時刻表に基づく見込み'));
@@ -265,22 +262,28 @@
       const choices = node(doc, 'div', 'bus-home-route-choices', '');
       const result = node(doc, 'div', 'bus-home-route-result', '');
       const status = node(doc, 'p', 'bus-home-route-status', '');
+      status.setAttribute('role', 'status');
+      const reportError = (error, fallback) => {
+        if (['BUS_AUTH_REQUIRED', 'BUS_MEMBER_REQUIRED'].includes(error?.message)) clear?.();
+        status.textContent = routeError(error, fallback);
+      };
       content.append(journeys, commutes, choices, status, result);
       target.append(toggle, content);
       toggle.addEventListener('click', () => {
         expanded = !expanded; content.hidden = !expanded;
         toggle.setAttribute('aria-expanded', String(expanded));
         if (expanded && active) activate?.();
-        if (!expanded) generation++;
+        if (!expanded) { generation++; clear?.(); }
       });
-      if (typeof source?.getTrainChoices !== 'function' || typeof source?.evaluate !== 'function') {
+      if (typeof source?.getOptions !== 'function' || typeof source.getTrainChoices !== 'function' || typeof source?.evaluate !== 'function') {
         status.textContent = '列車候補を読み込めません'; return;
       }
-      let selectedJourneyId = 'university', selectedPage = 0, selectedCommute = null;
+      let options, selectedJourneyId, selectedPage = 0, selectedCommute = null;
+      const journeySpec = id => options.journeys.find(journey => journey.id === id);
       const selectJourney = (journeyId, page = 0) => {
         selectedCommute = null;
         selectedJourneyId = journeyId; selectedPage = page;
-        const defaultHubId = hubForJourney(journeyId);
+        const defaultHubId = hubForJourney(journeySpec(journeyId));
         if (defaultHubId) root.PALURUBusHub?.selectHub?.(defaultHubId);
         const request = ++generation;
         choices.replaceChildren(); result.replaceChildren(); status.textContent = '列車候補を読み込み中…';
@@ -298,12 +301,12 @@
               renderDecision(doc, result, decision); status.textContent = '';
               const hubId = hubForJourney(journeyId, decision);
               if (hubId) root.PALURUBusHub?.selectHub?.(hubId);
-            }).catch(() => { if (active && evaluation === generation) status.textContent = '帰宅経路を比較できません'; });
+            }).catch(error => { if (active && evaluation === generation) reportError(error, '帰宅経路を比較できません'); });
           }, { sample: choicesData.sample, hasPrevious: choicesData.hasPrevious,
             hasNext: choicesData.hasNext, onPage: (delta) => selectJourney(journeyId, page + delta) });
           status.textContent = choicesData.trains.length
             ? '乗車する列車を選んでください' : '列車候補がありません';
-        }).catch(() => { if (active && request === generation) status.textContent = '列車候補を読み込めません'; });
+        }).catch(error => { if (active && request === generation) reportError(error, '列車候補を読み込めません'); });
       };
       const selectCommute = (mode) => {
         selectedCommute = mode;
@@ -315,36 +318,52 @@
         Promise.resolve().then(() => source.evaluateCommute(mode)).then((response) => {
           if (!active || request !== generation) return;
           renderCommute(doc, result, response); status.textContent = '';
-          if (mode !== 'pharmacy') {
-            const terminal = response.routes?.find((route) => route.rank === 1)?.station;
-            root.PALURUBusHub?.selectHub?.(terminal === '溝の口'
-              ? 'mizonokuchi-minamiguchi' : 'noborito-mukougaoka');
-          }
-        }).catch(() => { if (active && request === generation) status.textContent = '帰宅経路を比較できません'; });
+          const hubId = response.routes?.find(route => route.rank === 1)?.hubId;
+          if (!response.railOnly && hubId) root.PALURUBusHub?.selectHub?.(hubId);
+        }).catch(error => { if (active && request === generation) reportError(error, '帰宅経路を比較できません'); });
       };
-      for (const [id, label] of [['university', '大学から'], ['high_school', '高校から']]) {
-        const button = node(doc, 'button', 'bus-home-route-journey-choice', label);
-        button.type = 'button'; button.dataset.journeyId = id;
-        button.addEventListener('click', () => selectJourney(id, 0)); journeys.append(button);
-      }
-      for (const [id, label] of [['hibiya', '日比谷から'], ['tamachi', '田町から'],
-        ['pharmacy', '薬局経由']]) {
-        const button = node(doc, 'button', 'bus-home-route-commute-choice', label);
-        button.type = 'button'; button.dataset.commuteMode = id;
-        button.addEventListener('click', () => selectCommute(id)); commutes.append(button);
-      }
       target.hidden = false;
-      activate = () => { if (expanded) {
-        if (selectedCommute && typeof source.evaluateCommute === 'function') selectCommute(selectedCommute);
-        else selectJourney(selectedJourneyId, selectedPage);
-      } };
+      clear = () => {
+        options = null;
+        journeys.replaceChildren(); commutes.replaceChildren(); choices.replaceChildren(); result.replaceChildren();
+        status.textContent = '';
+      };
+      activate = async () => {
+        if (!expanded) return;
+        const request = ++generation;
+        status.textContent = '家族ルートを読み込み中…';
+        try {
+          const next = await source.getOptions();
+          if (!active || request !== generation) return;
+          if (!Array.isArray(next?.journeys) || !next.journeys.length || !Array.isArray(next.commutes))
+            throw Error('BUS_FAMILY_OPTIONS_INVALID');
+          options = next;
+          const buttons = (rows, kind, select) => rows.map(({ id, label }) => {
+            const button = node(doc, 'button', 'bus-home-route-' + kind + '-choice', label);
+            button.type = 'button';
+            if (kind === 'journey') button.dataset.journeyId = id;
+            else button.dataset.commuteMode = id;
+            button.addEventListener('click', () => select(id));
+            return button;
+          });
+          journeys.replaceChildren(...buttons(options.journeys, "journey", selectJourney));
+          commutes.replaceChildren(...buttons(options.commutes, "commute", selectCommute));
+          if (options.commutes.some(row => row.id === selectedCommute)) selectCommute(selectedCommute);
+          else if (journeySpec(selectedJourneyId)) selectJourney(selectedJourneyId, selectedPage);
+          else selectJourney(options.journeys[0].id);
+        } catch (error) {
+          if (!active || request !== generation) return;
+          clear();
+          reportError(error, '家族ルートを読み込めませんでした。');
+        }
+      };
       if (active && expanded) activate();
     }
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', mount); else mount();
   }
   return { renderDecision, renderTrainChoices, renderCommute, hubForJourney, install,
     setActive(value) {
-      active = !!value; if (!active) generation++;
+      active = !!value; if (!active) { generation++; clear?.(); }
       if (active && expanded) activate?.();
     } };
 }));

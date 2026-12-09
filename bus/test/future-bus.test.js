@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { getFutureBuses } from '../journey/future-bus.js';
 import { indexFixture, NOW, P0_INPUT } from './fixtures.js';
 
-const query = P0_INPUT.queries.find((item) => item.id === 'noborito_to_home');
+const query = P0_INPUT.queries.find((item) => item.id === 'stop_362_to_184');
 const epoch = (time) => Date.parse(`2026-09-10T${time}:00+09:00`) / 1000;
 
 function indexWithThree() {

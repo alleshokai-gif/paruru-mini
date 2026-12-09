@@ -2,7 +2,6 @@ import { validateRailStatic } from './static-provider.js';
 
 const OPERATOR = 'odpt.Operator:Odakyu';
 const RAILWAY = 'odpt.Railway:Odakyu.Odawara';
-const STATION = 'odpt.Station:Odakyu.Odawara.TamagawagakuenMae';
 const DIRECTION = 'odpt.RailDirection:Inbound';
 const CALENDARS = Object.freeze({
   'odpt.Calendar:Weekday': 'weekday',
@@ -44,7 +43,7 @@ export function extractOdakyuDetailLinks(html) {
   return links;
 }
 
-export function extractOdakyuDetail(html, link) {
+export function extractOdakyuDetail(html, link, route) {
   if (typeof html !== 'string' || !link || !TIME.test(link.sourceDeparture)) fail();
   const title = html.match(/(\d{2}:\d{2})発\s*([^<\s]+)行/);
   if (!title || title[1] !== link.sourceDeparture) fail();
@@ -56,15 +55,15 @@ export function extractOdakyuDetail(html, link) {
   };
   return {
     calendarType: link.calendarType, sourceDeparture: link.sourceDeparture,
-    destination: title[2], mukougaoka: station('向ヶ丘遊園'), noborito: station('登戸')
+    destination: title[2], stationTimes: Object.fromEntries(route.candidates.map(({ station: id, label }) => [id, station(label)]))
   };
 }
 
 export function buildOdakyuStatic(rows, details, { generatedAt = new Date().toISOString(),
-  sourceCheckedAt = generatedAt } = {}) {
+  sourceCheckedAt = generatedAt, route, stationId, sourcePage } = {}) {
   if (!Array.isArray(rows) || !rows.length || !Array.isArray(details) || !details.length) fail();
   const source = rows.filter((row) => row?.['odpt:operator'] === OPERATOR
-    && row['odpt:railway'] === RAILWAY && row['odpt:station'] === STATION
+    && row['odpt:railway'] === RAILWAY && row['odpt:station'] === stationId
     && row['odpt:railDirection'] === DIRECTION && CALENDARS[row['odpt:calendar']]);
   if (source.length !== 2 || new Set(source.map((row) => row['odpt:calendar'])).size !== 2) fail();
   const detailByKey = new Map();
@@ -90,20 +89,17 @@ export function buildOdakyuStatic(rows, details, { generatedAt = new Date().toIS
       if (!trainType || !Array.isArray(destinationId) || destinationId.length !== 1
         || !DESTINATIONS[destinationId[0]]) fail();
       const destination = DESTINATIONS[destinationId[0]];
-      if (detail.destination !== destination || !detail.mukougaoka) fail();
-      // A train terminating at Mukougaoka cannot be compared at Noborito.
-      if (destination === '向ヶ丘遊園' && detail.noborito === null) {
+      const [first, second] = route.candidates;
+      if (detail.destination !== destination || !detail.stationTimes[first.station]) fail();
+      if (destination === first.label && detail.stationTimes[second.station] === null) {
         skippedTerminating.push(key);
         continue;
       }
-      if (!detail.noborito) fail();
-      trains.push({ provider: 'odakyu', route: 'tamagawa_to_noborito',
-        calendarType, sourceStation: 'tamagawagakuenmae', sourceDeparture,
-        trainType, destination, internalTripId: `odakyu-${calendarType}-${sourceDeparture.replace(':', '')}`,
-        candidateStations: [
-          { station: 'mukougaoka', ...detail.mukougaoka },
-          { station: 'noborito', ...detail.noborito }
-        ] });
+      if (!detail.stationTimes[second.station]) fail();
+      trains.push({ provider: 'odakyu', route: route.route,
+        calendarType, sourceStation: route.sourceStation, sourceDeparture,
+        trainType, destination, internalTripId: 'odakyu-' + calendarType + '-' + sourceDeparture.replace(':', ''),
+        candidateStations: route.candidates.map(({ station }) => ({ station, ...detail.stationTimes[station] })) });
     }
   }
   if (used.size !== details.length || !trains.some((train) => train.calendarType === 'weekday')
@@ -117,12 +113,12 @@ export function buildOdakyuStatic(rows, details, { generatedAt = new Date().toIS
     sourceCheckedAt, sourceMetadata: {
       departureSource: 'ODPT Challenge 2026 StationTimetable',
       stationTimeSource: 'Odakyu official train stop detail (displayed arrival/departure)',
-      sourcePage: 'https://www.odakyu.jp/station/tamagawagakuen_mae/timetable/up/',
+      sourcePage,
       earliestSourceDeparture: '12:00', skippedTerminating
     }, calendarOverrides: {}, trains };
-  validateRailStatic(artifact);
+  validateRailStatic(artifact, { university: route });
   return artifact;
 }
 
 export const ODAKYU_IDS = Object.freeze({ operator: OPERATOR, railway: RAILWAY,
-  station: STATION, direction: DIRECTION });
+  direction: DIRECTION });

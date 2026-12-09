@@ -1,42 +1,33 @@
-import { validateRailStatic, listRailTrains } from './static-provider.js';
+import { validateRailStatic, listRailTrains, validTrainIdKey } from './static-provider.js';
 import { attachJrNambuLocations, loadJrNambuLocations } from './jr-challenge-provider.js';
 import { createHomeBusLoader } from '../journey/home-bus-loader.js';
 import { compareHomeRoutes } from '../journey/home-route.js';
 import { getFutureBuses } from '../journey/future-bus.js';
 import { fetchTokyuJourneyTimetables, getFutureTokyuBuses } from '../providers/tokyu/journey-static.js';
-import { SCHOOL_TO_TACHIKAWA_SOURCE, STOPS } from '../providers/seibu/config.js';
-
-// The four values accepted in the product Preview are transfer-time estimates, in minutes.
-// They stay separate for Noborito's two exits; they are not measured walking times.
-export const HOME_TRANSFER_MINUTES = Object.freeze({
-  'noborito-normal': 8, 'noborito-tamagawa': 11, mukougaoka: 5, mizonokuchi: 6
-});
-export const HOME_RUSH_TRANSFER_MINUTES = Object.freeze({
-  // 登戸（生田緑地口）は、急げば6分乗換を候補として残す。
-  // Other exits retain their normal allowance until a measured rush time exists.
-  'noborito-normal': 6
-});
-
-const SOURCE_IDS = Object.freeze([
-  'noborito_to_home', 'noborito_tamagawa_to_kibukihoncho',
-  'mukougaoka_to_kibukihoncho', 'mizonokuchi_to_home'
-]);
-const SCHOOL_ACCESS_MINUTES = Object.freeze({
-  universityWalk: 20, universityPlatform: 3, tachikawaPlatform: 5,
-  // The school map confirms both stops. The main stop is published as a
-  // one-minute walk; use planning allowances for walking and boarding.
-  seibuStops: Object.freeze({ [STOPS.schoolInbound]: 3, [STOPS.schoolWestInbound]: 5 })
-});
 const SCHOOL_SEARCH_SEC = 2 * 3600, DAY_SEC = 86400, JST_SEC = 9 * 3600;
 
-export function createRailHomeRouteService({ odakyuStatic, jrStatic, futureIndex,
+export function createRailHomeRouteService({ config, futureIndex,
   futureQueries, providerContext, adapter, odptToken, challengeEnv = process.env,
   clock = () => Date.now() / 1000, loadAccessBuses = null,
   loadTokyuIndex = () => fetchTokyuJourneyTimetables(odptToken) } = {}) {
-  validateRailStatic(odakyuStatic);
-  validateRailStatic(jrStatic);
+  const { routes, artifacts, templates, transferMinutes, rushTransferMinutes, schoolAccess, tokyuSourceId, stationAliases, trainIdKey } = config;
+  for (const id of ['university', 'high_school']) {
+    const route = routes[id];
+    validateRailStatic(artifacts[id], { [id]: route });
+    if (!Array.isArray(templates[id]) || !templates[id].length || templates[id].some((place) =>
+      !route.candidates.some((candidate) => candidate.station === place.stationId)
+      || !place.label || !place.sourceIds?.length || !Number.isFinite(transferMinutes[place.placeId])))
+      throw Error('HOME_ROUTE_RUNTIME_INVALID');
+  }
+  const places = Object.values(templates).flat();
+  if (!validTrainIdKey(trainIdKey) || !stationAliases || Object.values(stationAliases).some(station =>
+    !places.some(place => place.stationId === station))) throw Error('HOME_ROUTE_RUNTIME_INVALID');
+  const sourceIds = [...new Set(places.flatMap(place => place.sourceIds))];
+  const kawasakiSources = sourceIds.filter(id => id.startsWith('kawasaki:'));
+  if (sourceIds.some(id => !kawasakiSources.includes(id) && id !== tokyuSourceId))
+    throw Error('HOME_ROUTE_RUNTIME_INVALID');
   const queries = new Map(futureQueries.map((query) => [query.id, query]));
-  if (SOURCE_IDS.some((id) => !queries.has(id)) || !adapter?.getRealtime || !odptToken)
+  if (kawasakiSources.some((id) => !queries.has(id.slice(9))) || !adapter?.getRealtime || !odptToken)
     throw Error('HOME_ROUTE_RUNTIME_INVALID');
   let locationCache = null, tokyuCache = null, tokyuPending = null;
 
@@ -59,11 +50,10 @@ export function createRailHomeRouteService({ odakyuStatic, jrStatic, futureIndex
   }
 
   async function getTrainChoices(journeyId, page = 0, now = clock()) {
-    const artifact = journeyId === 'university' ? odakyuStatic
-      : journeyId === 'high_school' ? jrStatic : null;
+    const artifact = Object.hasOwn(artifacts, journeyId) ? artifacts[journeyId] : null;
     if (!artifact) throw Error('HOME_ROUTE_JOURNEY_INVALID');
     const rows = journeyId === 'high_school' ? await locations(now) : [];
-    return listRailTrains({ artifact, journeyId, now, page,
+    return listRailTrains({ artifact, routes, trainIdKey, journeyId, now, page,
       enrichTrain: (train) => journeyId === 'high_school'
         ? attachJrNambuLocations([train], rows, now)[0] : train });
   }
@@ -72,20 +62,21 @@ export function createRailHomeRouteService({ odakyuStatic, jrStatic, futureIndex
     let realtime = null;
     try { realtime = await adapter.getRealtime(); }
     catch { /* The existing Future Bus Query retains a Static fallback. */ }
-    const sourceLoaders = Object.fromEntries(SOURCE_IDS.map((id) => [
-      `kawasaki:${id}`, ({ boardingAt }) => getFutureBuses({
-        index: futureIndex, queries: [queries.get(id)], providerContext,
+    const sourceLoaders = Object.fromEntries(kawasakiSources.map((id) => [
+      id, ({ boardingAt }) => getFutureBuses({
+        index: futureIndex, queries: [queries.get(id.slice(9))], providerContext,
         now, boardingAt, realtime
       }).results[0].arrivals
     ]));
-    sourceLoaders['tokyu:mukougaoka_to_kibukihoncho'] = async ({ boardingAt }) =>
-      getFutureTokyuBuses({ index: await tokyuIndex(), now, boardingAt });
+    if (tokyuSourceId) sourceLoaders[tokyuSourceId] = async ({ boardingAt }) =>
+      getFutureTokyuBuses({ index: await tokyuIndex(), now, boardingAt })
+        .map(row => ({ ...row, queryId: tokyuSourceId.slice(6) }));
     return createHomeBusLoader(sourceLoaders);
   }
 
   function compare({ journeyId, selectedTrain, stationId, now, loadBuses }) {
     return compareHomeRoutes({ journeyId, selectedTrain, stationId,
-      transferMinutes: HOME_TRANSFER_MINUTES, rushTransferMinutes: HOME_RUSH_TRANSFER_MINUTES,
+      templates, transferMinutes, rushTransferMinutes,
       loadBuses, now });
   }
 
@@ -95,24 +86,24 @@ export function createRailHomeRouteService({ odakyuStatic, jrStatic, futureIndex
     if (!university && journeyId !== 'high_school') throw Error('HOME_ROUTE_JOURNEY_INVALID');
     const [accessBuses, liveTrains, loadBuses] = await Promise.all([
       university || !loadAccessBuses ? [] : loadAccessBuses({
-        at: now, until, sourceId: SCHOOL_TO_TACHIKAWA_SOURCE, walkMinutes: SCHOOL_ACCESS_MINUTES.seibuStops
+        at: now, until, sourceId: schoolAccess.sourceId, walkMinutes: schoolAccess.seibuStops
       }).catch(() => []),
       university ? [] : locations(now),
       busLoader(now)
     ]);
     const bus = accessBuses[0] ?? null;
     const railReadyAt = university
-      ? now + (SCHOOL_ACCESS_MINUTES.universityWalk + SCHOOL_ACCESS_MINUTES.universityPlatform) * 60
-      : bus ? bus.arrivalAt + SCHOOL_ACCESS_MINUTES.tachikawaPlatform * 60 : null;
+      ? now + (schoolAccess.universityWalk + schoolAccess.universityPlatform) * 60
+      : bus ? bus.arrivalAt + schoolAccess.accessBusToRailMinutes * 60 : null;
     const access = university
-      ? { mode: 'walk', walkMinutes: SCHOOL_ACCESS_MINUTES.universityWalk, railReadyAt }
+      ? { mode: 'walk', walkMinutes: schoolAccess.universityWalk, railReadyAt }
       : bus ? { mode: 'seibu', ...bus, railReadyAt } : null;
     const trains = [];
     if (railReadyAt != null && railReadyAt <= until) {
       const nextDay = Math.floor((railReadyAt + JST_SEC) / DAY_SEC + 1) * DAY_SEC - JST_SEC;
       for (const from of [railReadyAt, nextDay].filter((value) => value <= until)) {
         for (let page = 0; page <= 50; page++) {
-          const choices = listRailTrains({ artifact: university ? odakyuStatic : jrStatic,
+          const choices = listRailTrains({ artifact: artifacts[journeyId], routes, trainIdKey,
             journeyId, now: from, page, enrichTrain: (train) => university
               ? train : attachJrNambuLocations([train], liveTrains, now)[0] });
           trains.push(...choices.trains.filter((train) => train.sourceDepartureAt <= until));
@@ -146,5 +137,6 @@ export function createRailHomeRouteService({ odakyuStatic, jrStatic, futureIndex
     return compare({ journeyId, selectedTrain, stationId, now, loadBuses: await busLoader(now) });
   }
 
-  return Object.freeze({ getTrainChoices, evaluate });
+  return Object.freeze({ getTrainChoices, evaluate,
+    stationForAlias: alias => Object.hasOwn(stationAliases, alias) ? stationAliases[alias] : null });
 }

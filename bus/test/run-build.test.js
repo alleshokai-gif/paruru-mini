@@ -33,5 +33,6 @@ test('remote image context is allowlisted; build never deploys or requests real 
     for (const forbidden of ['!.dev.vars', '!node_modules', '!scripts', '!test', '!worker', '!generated/**', '!.git']) assert.ok(!value.includes(forbidden));
   }
   assert.ok(!/gcloud\s+run|availableSecrets|secretEnv|set-secrets/.test(cloud));
+  assert.ok(!docker.includes('COPY release-static ./release-static'));
   assert.match(cloud, /synthetic-build-health-only/); assert.match(cloud, /\/health/);
 });

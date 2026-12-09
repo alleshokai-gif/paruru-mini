@@ -9,7 +9,7 @@ import { recordStages } from '../runtime/metrics.js';
 import { NOW, indexFixture, realtimeFixture } from './fixtures.js';
 import { P0_INPUT } from './fixtures.js';
 
-async function fixture(t) {
+async function fixture(t, options = {}) {
   let now = NOW, calls = 0, failure = false;
   const index = indexFixture(), logs = [];
   for (const [id, rows] of Object.entries(index.directions)) {
@@ -39,7 +39,7 @@ async function fixture(t) {
         state: 'available', providers: [], decisionGroup: { id: 'mukougaoka_kibukihoncho',
           recommendedArrivalId: hubArrival.id, arrivals: [hubArrival] } }], attributions: [] }; } };
   const server = createNodeServer({ handler: createHttpHandler(() => service,
-    { health: true, hubServiceFactory: () => hubService, journeyServiceFactory: () => journeyService }),
+    { health: true, hubServiceFactory: () => hubService, journeyServiceFactory: () => journeyService, ...options }),
     env, measure: (v) => logs.push(v) });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
@@ -65,7 +65,8 @@ test('Node HTTP: health, four directions x three rows, RT fields and shared conc
   assert.equal(f.calls(), 1);
   for (const r of responses) {
     assert.equal(r.status, 200); const data = await r.json();
-    assert.equal(data.directions.length, 4); assert.equal(data.pollAfterSeconds, 30); assert.equal(data.positionUiEnabled, false);
+    assert.equal(data.directions.length, 4);
+    assert.ok(data.directions.every(direction => /^stop_\d+_to_\d+$/.test(direction.id))); assert.equal(data.pollAfterSeconds, 30); assert.equal(data.positionUiEnabled, false);
     for (const direction of data.directions) {
       assert.equal(direction.arrivals.length, 3);
       const [first, next] = direction.arrivals;
@@ -140,4 +141,20 @@ test('shared cache keys isolate providers and versions without Cloudflare APIs',
     providerContext: { ...P0_INPUT.providerContext, id: provider }, queries: P0_INPUT.queries.map(q => ({ ...q, provider })) }).getArrivals();
   await run('kawasaki', 'v1'); await run('kawasaki', 'v1'); assert.equal(calls, 1);
   await run('synthetic-other', 'v1'); await run('kawasaki', 'v2'); assert.equal(calls, 3);
+});
+
+test('Node HTTP forwards the family bearer without logging it or the private response', async t => {
+  let privateReads = 0;
+  const f = await fixture(t, {
+    authorizeFamily: async request => request.headers.get('Authorization') === 'Bearer sample-token' ? 200 : 401,
+    familyServices: async () => { privateReads++; return { options: { journeys: [{ label: 'sample-private-label' }] } }; }
+  });
+  const path = '/api/bus/home-route?options=1';
+  assert.equal((await f.call(path)).status, 401);
+  assert.equal(privateReads, 0); assert.equal(f.calls(), 0);
+  const allowed = await f.call(path, { headers: { Authorization: 'Bearer sample-token' } });
+  assert.equal(allowed.status, 200);
+  assert.equal((await allowed.json()).journeys[0].label, 'sample-private-label');
+  assert.equal(privateReads, 1);
+  assert.doesNotMatch(JSON.stringify(f.logs), /sample-token|sample-private-label|home-route/);
 });

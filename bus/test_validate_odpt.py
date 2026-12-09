@@ -51,7 +51,7 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(s["groups"]["home"], {"H1", "H2"})
         for direction, tid in zip(v.DIRECTIONS, ("HN", "HM", "NH", "MH")):
             self.assertEqual(set(s["matches"][direction]), {tid})
-        self.assertEqual(s["excludedPermissions"]["home_to_noborito"], 1)
+        self.assertEqual(s["excludedPermissions"]["stop_184_to_362"], 1)
 
     def test_service_exceptions_and_after_midnight(self):
         s = synthetic_static()
@@ -67,7 +67,7 @@ class ObservationTests(unittest.TestCase):
         for direction in v.DIRECTIONS:
             self.assertEqual(before["directions"][direction]["nextScheduled"][0]["serviceDate"], "20260907")
             self.assertEqual(after["directions"][direction]["nextScheduled"][0]["serviceDate"], "20260908")
-        self.assertEqual(before["directions"]["home_to_noborito"]["nextScheduled"][0]["platform"], "2")
+        self.assertEqual(before["directions"]["stop_184_to_362"]["nextScheduled"][0]["platform"], "2")
 
     def test_missing_zero_and_time_priority_are_distinct(self):
         event = pb.TripUpdate.StopTimeEvent()
@@ -147,17 +147,17 @@ class ObservationTests(unittest.TestCase):
         vp.stop_id = "H2"
         vp.current_status = pb.VehiclePosition.STOPPED_AT
         out = v.realtime_summary(s, v.parse_rt(tu_feed.SerializeToString()), vp_feed, scheduled - 60)
-        sample = out["home_to_noborito"]["examples"][0]
+        sample = out["stop_184_to_362"]["examples"][0]
         self.assertEqual(sample["arrival"]["delaySeconds"], 60)
         self.assertEqual(sample["departure"]["delaySeconds"], 120)
         self.assertEqual(sample["vehicle"]["stopsAway"], 0)
         self.assertTrue(sample["futureDepartureCandidate"])
         vp.trip.start_date = "20260908"
         out = v.realtime_summary(s, tu_feed, vp_feed, scheduled - 60)
-        self.assertNotIn("vehicle", out["home_to_noborito"]["examples"][0])
+        self.assertNotIn("vehicle", out["stop_184_to_362"]["examples"][0])
         tu.trip.ClearField("start_date")
         out = v.realtime_summary(s, tu_feed, vp_feed, scheduled - 60)
-        self.assertFalse(out["home_to_noborito"]["examples"][0]["futureDepartureCandidate"])
+        self.assertFalse(out["stop_184_to_362"]["examples"][0]["futureDepartureCandidate"])
 
     def test_secret_never_appears_in_output_or_network_error(self):
         secret = "SYNTHETIC_TEST_SECRET&=?/"

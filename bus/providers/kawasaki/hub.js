@@ -2,8 +2,8 @@ import { ATTRIBUTION } from './attribution.js';
 import { resolvePlatform } from './config.js';
 import { shadowPosition } from '../../position/shadow.js';
 
-const INCLUDED_SOURCES = new Set(['home_to_noborito', 'home_to_mizonokuchi', 'mizonokuchi_to_home',
-  'noborito_to_home', 'mukougaoka_to_kibukihoncho', 'kibukihoncho_to_miyamae_washigamine',
+const INCLUDED_SOURCES = new Set(['stop_184_to_362', 'stop_184_to_434', 'stop_434_to_184',
+  'stop_362_to_184', 'mukougaoka_to_kibukihoncho', 'kibukihoncho_to_miyamae_washigamine',
   'kibukihoncho_to_noborito_tamagawa', 'noborito_tamagawa_to_kibukihoncho']);
 const DEPARTURE_STATES = new Set(['departure_pending', 'departure_overdue', 'departure_uncertain']);
 const fail = (code) => { throw new Error(code); };

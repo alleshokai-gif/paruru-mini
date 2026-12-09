@@ -43,7 +43,20 @@ export function validateP0Static(index) {
   }
   return index;
 }
+// The previous public timetable schema is read-only compatibility for durable snapshots.
+const LEGACY_DIRECTION_CONFIG = "a4261661a52e56b618fc5777e9d873fcbcf804db39bc324eaf2a31d7079da9de";
+export function migrateDirectionIds(index, position) {
+  const config = index?.directionConfig;
+  if (!Array.isArray(config) || index.configHash !== LEGACY_DIRECTION_CONFIG
+    || sha256(JSON.stringify(config)) !== LEGACY_DIRECTION_CONFIG) return { index, position };
+  const ids = new Map(config.map((entry, order) => [entry.id, FAVORITES[order].id]));
+  const remap = directionRows => Object.fromEntries(Object.entries(directionRows).map(([id, value]) => [ids.get(id) ?? id, value]));
+  return { index: { ...index, directions: remap(index.directions),
+    configHash: configHash(), directionConfig: FAVORITES },
+    position: position && { ...position, directions: remap(position.directions) } };
+}
 export function validateArtifact(index, sourceDate) {
+  ({ index } = migrateDirectionIds(index));
   validateP0Static(index);
   if (index.artifactVersion !== 1 || index.sourceDate !== sourceDate || index.configHash !== configHash()
     || JSON.stringify(index.directionConfig) !== JSON.stringify(FAVORITES) || !/^[a-f0-9]{64}$/.test(index.sourceHash || '')

@@ -10,7 +10,7 @@ P1 Position Engineは正規GTFS shapeを受け取れるが、川崎市交通局�
 
 1. 川崎市交通局、ODPT、市バスナビの公開リソースを確認し、外部利用条件が明確なroute geometryを優先する。
 2. ODPT API v4仕様で任意項目として定義される`odpt:BusroutePattern.ug:region`を、川崎市交通局の実データで有無確認する。レスポンス全文、キー、認証URLは保存・表示しない。
-3. 正規geometryが得られなければ、まず`home_to_noborito`（登05）の保存済み/追加ODPT VehiclePositionからObserved Route Corridorを研究用に生成する。
+3. 正規geometryが得られなければ、まず`stop_184_to_362`（登05）の保存済み/追加ODPT VehiclePositionからObserved Route Corridorを研究用に生成する。
 4. 市バスナビの内部JSONは教師候補の限定参照だけに使用し、corridor生成、Engine、runtime、Public APIには入れない。
 
 ### Phase 2の境界

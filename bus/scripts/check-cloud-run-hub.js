@@ -97,7 +97,7 @@ function validateMizonokuchi(value) {
   assert.equal(value.success, true); assert.equal(value.hubId, 'mizonokuchi-minamiguchi');
   assert.equal(value.hubLabel, '溝の口駅南口'); assert.equal(value.decisionGroups.length, 1);
   const group = value.decisionGroups[0];
-  assert.equal(group.id, 'mizonokuchi_minamiguchi_home'); assert.equal(group.label, '神木本町方面');
+  assert.equal(group.id, 'mizonokuchi_minamiguchi_stop_184'); assert.equal(group.label, '神木本町方面');
   assert.deepEqual(group.providers, ['kawasaki']); assert.deepEqual(group.destinations, ['神木本町']);
   assert.equal(group.arrivals.length, 3);
   const allowedPlatforms = new Set(['2番', '3番', '4番']);
@@ -234,7 +234,7 @@ try {
   console.log(JSON.stringify({ status: 'P2_5_REMOTE_PASS', origin: PRODUCTION_ORIGIN,
     p0: { directions: 4, arrivalsEach: 3 }, hubs: { kibukihonchoGroups: 4, mizonokuchiGroups: 1,
       tachikawaGroups: 1, showaDaiichiGakuenGroups: 1, arrivalsEach: 3 },
-    seibu: { tachikawaPlatforms: [...new Set(tachikawa.arrivals.map((row) => row.platform))].sort(),
+    seibu: { accessBusToRailMinutess: [...new Set(tachikawa.arrivals.map((row) => row.platform))].sort(),
       schoolOriginStops: [...new Set(school.arrivals.map((row) => row.originStop.id))].sort(),
       tachikawaQuality: [...new Set(tachikawa.arrivals.map((row) => row.realtimeState))].sort(),
       schoolQuality: [...new Set(school.arrivals.map((row) => row.realtimeState))].sort(),

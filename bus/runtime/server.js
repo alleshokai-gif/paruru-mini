@@ -12,6 +12,7 @@ export function createNodeServer({ handler, env, measure = () => {} }) {
         if (!incoming.url?.startsWith('/') || incoming.url.startsWith('//')) throw Error('BUS_BAD_TARGET');
         const headers = new Headers();
         if (incoming.headers.origin) headers.set('Origin', incoming.headers.origin);
+        if (incoming.headers.authorization) headers.set('Authorization', incoming.headers.authorization);
         const request = new Request(new URL(incoming.url, 'http://bus.local'), { method: incoming.method, headers });
         const response = await handler.fetch(request, env);
         const body = Buffer.from(await response.arrayBuffer()); responseBytes = body.length;

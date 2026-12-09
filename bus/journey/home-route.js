@@ -1,36 +1,15 @@
 const fail = () => { throw Error('HOME_ROUTE_INPUT_INVALID'); };
 
-// Fixed family journeys. Rail data stays above Bus; transfer times are supplied per station exit.
-export const HOME_ROUTE_TEMPLATES = Object.freeze({
-  university: Object.freeze([
-    Object.freeze({ placeId: 'noborito-normal', stationId: 'noborito',
-      label: '登戸駅（生田緑地口）', sourceIds: Object.freeze(['kawasaki:noborito_to_home']) }),
-    Object.freeze({ placeId: 'noborito-tamagawa', stationId: 'noborito',
-      label: '登戸駅多摩川口', sourceIds: Object.freeze(['kawasaki:noborito_tamagawa_to_kibukihoncho']) }),
-    Object.freeze({ placeId: 'mukougaoka', stationId: 'mukougaoka',
-      label: '向ヶ丘遊園駅南口', sourceIds: Object.freeze([
-        'kawasaki:mukougaoka_to_kibukihoncho', 'tokyu:mukougaoka_to_kibukihoncho']) })
-  ]),
-  high_school: Object.freeze([
-    Object.freeze({ placeId: 'noborito-normal', stationId: 'noborito',
-      label: '登戸駅（生田緑地口）', sourceIds: Object.freeze(['kawasaki:noborito_to_home']) }),
-    Object.freeze({ placeId: 'noborito-tamagawa', stationId: 'noborito',
-      label: '登戸駅多摩川口', sourceIds: Object.freeze(['kawasaki:noborito_tamagawa_to_kibukihoncho']) }),
-    Object.freeze({ placeId: 'mizonokuchi', stationId: 'musashi_mizonokuchi',
-      label: '溝の口駅南口', sourceIds: Object.freeze(['kawasaki:mizonokuchi_to_home']) })
-  ])
-});
-
 const knownState = new Set(['scheduled', 'realtime', 'departure_pending', 'departure_overdue',
   'departure_uncertain', 'unknown']);
 const uncertainty = new Set(['departure_uncertain', 'unknown']);
 const validTime = (value) => Number.isFinite(value) && value >= 0;
 
-export async function compareHomeRoutes({ journeyId, selectedTrain, stationId, transferMinutes, rushTransferMinutes = {}, loadBuses, now } = {}) {
+export async function compareHomeRoutes({ journeyId, selectedTrain, stationId, templates, transferMinutes, rushTransferMinutes = {}, loadBuses, now } = {}) {
   const places = stationId
-    ? Object.values(HOME_ROUTE_TEMPLATES).flat().filter((place, index, all) =>
+    ? Object.values(templates).flat().filter((place, index, all) =>
       place.stationId === stationId && all.findIndex((entry) => entry.placeId === place.placeId) === index)
-    : HOME_ROUTE_TEMPLATES[journeyId];
+    : templates[journeyId];
   if (!places?.length || (!stationId && !selectedTrain?.id) || !validTime(now) || typeof loadBuses !== 'function'
     || !transferMinutes || typeof transferMinutes !== 'object') fail();
   const stationTimes = selectedTrain?.effectiveStationTimes ?? selectedTrain?.stationTimes ?? selectedTrain?.arrivals;
@@ -63,6 +42,8 @@ export async function compareHomeRoutes({ journeyId, selectedTrain, stationId, t
         || sourceStates[`${bus.provider}:${bus.queryId}`] !== 'available') fail();
       return bus.departureAt >= boardingAt;
     }).map((bus) => ({ placeId: place.placeId, stationId: place.stationId, stationLabel: place.label,
+      railStationLabel: place.stationLabel ?? place.label, walkLabel: place.walkLabel ?? null,
+      areaLabel: place.areaLabel ?? null,
       stationTimeAt, stationTimeSource,
       stationArrivalAt: stationTimeSource === 'arrival' ? stationTimeAt : null,
       railTimingQuality: selectedTrain?.railRealtimeState === 'confirmed_delay'

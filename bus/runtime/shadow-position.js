@@ -11,7 +11,7 @@ function validatedSource(bundle, positionStatic, stopReference) {
     || bundle.sources?.length !== 1) fail();
   const source = bundle.sources[0];
   if (source.schemaVersion !== 1 || source.provider !== 'kawasaki'
-    || source.routeId !== '10044' || source.directionId !== 'home_to_noborito'
+    || source.routeId !== '10044' || source.directionId !== 'stop_184_to_362'
     || source.sourceType !== 'validated_road_geometry'
     || source.sourceVersion !== 'osm:7109917:v14+mlit:n07:2022'
     || source.approvalVersion !== 'p3.3-shadow-1'

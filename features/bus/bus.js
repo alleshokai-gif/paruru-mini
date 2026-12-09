@@ -9,7 +9,7 @@
   const BUS_POSITION_UI_ENABLED = false;
   const LEGACY_UI_DEFAULT_ENABLED = false;
   const POLL_MS = 30000;
-  const IDS = ['home_to_noborito', 'home_to_mizonokuchi', 'noborito_to_home', 'mizonokuchi_to_home'];
+  const IDS = ['stop_184_to_362', 'stop_184_to_434', 'stop_362_to_184', 'stop_434_to_184'];
   let controller, requestedActive = false;
   const tokyo = (value) => Number.isFinite(Date.parse(value)) ? new Date(Date.parse(value) + 9 * 3600000).toISOString().slice(0, 19) : '';
   function validate(data) {
@@ -121,7 +121,7 @@
         staticTime.textContent = data?.staticUpdatedAt ? `時刻表取得 ${tokyo(data.staticUpdatedAt).slice(0, 16).replace('T', ' ')}${data.staticStale ? '（前回の時刻表）' : ''}` : '';
         if (!data) { cards.replaceChildren(element(doc, 'p', 'bus-empty', error ? '更新ボタンでもう一度お試しください' : 'いつもの4方向を確認しています')); return; }
         const groups = [];
-        for (const [key, label] of [['outbound', '行き'], ['inbound', '帰り']]) {
+        for (const [key, label] of [['outbound', '往路'], ['inbound', '復路']]) {
           const group = element(doc, 'section', 'bus-group'); group.append(element(doc, 'h2', 'bus-group-title', label));
           for (const direction of data.directions.filter((d) => d.group === key)) {
             const card = element(doc, 'article', 'bus-card'); card.dataset.busDirection = direction.id;

@@ -15,8 +15,8 @@
 
 |ID|表示|Provider source|
 |---|---|---|
-|`kibukihoncho_north`|登戸・向ヶ丘遊園方面|Kawasaki `home_to_noborito`、Tokyu `kibukihoncho_to_mukougaoka`|
-|`kibukihoncho_mizonokuchi`|溝の口方面|Kawasaki `home_to_mizonokuchi`|
+|`kibukihoncho_north`|登戸・向ヶ丘遊園方面|Kawasaki `stop_184_to_362`、Tokyu `kibukihoncho_to_mukougaoka`|
+|`kibukihoncho_mizonokuchi`|溝の口方面|Kawasaki `stop_184_to_434`|
 |`kibukihoncho_kajigaya`|梶が谷方面|Tokyu `kibukihoncho_to_kajigaya`|
 
 東急→溝の口は正規routeが未確定なので設定しない。各groupは`hubId`、`destinations`、`providers`、`displayLimit`を持つ。Source bindingは`provider + sourceId + decisionGroupId`で行い、Provider内部で最終UI groupを決めない。

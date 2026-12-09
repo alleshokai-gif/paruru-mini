@@ -38,7 +38,7 @@ function captures(positionStatic,chainId) {
     const capture=JSON.parse(readFileSync(new URL(name,folder),'utf8'));
     if(capture.sourceVersion!==positionStatic.sourceVersion)continue;
     for(const sample of capture.samples||[]) {
-      const receivedAt=Date.parse(sample.receivedAt)/1000,direction=(sample.directions||[]).find(value=>value.id==='home_to_noborito');
+      const receivedAt=Date.parse(sample.receivedAt)/1000,direction=(sample.directions||[]).find(value=>value.id==='stop_184_to_362');
       for(const vehicle of direction?.vehicles||[]) {
         if(positionStatic.trips[vehicle.tripId]?.chainId!==chainId||vehicle.routeId!=='10044')continue;
         const key=`${vehicle.startDate}|${vehicle.tripId}|${vehicle.timestamp}|${vehicle.lat}|${vehicle.lon}`;if(seen.has(key))continue;seen.add(key);
@@ -62,7 +62,7 @@ function publish(value,target) {
 try {
   const index=JSON.parse(readFileSync(new URL('../generated/p0-static.json',import.meta.url),'utf8'));
   const positionStatic=JSON.parse(readFileSync(new URL('../generated/p1-position-static.json',import.meta.url),'utf8'));
-  const chainIds=new Set(index.directions.home_to_noborito.filter(row=>row.routeId==='10044').map(row=>positionStatic.trips[row.tripId]?.chainId));
+  const chainIds=new Set(index.directions.stop_184_to_362.filter(row=>row.routeId==='10044').map(row=>positionStatic.trips[row.tripId]?.chainId));
   const matches=[...chainIds].filter(id=>{const chain=positionStatic.chains[id];return chain?.stops[0]?.stopId==='234_1'&&chain.stops.at(-1)?.stopId==='362_1';});
   if(matches.length!==1)throw Error('ROAD_CHAIN_AMBIGUOUS');
   const chainId=matches[0],chain=positionStatic.chains[chainId];
@@ -82,7 +82,7 @@ try {
       correct:Number.isFinite(reference.agreementRate)?Math.round(reference.adjudicatedPairs*reference.agreementRate):0}});
   const artifact={schemaVersion:1,provider:'kawasaki',sourceType:'validated_road_geometry',
     sourceVersion:`osm:7109917:v${stitched.relation.version}+mlit:n07:2022`,staticSourceHash:positionStatic.sourceHash,
-    generatedAt:new Date().toISOString(),directionId:'home_to_noborito',
+    generatedAt:new Date().toISOString(),directionId:'stop_184_to_362',
     attribution:{osm:{text:'© OpenStreetMap contributors',url:'https://www.openstreetmap.org/copyright',license:'ODbL 1.0',
       relationId:stitched.relation.id,version:stitched.relation.version,timestamp:stitched.relation.timestamp},
       mlit:{text:'出典：国土数値情報（バスルートデータ）（国土交通省）を加工して作成',
@@ -91,7 +91,7 @@ try {
       eligible:validation.eligible,geometryReady:validation.geometryReady,points:stitched.points,
       route:{ref:stitched.relation.ref,name:stitched.relation.name,wayCount:stitched.wayCount,gaps:stitched.gaps,gapMeters:stitched.gapMeters},
       captures:{files:observed.files},evidence:validation.evidence,rejected:validation.rejected,reasons:validation.reasons}}};
-  const output=new URL('../generated/road-geometry-home-to-noborito.json',import.meta.url),published=publish(artifact,output);
+  const output=new URL('../generated/road-geometry-stop-184-to-362.json',import.meta.url),published=publish(artifact,output);
   console.log(JSON.stringify({status:'ROAD_GEOMETRY_POC_PASS',chainId,sourceVersion:artifact.sourceVersion,...published,
     geometryReady:validation.geometryReady,eligible:validation.eligible,points:stitched.points.length,n07Lines:lines.length,
     captureFiles:observed.files,gps:validation.evidence.gps,stops:validation.evidence.stops,

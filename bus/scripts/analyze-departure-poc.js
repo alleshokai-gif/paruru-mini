@@ -17,7 +17,7 @@ try {
     return {...row,originStopId,terminalStopId,originAreaId:resolveTerminalArea(originStopId),terminalAreaId:resolveTerminalArea(terminalStopId)};
   };
   const headways={};
-  for(const directionId of ['noborito_to_home','mizonokuchi_to_home']) {
+  for(const directionId of ['stop_362_to_184','stop_434_to_184']) {
     const groups=new Map();
     for(const row of index.directions[directionId].filter(value=>value.isOrigin)) {
       const key=`${row.fromStopId}|${row.serviceId}`,values=groups.get(key)||[];values.push(row.scheduledSeconds);groups.set(key,values);
@@ -62,9 +62,9 @@ try {
     const key=`${value.directionId}:${value.stopId}`,items=delaysByPlatform[key]||[];items.push(value.delay);delaysByPlatform[key]=items;
   }
   const result={researchOnly:true,productionInput:false,generatedAt:new Date().toISOString(),captureFiles:files.length,
-    static:{blockIdSelectedTrips:0,originTrips:{noborito:index.directions.noborito_to_home.filter(value=>value.isOrigin).length,
-      mizonokuchi:index.directions.mizonokuchi_to_home.filter(value=>value.isOrigin).length,
-      mizonokuchiMidRoute:index.directions.mizonokuchi_to_home.filter(value=>!value.isOrigin).length},headways},
+    static:{blockIdSelectedTrips:0,originTrips:{noborito:index.directions.stop_362_to_184.filter(value=>value.isOrigin).length,
+      mizonokuchi:index.directions.stop_434_to_184.filter(value=>value.isOrigin).length,
+      mizonokuchiMidRoute:index.directions.stop_434_to_184.filter(value=>!value.isOrigin).length},headways},
     realtime:{observedTransitions:links.length,levelAPostTransitions:links.filter(value=>value.level==='A').length,
       sameFeedAssignments:assignments.length,levelAFutureAssignments:assignments.filter(value=>value.level==='A').length,
       links,assignments,originDepartureDelay:Object.fromEntries(Object.entries(delaysByPlatform).map(([key,values])=>[key,summarize(values)])),

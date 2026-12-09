@@ -67,8 +67,8 @@ test('stale, missing identity and off-corridor candidates never become incoming 
 });
 
 test('Kibukihoncho origin extraction requires exact verified stop, route and origin flag', () => {
-  const index = indexFixture(), row = index.directions.home_to_mizonokuchi[0];
-  index.directions.home_to_mizonokuchi = [
+  const index = indexFixture(), row = index.directions.stop_184_to_434[0];
+  index.directions.stop_184_to_434 = [
     { ...row, tripId: 'target', routeId: '10035', originStopId: '184_1', fromStopId: '184_1', isOrigin: true },
     { ...row, tripId: 'mid-route', routeId: '10035', originStopId: 'other', isOrigin: false }
   ];

@@ -69,7 +69,7 @@ try {
   assert.equal(mizonokuchi.success, true); assert.equal(mizonokuchi.hubLabel, '溝の口駅南口');
   assert.equal(mizonokuchi.decisionGroups.length, 1);
   const home = mizonokuchi.decisionGroups[0];
-  assert.equal(home.id, 'mizonokuchi_minamiguchi_home'); assert.equal(home.label, '神木本町方面');
+  assert.equal(home.id, 'mizonokuchi_minamiguchi_stop_184'); assert.equal(home.label, '神木本町方面');
   assert.equal(home.arrivals.length, 3);
   const platformStops = { '2番': '434_2', '3番': '434_3', '4番': '434_4' };
   const platformRoutes = { '2番': ['10033', '10034'], '3番': ['10036'], '4番': ['10032', '10035', '10037'] };

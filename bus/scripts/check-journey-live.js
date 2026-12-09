@@ -53,7 +53,7 @@ try {
   assert.equal(noborito.label, '登戸駅'); assert.equal(mukougaoka.label, '向ヶ丘遊園駅南口');
   assert.equal(noborito.decisionGroup.arrivals.length, 3); assert.equal(mukougaoka.decisionGroup.arrivals.length, 3);
   assert.ok(noborito.decisionGroup.arrivals.every((row) => row.provider === 'kawasaki'
-    && row.sourceId === 'noborito_to_home' && row.routeId === '10044'));
+    && row.sourceId === 'stop_362_to_184' && row.routeId === '10044'));
   assert.deepEqual(mukougaoka.providers.map((row) => [row.provider, row.state]),
     [['kawasaki', 'available'], ['tokyu', 'available']]);
   assert.ok(mukougaoka.decisionGroup.arrivals.every((row) => row.sourceId === 'mukougaoka_to_kibukihoncho'

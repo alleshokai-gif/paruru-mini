@@ -5,8 +5,8 @@ import { normalizeHubArrival } from '../hub/model.js';
 
 const NOW = Date.parse('2026-09-29T07:30:00+09:00') / 1000;
 const date = '20260929';
-const ids = ['home_to_noborito', 'home_to_mizonokuchi', 'mizonokuchi_to_home',
-  'noborito_to_home', 'mukougaoka_to_kibukihoncho', 'kibukihoncho_to_miyamae_washigamine',
+const ids = ['stop_184_to_362', 'stop_184_to_434', 'stop_434_to_184',
+  'stop_362_to_184', 'mukougaoka_to_kibukihoncho', 'kibukihoncho_to_miyamae_washigamine',
   'kibukihoncho_to_noborito_tamagawa', 'noborito_tamagawa_to_kibukihoncho'];
 const rows = Object.fromEntries(ids.map((id, n) => [id, [{ tripId: `trip-${n}`, routeId: `route-${n}`,
   serviceId: 'weekday', startTime: '07:00:00', fromStopId: `boarding-${n}`, stopSequence: 3,

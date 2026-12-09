@@ -10,7 +10,7 @@
 
 ## 対象始発便
 
-使用Staticは `20260701_20260828`。平日serviceが有効な2026-09-14で `home_to_mizonokuchi` を、`isOrigin=true`、`originStopId=fromStopId=184_1`、`routeId=10035` でexact filterした。
+使用Staticは `20260701_20260828`。平日serviceが有効な2026-09-14で `stop_184_to_434` を、`isOrigin=true`、`originStopId=fromStopId=184_1`、`routeId=10035` でexact filterした。
 
 全12便は溝17、1番のりば、溝口駅南口行である。
 

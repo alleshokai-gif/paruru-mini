@@ -1,10 +1,11 @@
 # JR南武線 Rail Static / Challenge補正（Preview）
 
+Family-only schedules and display metadata are loaded from private configuration. The public test suite uses synthetic route data.
+
 ## 境界
 
 - 対象は南武線本線の立川発12:00以降、立川→登戸→武蔵溝ノ口を同一列車で通る平日・土休日便。
 - `bus/scripts/build-jr-nambu-static.js` がChallenge `odpt:TrainTimetable` を更新時だけ取得し、`bus/generated/rail-nambu-challenge-static.json` を生成する。この生成物はGit管理外・サーバー側に置く。生feedは保存しない。
-- `bus/rail/rail-static.example.json` は小田急のユーザー管理サンプルのみ。架空の南武線便は含めない。
 - `odpt:departureTime` だけを `stationTime` として保持し、`stationTimeSource=departure` を明示する。到着時刻は作らない。駅の発時刻に乗換時間を加える比較は保守的な代用であり、着時刻の予測ではない。
 - 南武線の実順序は立川→登戸→武蔵溝ノ口。23時台発で日付を跨ぐ列車も翌日の駅時刻に展開する。
 - `bus/rail/jr-challenge-provider.js` はサーバー側でのみ `odpt:Train` を読む。`事業者+路線+運行日+列車番号` が一意、timestampが120秒以内かつ有効期間内の場合だけ位置とdelay秒を付加する。遅延が正なら、各 `stationTime` にその秒数を加えて「遅延に基づく見込み」と表示する。stale・曖昧・未照合はStaticに戻す。

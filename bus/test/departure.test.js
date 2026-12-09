@@ -6,7 +6,7 @@ import { getArrivals } from '../core/arrivals.js';
 import { NOW,indexFixture,realtimeFixture,P0_INPUT } from './fixtures.js';
 
 const date='20260910';
-const row=()=>indexFixture().directions.home_to_noborito[0];
+const row=()=>indexFixture().directions.stop_184_to_362[0];
 const input=(patch={})=>({row:row(),date,scheduled:NOW+240,estimated:null,now:NOW,
   nextScheduled:NOW+15*60,feedFresh:true,tripActive:true,...patch});
 const engine=(policy={})=>createOriginDepartureEngine({policy});
@@ -123,21 +123,21 @@ test('exact incoming vehicle plus observed turnaround remains internal and never
 });
 
 test('Core places uncertain origin behind future service and reserves one warning row; mid-route stays unchanged',()=>{
-  const index=indexFixture(),base=index.directions.home_to_noborito[0];
-  index.directions.home_to_noborito=[base,{...base,tripId:'future-origin',scheduledSeconds:base.scheduledSeconds+15*60},
+  const index=indexFixture(),base=index.directions.stop_184_to_362[0];
+  index.directions.stop_184_to_362=[base,{...base,tripId:'future-origin',scheduledSeconds:base.scheduledSeconds+15*60},
     {...base,tripId:'later-origin',scheduledSeconds:base.scheduledSeconds+30*60}];
   const now=NOW+600,resolver=value=>engine().evaluate(value);
   const arrivals=getArrivals({index,realtime:null,now,originDepartureResolver:resolver,...P0_INPUT}).directions[0].arrivals;
   assert.equal(arrivals[0].tripId,'20260910:future-origin');assert.equal(arrivals[1].tripId,'20260910:later-origin');
   assert.equal(arrivals[2].state,'departure_uncertain');assert.equal(arrivals[2].etaMinutes,null);
-  const mid=structuredClone(index);mid.directions.home_to_noborito[0].isOrigin=false;
+  const mid=structuredClone(index);mid.directions.stop_184_to_362[0].isOrigin=false;
   assert.ok(!getArrivals({index:mid,realtime:null,now,originDepartureResolver:resolver,...P0_INPUT})
     .directions[0].arrivals.some(value=>value.tripId===`20260910:${base.tripId}`));
 });
 
 test('Core supplies route and origin specific headway instead of another platform route frequency',()=>{
-  const index=indexFixture(),base=index.directions.mizonokuchi_to_home[0],seen=[];
-  index.directions.mizonokuchi_to_home=[base,
+  const index=indexFixture(),base=index.directions.stop_434_to_184[0],seen=[];
+  index.directions.stop_434_to_184=[base,
     {...base,tripId:'other-route',routeId:'10033',scheduledSeconds:base.scheduledSeconds+5*60},
     {...base,tripId:'same-route',scheduledSeconds:base.scheduledSeconds+20*60}];
   getArrivals({index,realtime:null,now:NOW,originDepartureResolver:value=>{
@@ -148,8 +148,8 @@ test('Core supplies route and origin specific headway instead of another platfor
 });
 
 test('fresh non-low-frequency overdue evidence can lead, but cancellation and departed proof remove it',()=>{
-  const index=indexFixture(),base=index.directions.home_to_noborito[0];
-  index.directions.home_to_noborito=[base,{...base,tripId:'future-origin',scheduledSeconds:base.scheduledSeconds+6*60}];
+  const index=indexFixture(),base=index.directions.stop_184_to_362[0];
+  index.directions.stop_184_to_362=[base,{...base,tripId:'future-origin',scheduledSeconds:base.scheduledSeconds+6*60}];
   const now=NOW+270,rt=realtimeFixture({timestamp:now,time:NOW+230});
   rt.vehicles=[{trip:{...rt.updates[0].trip},vehicleId:'vehicle',timestamp:now,stopId:null,sequence:null,status:null,
     position:{lat:null,lon:null}}];

@@ -6,8 +6,8 @@ try {
   const generated=new URL('../generated/',import.meta.url),read=name=>JSON.parse(readFileSync(new URL(name,generated),'utf8'));
   const names=readdirSync(generated).filter(name=>/^position-p0-\d{8}T\d{6}\.json$/.test(name));
   const index=read('p0-static.json'),positionStatic=read('p1-position-static.json'),captures=names.map(read);
-  const result=buildObservedCorridorPoc({provider:'kawasaki',directionId:'home_to_noborito',routeIds:['10044'],index,positionStatic,captures});
-  const target=new URL('observed-corridor-home-to-noborito.json',generated),temp=new URL(`${target.href}.${process.pid}.tmp`);
+  const result=buildObservedCorridorPoc({provider:'kawasaki',directionId:'stop_184_to_362',routeIds:['10044'],index,positionStatic,captures});
+  const target=new URL('observed-corridor-stop-184-to-362.json',generated),temp=new URL(`${target.href}.${process.pid}.tmp`);
   if(existsSync(temp))throw Error('TEMP_EXISTS');
   writeFileSync(temp,JSON.stringify(result,null,2)+'\n',{encoding:'utf8',flush:true});
   renameSync(temp,target);

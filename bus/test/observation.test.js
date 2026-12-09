@@ -11,12 +11,12 @@ const HASH='h'.repeat(32),NOW=Date.parse('2026-09-14T15:01:00+09:00')/1000;
 const index=()=>({sourceVersion:'synthetic',sourceHash:'source-hash',fetchedAt:NOW,
   feedInfo:{feed_start_date:'20260101',feed_end_date:'20261231'},calendarDates:[],
   calendar:[{service_id:'daily',start_date:'20260101',end_date:'20261231',monday:'1',tuesday:'1',wednesday:'1',thursday:'1',friday:'1',saturday:'1',sunday:'1'}],
-  stops:{'362_1':{name:'登戸駅'},'184_3':{name:'神木本町'}},directions:{noborito_to_home:[{
-    tripId:'trip-1',routeId:'10044',routeLabel:'登０５',serviceId:'daily',directionId:'noborito_to_home',startTime:'15:00:00',
+  stops:{'362_1':{name:'登戸駅'},'184_3':{name:'神木本町'}},directions:{stop_362_to_184:[{
+    tripId:'trip-1',routeId:'10044',routeLabel:'登０５',serviceId:'daily',directionId:'stop_362_to_184',startTime:'15:00:00',
     fromStopId:'362_1',toStopId:'184_3',stopSequence:1,alightSequence:3,scheduledSeconds:15*3600,
     originStopId:'362_1',originSequence:1,isOrigin:true,headsign:'菅生車庫',platform:'登05のりば'}]}});
 const position=()=>({schemaVersion:1,provider:'kawasaki',sourceVersion:'synthetic',sourceHash:'source-hash',generatedAt:'2026-09-14T00:00:00.000Z',
-  trips:{'trip-1':{tripId:'trip-1',routeId:'10044',chainId:'chain-1',shapeId:null}},directions:{noborito_to_home:['trip-1']},
+  trips:{'trip-1':{tripId:'trip-1',routeId:'10044',chainId:'chain-1',shapeId:null}},directions:{stop_362_to_184:['trip-1']},
   stops:{'362_1':{stopId:'362_1',name:'登戸駅',position:{lat:35,lon:139}},'mid_1':{stopId:'mid_1',name:'中間',position:{lat:35.005,lon:139}},
     '184_3':{stopId:'184_3',name:'神木本町',position:{lat:35.01,lon:139}}},shapes:{},
   chains:{'chain-1':{chainId:'chain-1',shapeId:null,stops:[{stopId:'362_1',sequence:1,shapeDistTraveled:null},
@@ -25,7 +25,7 @@ const realtime=(timestamp,lat=35)=>({schemaVersion:3,fetchedAt:timestamp,timesta
   trip:{tripId:'trip-1',startDate:'20260914',startTime:'15:00:00',routeId:'10044',relationship:0},vehicleId:'raw-vehicle',timestamp,
   stopId:'362_1',sequence:1,status:1,position:{lat,lon:139}}]});
 const baseRow=overrides=>finalizeObservation({observation_id:null,run_id:'run-1',sample_index:0,observation_kind:'departure',
-  observed_at:'2026-09-14T15:01:00.000+09:00',provider:'kawasaki',direction_id:'noborito_to_home',route_id:'10044',trip_id:'trip-1',
+  observed_at:'2026-09-14T15:01:00.000+09:00',provider:'kawasaki',direction_id:'stop_362_to_184',route_id:'10044',trip_id:'trip-1',
   service_date:'20260914',origin_stop_id:'362_1',platform:'登05のりば',scheduled_departure:'2026-09-14T15:00:00.000+09:00',
   evidence_type:null,departure_state:'departure_overdue',elapsed_from_scheduled_sec:60,gps_age_sec:null,rt_age_sec:1,next_bus_gap_min:20,
   censored:true,vehicle_hash:null,gps_timestamp:null,position_lat:null,position_lon:null,position_state:null,position_confidence:null,

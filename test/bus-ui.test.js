@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const ui = require('../features/bus/bus.js');
 function fixture() {
   return { success: true, generatedAt: '2026-09-10T07:50:00+09:00', positionUiEnabled: false, directions:
-    ['home_to_noborito', 'home_to_mizonokuchi', 'noborito_to_home', 'mizonokuchi_to_home'].map((id, i) => ({
+    ['stop_184_to_362', 'stop_184_to_434', 'stop_362_to_184', 'stop_434_to_184'].map((id, i) => ({
       id, from: '出発', to: '到着', group: i < 2 ? 'outbound' : 'inbound', dataAgeSec: 10, state: 'realtime',
       arrivals: [{ scheduledAt: '2026-09-10T07:49:00+09:00', scheduledTime: '07:49', estimatedAt: '2026-09-10T07:50:20+09:00',
         realtime: true, dataAgeSec: 20, delayMinutes: 1, delaySeconds: 80, state: 'realtime' }]
@@ -116,6 +116,11 @@ test('SW bypasses cache for arrivals and Hub APIs; feature assets remain in exis
   await result; assert.equal(fetches, 1); assert.equal(cached, 0);
   listeners.fetch({ request: { method: 'GET', url: 'https://bus.example/api/bus/hub?id=kibukihoncho' }, respondWith(promise) { result = promise; } });
   await result; assert.equal(fetches, 2); assert.equal(cached, 0);
+  for (const path of ["home-route", "commute-route", "trains"]){
+    listeners.fetch({ request: { method: "GET", url: "https://bus.example/api/bus/" + path }, respondWith(promise) { result = promise; } });
+    await result;
+  }
+  assert.equal(fetches, 5); assert.equal(cached, 0);
   assert(source.includes('versioned("features/bus/bus.js")'));
   assert(source.includes('versioned("features/bus/hub.js")'));
   assert(source.includes('clients.claim()'));

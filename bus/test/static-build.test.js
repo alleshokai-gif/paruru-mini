@@ -13,7 +13,7 @@ test('generator retains four exact directions, stop/route/service/direction/sequ
   const index = artifact();
   assert.equal(Object.keys(index.directions).length, 4); assert.equal(index.sourceVersion, 'synthetic');
   assert.equal(index.stops['184_2'].name, '合成停留所');
-  const row = index.directions.home_to_noborito[0]; assert.equal(row.scheduledSeconds, 28440);
+  const row = index.directions.stop_184_to_362[0]; assert.equal(row.scheduledSeconds, 28440);
   assert.equal(row.directionId, null);
   assert.equal(row.stopSequence, 1); assert.equal(row.alightSequence, 9);
   assert.equal(row.originStopId,'184_2');assert.equal(row.originSequence,1);assert.equal(row.isOrigin,true);
@@ -21,11 +21,11 @@ test('generator retains four exact directions, stop/route/service/direction/sequ
 });
 test('generator rejects missing direction/stop/route/trip/service, broken sequence/time, calendar ambiguity and changed config', () => {
   for (const change of [
-    (i) => { delete i.directions.home_to_noborito; }, (i) => { delete i.stops['184_2']; }, (i) => { delete i.routes['10044']; },
-    (i) => { i.directions.home_to_noborito = []; }, (i) => { i.directions.home_to_noborito[0].serviceId = 'unknown'; },
-    (i) => { i.directions.home_to_noborito[0].alightSequence = 1; }, (i) => { i.directions.home_to_noborito[0].scheduledSeconds = null; },
-    (i) => { i.directions.home_to_noborito[0].isOrigin=false; },(i)=>{delete i.directions.home_to_noborito[0].originStopId;},
-    (i) => { i.calendar.push(i.calendar[0]); }, (i) => { i.directions.home_to_noborito[0].directionId = 'unsupported'; }
+    (i) => { delete i.directions.stop_184_to_362; }, (i) => { delete i.stops['184_2']; }, (i) => { delete i.routes['10044']; },
+    (i) => { i.directions.stop_184_to_362 = []; }, (i) => { i.directions.stop_184_to_362[0].serviceId = 'unknown'; },
+    (i) => { i.directions.stop_184_to_362[0].alightSequence = 1; }, (i) => { i.directions.stop_184_to_362[0].scheduledSeconds = null; },
+    (i) => { i.directions.stop_184_to_362[0].isOrigin=false; },(i)=>{delete i.directions.stop_184_to_362[0].originStopId;},
+    (i) => { i.calendar.push(i.calendar[0]); }, (i) => { i.directions.stop_184_to_362[0].directionId = 'unsupported'; }
   ]) { const index = artifact(); change(index); assert.throws(() => validateP0Static(index)); }
   const index = artifact(); index.configHash = 'changed'; assert.throws(() => validateArtifact(index, '20260828'));
 });
@@ -35,7 +35,7 @@ test('failed validation or replacement preserves previous JSON bytes; success sa
   try {
     const output = join(folder, 'p0-static.json'), index = artifact(); const first = publishStatic(index, output);
     const before = readFileSync(output);
-    index.directions.home_to_noborito = [];
+    index.directions.stop_184_to_362 = [];
     assert.throws(() => publishStatic(index, output)); assert.deepEqual(readFileSync(output), before);
     assert.throws(() => publishStatic(artifact(), output, { beforeReplace() { throw Error('synthetic-write-failure'); } }));
     assert.deepEqual(readFileSync(output), before);

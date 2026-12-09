@@ -23,9 +23,9 @@ export function p0Cases() {
     i.now = NOW + 600; i.realtime = realtimeFixture({ timestamp: i.now });
     i.realtime.vehicles.push({ trip: i.realtime.updates[0].trip, timestamp: i.now, stopId: '184_2', sequence: 1, status: 1 });
   });
-  add('reordered', i => { i.index.directions.home_to_noborito[1].scheduledSeconds = 28500; });
+  add('reordered', i => { i.index.directions.stop_184_to_362[1].scheduledSeconds = 28500; });
   add('cancelled', i => { i.realtime = realtimeFixture({ relationship: 3 }); });
   add('previous_service_day', i => { i.now = Date.parse('2026-09-11T00:50:00+09:00') / 1000;
-    i.realtime = null; i.index.directions.home_to_noborito[0].scheduledSeconds = 90000; });
+    i.realtime = null; i.index.directions.stop_184_to_362[0].scheduledSeconds = 90000; });
   return cases;
 }

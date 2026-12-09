@@ -1,0 +1,1397 @@
+{
+  "schemaVersion": 1,
+  "rail": {
+    "routes": {
+      "university": {
+        "provider": "odakyu",
+        "route": "route_b",
+        "sourceStation": "station_b",
+        "sourceLabel": "駅 B",
+        "candidates": [
+          {
+            "station": "station_c",
+            "label": "駅 C"
+          },
+          {
+            "station": "station_e",
+            "label": "駅 E"
+          }
+        ]
+      },
+      "high_school": {
+        "provider": "jr_east",
+        "route": "route_a",
+        "sourceStation": "station_d",
+        "sourceLabel": "駅 D",
+        "railway": "odpt.Railway:JR-East.Nambu",
+        "candidates": [
+          {
+            "station": "station_e",
+            "label": "駅 E"
+          },
+          {
+            "station": "station_a",
+            "label": "駅 A"
+          }
+        ]
+      }
+    },
+    "artifacts": {
+      "university": {
+        "schemaVersion": 1,
+        "timezone": "Asia/Tokyo",
+        "management": "user",
+        "sample": false,
+        "timetableVersion": "synthetic-v1",
+        "calendarOverrides": {},
+        "trains": [
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekday",
+            "sourceStation": "station_b",
+            "sourceDeparture": "17:50",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-0",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "18:08",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "18:11",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekday",
+            "sourceStation": "station_b",
+            "sourceDeparture": "18:00",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-1",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "18:18",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "18:21",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekday",
+            "sourceStation": "station_b",
+            "sourceDeparture": "18:20",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-2",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "18:38",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "18:41",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekday",
+            "sourceStation": "station_b",
+            "sourceDeparture": "18:30",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-3",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "18:48",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "18:51",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekday",
+            "sourceStation": "station_b",
+            "sourceDeparture": "18:40",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-4",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "18:58",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "19:01",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekday",
+            "sourceStation": "station_b",
+            "sourceDeparture": "18:50",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-5",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "19:08",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "19:11",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekday",
+            "sourceStation": "station_b",
+            "sourceDeparture": "19:00",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-6",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "19:18",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "19:21",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekday",
+            "sourceStation": "station_b",
+            "sourceDeparture": "19:10",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-7",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "19:28",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "19:31",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekday",
+            "sourceStation": "station_b",
+            "sourceDeparture": "19:20",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-8",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "19:38",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "19:41",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekday",
+            "sourceStation": "station_b",
+            "sourceDeparture": "19:30",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-9",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "19:48",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "19:51",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekday",
+            "sourceStation": "station_b",
+            "sourceDeparture": "19:40",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-10",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "19:58",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "20:01",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekday",
+            "sourceStation": "station_b",
+            "sourceDeparture": "19:50",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-11",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "20:08",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "20:11",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekend",
+            "sourceStation": "station_b",
+            "sourceDeparture": "18:05",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-1-0",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "18:23",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "18:26",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekend",
+            "sourceStation": "station_b",
+            "sourceDeparture": "18:20",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-1-1",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "18:38",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "18:41",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekend",
+            "sourceStation": "station_b",
+            "sourceDeparture": "18:40",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-1-2",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "18:58",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "19:01",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekend",
+            "sourceStation": "station_b",
+            "sourceDeparture": "19:00",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-1-3",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "19:18",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "19:21",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          },
+          {
+            "provider": "odakyu",
+            "route": "route_b",
+            "calendarType": "weekend",
+            "sourceStation": "station_b",
+            "sourceDeparture": "19:20",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-1-4",
+            "candidateStations": [
+              {
+                "station": "station_c",
+                "stationTime": "19:38",
+                "stationTimeSource": "arrival"
+              },
+              {
+                "station": "station_e",
+                "stationTime": "19:41",
+                "stationTimeSource": "arrival"
+              }
+            ]
+          }
+        ]
+      },
+      "high_school": {
+        "schemaVersion": 1,
+        "timezone": "Asia/Tokyo",
+        "management": "challenge_generated",
+        "sample": false,
+        "timetableVersion": "synthetic-v1",
+        "calendarOverrides": {},
+        "trains": [
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekday",
+            "sourceStation": "station_d",
+            "sourceDeparture": "17:50",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-0",
+            "trainNumber": "T0",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "18:08",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "18:11",
+                "stationTimeSource": "departure"
+              }
+            ]
+          },
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekday",
+            "sourceStation": "station_d",
+            "sourceDeparture": "18:00",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-1",
+            "trainNumber": "T1",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "18:18",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "18:21",
+                "stationTimeSource": "departure"
+              }
+            ]
+          },
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekday",
+            "sourceStation": "station_d",
+            "sourceDeparture": "18:10",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-2",
+            "trainNumber": "T2",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "18:28",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "18:31",
+                "stationTimeSource": "departure"
+              }
+            ]
+          },
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekday",
+            "sourceStation": "station_d",
+            "sourceDeparture": "18:20",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-3",
+            "trainNumber": "T3",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "18:38",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "18:41",
+                "stationTimeSource": "departure"
+              }
+            ]
+          },
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekday",
+            "sourceStation": "station_d",
+            "sourceDeparture": "18:30",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-4",
+            "trainNumber": "T4",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "18:48",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "18:51",
+                "stationTimeSource": "departure"
+              }
+            ]
+          },
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekday",
+            "sourceStation": "station_d",
+            "sourceDeparture": "18:40",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-5",
+            "trainNumber": "T5",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "18:58",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "19:01",
+                "stationTimeSource": "departure"
+              }
+            ]
+          },
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekday",
+            "sourceStation": "station_d",
+            "sourceDeparture": "18:50",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-6",
+            "trainNumber": "T6",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "19:08",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "19:11",
+                "stationTimeSource": "departure"
+              }
+            ]
+          },
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekday",
+            "sourceStation": "station_d",
+            "sourceDeparture": "19:00",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-7",
+            "trainNumber": "T7",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "19:18",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "19:21",
+                "stationTimeSource": "departure"
+              }
+            ]
+          },
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekday",
+            "sourceStation": "station_d",
+            "sourceDeparture": "19:10",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-8",
+            "trainNumber": "T8",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "19:28",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "19:31",
+                "stationTimeSource": "departure"
+              }
+            ]
+          },
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekday",
+            "sourceStation": "station_d",
+            "sourceDeparture": "19:20",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-9",
+            "trainNumber": "T9",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "19:38",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "19:41",
+                "stationTimeSource": "departure"
+              }
+            ]
+          },
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekday",
+            "sourceStation": "station_d",
+            "sourceDeparture": "19:30",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-0-10",
+            "trainNumber": "T10",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "19:48",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "19:51",
+                "stationTimeSource": "departure"
+              }
+            ]
+          },
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekend",
+            "sourceStation": "station_d",
+            "sourceDeparture": "18:00",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-1-0",
+            "trainNumber": "T0",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "18:18",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "18:21",
+                "stationTimeSource": "departure"
+              }
+            ]
+          },
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekend",
+            "sourceStation": "station_d",
+            "sourceDeparture": "18:20",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-1-1",
+            "trainNumber": "T1",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "18:38",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "18:41",
+                "stationTimeSource": "departure"
+              }
+            ]
+          },
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekend",
+            "sourceStation": "station_d",
+            "sourceDeparture": "18:40",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-1-2",
+            "trainNumber": "T2",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "18:58",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "19:01",
+                "stationTimeSource": "departure"
+              }
+            ]
+          },
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekend",
+            "sourceStation": "station_d",
+            "sourceDeparture": "19:00",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-1-3",
+            "trainNumber": "T3",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "19:18",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "19:21",
+                "stationTimeSource": "departure"
+              }
+            ]
+          },
+          {
+            "provider": "jr_east",
+            "route": "route_a",
+            "calendarType": "weekend",
+            "sourceStation": "station_d",
+            "sourceDeparture": "19:20",
+            "trainType": "普通",
+            "destination": "架空終点",
+            "internalTripId": "test-1-4",
+            "trainNumber": "T4",
+            "railway": "odpt.Railway:JR-East.Nambu",
+            "candidateStations": [
+              {
+                "station": "station_e",
+                "stationTime": "19:38",
+                "stationTimeSource": "departure"
+              },
+              {
+                "station": "station_a",
+                "stationTime": "19:41",
+                "stationTimeSource": "departure"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "templates": {
+      "university": [
+        {
+          "placeId": "place_b",
+          "stationId": "station_e",
+          "label": "のりば B",
+          "stationLabel": "駅 E",
+          "sourceIds": [
+            "kawasaki:demo_1"
+          ]
+        },
+        {
+          "placeId": "place_a",
+          "stationId": "station_e",
+          "label": "のりば A",
+          "stationLabel": "駅 E",
+          "sourceIds": [
+            "kawasaki:demo_2"
+          ]
+        },
+        {
+          "placeId": "place_d",
+          "stationId": "station_c",
+          "label": "のりば D",
+          "stationLabel": "駅 C",
+          "sourceIds": [
+            "kawasaki:demo_3",
+            "tokyu:demo_4"
+          ]
+        }
+      ],
+      "high_school": [
+        {
+          "placeId": "place_b",
+          "stationId": "station_e",
+          "label": "のりば B",
+          "stationLabel": "駅 E",
+          "sourceIds": [
+            "kawasaki:demo_1"
+          ]
+        },
+        {
+          "placeId": "place_a",
+          "stationId": "station_e",
+          "label": "のりば A",
+          "stationLabel": "駅 E",
+          "sourceIds": [
+            "kawasaki:demo_2"
+          ]
+        },
+        {
+          "placeId": "place_c",
+          "stationId": "station_a",
+          "label": "のりば C",
+          "stationLabel": "駅 A",
+          "sourceIds": [
+            "kawasaki:demo_5"
+          ]
+        }
+      ]
+    },
+    "transferMinutes": {
+      "place_b": 8,
+      "place_a": 11,
+      "place_d": 5,
+      "place_c": 6
+    },
+    "rushTransferMinutes": {
+      "place_b": 6
+    },
+    "schoolAccess": {
+      "universityWalk": 20,
+      "universityPlatform": 3,
+      "accessBusToRailMinutes": 5,
+      "sourceId": "demo_access",
+      "seibuStops": {
+        "demo-stop": 3
+      }
+    },
+    "journeys": [
+      {
+        "id": "university",
+        "label": "出発地 A",
+        "hubId": "public-hub-a"
+      },
+      {
+        "id": "high_school",
+        "label": "出発地 B",
+        "stationHubs": {
+          "station_e": "public-hub-a",
+          "station_a": "public-hub-b"
+        }
+      }
+    ],
+    "tokyuSourceId": "tokyu:demo_4",
+    "stationAliases": {
+      "station_e": "station_e",
+      "station_c": "station_c",
+      "station_a": "station_a"
+    },
+    "trainIdKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  },
+  "commute": {
+    "labels": {
+      "point_a": "地点 A",
+      "point_b": "地点 B",
+      "point_c": "地点 C",
+      "point_d": "駅 E",
+      "point_e": "地点 E",
+      "point_f": "地点 F",
+      "point_g": "地点 G",
+      "point_h": "地点 H",
+      "point_i": "地点 I",
+      "point_j": "地点 J",
+      "point_k": "地点 K"
+    },
+    "destinations": {
+      "SyntheticTerminal": "架空終点",
+      "OtherTerminal": "別の終点"
+    },
+    "segments": {
+      "segment_k": {
+        "line": "路線 1",
+        "from": "point_a",
+        "to": "point_b"
+      },
+      "segment_a": {
+        "line": "路線 2",
+        "from": "point_b",
+        "to": "point_d"
+      },
+      "segment_e": {
+        "line": "路線 3",
+        "from": "point_b",
+        "to": "point_c"
+      },
+      "segment_b": {
+        "line": "路線 4",
+        "from": "point_c",
+        "to": "point_d"
+      },
+      "segment_f": {
+        "line": "路線 5",
+        "from": "point_a",
+        "to": "point_e"
+      },
+      "segment_j": {
+        "line": "路線 6",
+        "from": "point_e",
+        "to": "point_f"
+      },
+      "segment_i": {
+        "line": "路線 7",
+        "from": "point_f",
+        "to": "point_k"
+      },
+      "segment_h": {
+        "line": "路線 8",
+        "from": "point_a",
+        "to": "point_g"
+      },
+      "segment_l": {
+        "line": "路線 9",
+        "from": "point_g",
+        "to": "point_h"
+      },
+      "segment_c": {
+        "line": "路線 10",
+        "from": "point_h",
+        "to": "point_k"
+      },
+      "segment_g": {
+        "line": "路線 11",
+        "from": "point_j",
+        "to": "point_i"
+      },
+      "segment_d": {
+        "line": "路線 12",
+        "from": "point_i",
+        "to": "point_k"
+      }
+    },
+    "corridors": {
+      "corridor_d": {
+        "firstAction": "経路 1",
+        "terminal": "point_d",
+        "paths": [
+          [
+            "segment_k",
+            "segment_a"
+          ],
+          [
+            "segment_k",
+            "segment_e",
+            "segment_b"
+          ]
+        ]
+      },
+      "corridor_a": {
+        "firstAction": "経路 2",
+        "terminal": "point_k",
+        "paths": [
+          [
+            "segment_f",
+            "segment_j",
+            "segment_i"
+          ]
+        ]
+      },
+      "corridor_b": {
+        "firstAction": "経路 3",
+        "terminal": "point_k",
+        "paths": [
+          [
+            "segment_h",
+            "segment_l",
+            "segment_c"
+          ]
+        ]
+      },
+      "corridor_c": {
+        "firstAction": "経路 4",
+        "terminal": "point_k",
+        "paths": [
+          [
+            "segment_g",
+            "segment_d"
+          ]
+        ]
+      }
+    },
+    "modes": {
+      "option_a": {
+        "label": "出発地 1",
+        "corridors": [
+          "corridor_d",
+          "corridor_a",
+          "corridor_b"
+        ],
+        "railOnly": false
+      },
+      "option_b": {
+        "label": "出発地 2",
+        "corridors": [
+          "corridor_c"
+        ],
+        "railOnly": false
+      },
+      "rail_only": {
+        "label": "出発地 3",
+        "corridors": [
+          "corridor_d"
+        ],
+        "railOnly": true
+      }
+    },
+    "transferMinutes": {
+      "access": 5,
+      "point_b": 4,
+      "point_c": 3,
+      "point_e": 4,
+      "point_f": 4,
+      "point_g": 4,
+      "point_h": 4,
+      "point_i": 6,
+      "point_d": 8,
+      "alternate_exit": 11,
+      "point_k": 6
+    },
+    "through": {
+      "fromSegment": "segment_k",
+      "toSegments": [
+        "segment_a",
+        "segment_e"
+      ],
+      "transferStation": "point_b"
+    },
+    "terminals": {
+      "point_d": {
+        "hubId": "public-hub-a",
+        "buses": [
+          {
+            "queryId": "demo_1",
+            "transferMinutes": 8,
+            "boardingPlace": "のりば A"
+          },
+          {
+            "queryId": "demo_2",
+            "transferMinutes": 11,
+            "boardingPlace": "のりば B"
+          }
+        ]
+      },
+      "point_k": {
+        "hubId": "public-hub-b",
+        "buses": [
+          {
+            "queryId": "demo_5",
+            "transferMinutes": 6,
+            "boardingPlace": "のりば C"
+          }
+        ]
+      }
+    },
+    "artifact": {
+      "schemaVersion": 1,
+      "timezone": "Asia/Tokyo",
+      "sample": false,
+      "sourceCheckedAt": "2026-09-30T00:00:00Z",
+      "calendarOverrides": {},
+      "legs": [
+        {
+          "segment": "segment_k",
+          "calendarType": "weekday",
+          "departure": "17:34",
+          "stationTime": "17:57",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_k",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_k",
+          "calendarType": "weekend",
+          "departure": "17:34",
+          "stationTime": "17:57",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_k",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_a",
+          "calendarType": "weekday",
+          "departure": "18:02",
+          "stationTime": "18:24",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_a",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_a",
+          "calendarType": "weekend",
+          "departure": "18:02",
+          "stationTime": "18:24",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_a",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_e",
+          "calendarType": "weekday",
+          "departure": "18:02",
+          "stationTime": "18:10",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_e",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_e",
+          "calendarType": "weekend",
+          "departure": "18:02",
+          "stationTime": "18:10",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_e",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_b",
+          "calendarType": "weekday",
+          "departure": "18:14",
+          "stationTime": "18:20",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_b",
+          "trainType": "急行",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_b",
+          "calendarType": "weekend",
+          "departure": "18:14",
+          "stationTime": "18:20",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_b",
+          "trainType": "急行",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_f",
+          "calendarType": "weekday",
+          "departure": "17:35",
+          "stationTime": "17:43",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_f",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_f",
+          "calendarType": "weekend",
+          "departure": "17:35",
+          "stationTime": "17:43",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_f",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_j",
+          "calendarType": "weekday",
+          "departure": "17:48",
+          "stationTime": "18:04",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_j",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_j",
+          "calendarType": "weekend",
+          "departure": "17:48",
+          "stationTime": "18:04",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_j",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_i",
+          "calendarType": "weekday",
+          "departure": "18:09",
+          "stationTime": "18:35",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_i",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_i",
+          "calendarType": "weekend",
+          "departure": "18:09",
+          "stationTime": "18:35",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_i",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_h",
+          "calendarType": "weekday",
+          "departure": "17:37",
+          "stationTime": "18:00",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_h",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_h",
+          "calendarType": "weekend",
+          "departure": "17:37",
+          "stationTime": "18:00",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_h",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_l",
+          "calendarType": "weekday",
+          "departure": "18:05",
+          "stationTime": "18:13",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_l",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_l",
+          "calendarType": "weekend",
+          "departure": "18:05",
+          "stationTime": "18:13",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_l",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_c",
+          "calendarType": "weekday",
+          "departure": "18:18",
+          "stationTime": "18:40",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_c",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_c",
+          "calendarType": "weekend",
+          "departure": "18:18",
+          "stationTime": "18:40",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_c",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_g",
+          "calendarType": "weekday",
+          "departure": "17:35",
+          "stationTime": "17:48",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_g",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_g",
+          "calendarType": "weekend",
+          "departure": "17:35",
+          "stationTime": "17:48",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_g",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_d",
+          "calendarType": "weekday",
+          "departure": "17:55",
+          "stationTime": "18:25",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_d",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        },
+        {
+          "segment": "segment_d",
+          "calendarType": "weekend",
+          "departure": "17:55",
+          "stationTime": "18:25",
+          "stationTimeSource": "arrival",
+          "trainId": "test-segment_d",
+          "trainType": "各停",
+          "destination": "架空終点",
+          "source": "test"
+        }
+      ]
+    }
+  }
+}

@@ -23,7 +23,7 @@
 !rail
 !rail/*.js
 !release-static
-!release-static/**
+!release-static/position-shadow-geometry.json
 !observation
 !observation/**
 observation/node_modules

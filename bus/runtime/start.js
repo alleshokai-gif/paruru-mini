@@ -7,7 +7,7 @@ import { TOKYU_HUB_DIRECTIONS, CALENDARS } from '../providers/tokyu/config.js';
 import { fetchTokyuSnapshot } from '../providers/tokyu/static.js';
 import { fetchTokyuJourneyTimetables } from '../providers/tokyu/journey-static.js';
 import source from '../config/static-source.json' with { type: 'json' };
-import { validateArtifact } from './static-artifact.js';
+import { migrateDirectionIds, validateArtifact } from './static-artifact.js';
 import { runtimeConfig } from './config.js';
 import { createNodeServer } from './server.js';
 import { recordStages } from './metrics.js';
@@ -34,20 +34,24 @@ import { SCHOOL_TO_TACHIKAWA_SOURCE } from '../providers/seibu/config.js';
 import { JOURNEYS } from '../journey/config.js';
 import { createJourneyService } from '../journey/service.js';
 import { createRailHomeRouteService } from '../rail/home-route-service.js';
-import { createKazuRouteService, KAZU_TRANSFER_MINUTES } from '../rail/kazu-route-service.js';
+import { createCommuteRouteService } from '../rail/commute-route-service.js';
 import { getFutureBuses } from '../journey/future-bus.js';
+import { createFamilyAuthorizer } from './family-auth.js';
+import { createFamilyConfigReader } from './family-config.js';
 
 const read = name => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
-function kawasakiIndex({p0, journey, position}) {
-  const index = mergeKawasakiStatic(validateArtifact(p0, p0.sourceDate),
+function kawasakiIndex({ p0, journey, position }) {
+  const migrated = migrateDirectionIds(p0, position);
+  const index = mergeKawasakiStatic(validateArtifact(migrated.index, p0.sourceDate),
     validateKawasakiJourneyArtifact(journey, p0.sourceDate));
-  validatePositionArtifact(position,index,'kawasaki');
-  return index;
+  validatePositionArtifact(migrated.position, index, 'kawasaki');
+  return { index, position: migrated.position };
 }
 
 export function start({ env = process.env, log = (v) => console.log(JSON.stringify(v)) } = {}) {
   const started = performance.now(), config = runtimeConfig(env), token = config.env.ODPT_ACCESS_TOKEN;
-  const p0 = validateArtifact(read('../generated/p0-static.json'),source.sourceDate);
+  const p0 = read('../generated/p0-static.json');
+  validateArtifact(p0, source.sourceDate);
   const bundledSeibu = read('../generated/seibu-p2-4-static.json');
   let assets = { kawasaki:{p0,journey:read('../generated/kawasaki-p2-5-static.json'),
     position:read('../generated/p1-position-static.json')},
@@ -60,11 +64,10 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
   const fallback = {kawasaki:fallbackRef(p0),seibu:fallbackRef(assets.seibu.artifact)};
   const adapter = createKawasakiAdapter({token,measure:recordStages});
   const tokyuApproach = createTokyuApproachSource();
-  const odakyuStatic = read('../release-static/rail-odakyu-static.json');
-  const jrStatic = read('../release-static/rail-nambu-challenge-static.json');
-  const kazuStatic = read('../release-static/kazu-commute-static.json');
+  const store = env.BUS_SCHEDULE_BUCKET ? createScheduleStore(env.BUS_SCHEDULE_BUCKET) : null;
+  const readFamilyConfig = createFamilyConfigReader(store, env.BUS_FAMILY_CONFIG_OBJECT);
   function compose(inputs) {
-  const index = kawasakiIndex(inputs.kawasaki);
+  const { index, position: positionArtifact } = kawasakiIndex(inputs.kawasaki);
   const queries = Object.freeze([...P0_QUERIES, ...KAWASAKI_JOURNEY_QUERIES]), providerContext = KAWASAKI_CONTEXT;
   prepareStatic(index, queries, providerContext);
   // An expired image seed must not prevent cold startup from loading the durable snapshot.
@@ -74,7 +77,7 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
     ? Math.min(wallNow,effectiveAt(index.feedInfo.feed_end_date)/1000) : wallNow;
   getArrivals({ index, queries, providerContext, now:validationTime });
   const staticStartupMs = performance.now() - started;
-  const positionStarted=performance.now(),position=loadPosition({index,provider:providerContext.id,read:()=>JSON.stringify(inputs.kawasaki.position)});
+  const positionStarted=performance.now(),position=loadPosition({index,provider:providerContext.id,read:()=>JSON.stringify(positionArtifact)});
   const shadowPosition=loadShadowPosition({index,positionStatic:position.staticData,stopReference});
   const stopSequenceObserver=createStopSequenceObserver({index,positionStatic:position.staticData});
   const turnaroundObserver=createTurnaroundObserver({index,positionStatic:position.staticData});
@@ -107,30 +110,39 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
     seibu: () => seibuProvider.getArrivals()
   } });
   const journeyService = createJourneyService({ journeys: JOURNEYS, hubService });
-  const railHomeRouteService = createRailHomeRouteService({ odakyuStatic, jrStatic,
-    futureIndex: index, futureQueries: queries, providerContext, adapter,
-    odptToken: token, challengeEnv: env,
-    loadAccessBuses: (query) => seibuProvider.getAccessBuses(query),
-    loadTokyuIndex: () => inputs.tokyu?.journey ?? fetchTokyuJourneyTimetables(token) });
-  const commuteQueries = Object.freeze({ noborito: ['noborito_to_home',
-    'noborito_tamagawa_to_kibukihoncho'], mizonokuchi: ['mizonokuchi_to_home'] });
-  const kazuRouteService = createKazuRouteService({ artifact: kazuStatic,
-    loadBuses: async ({ terminal, boardingAt, now }) => {
-      let realtime = null;
-      try { realtime = await adapter.getRealtime(); }
-      catch { /* Future Bus keeps its scheduled candidates. */ }
-      return commuteQueries[terminal].flatMap((queryId) => getFutureBuses({ index,
-        queries: queries.filter((query) => query.id === queryId), providerContext, realtime,
-        now, boardingAt: boardingAt + (queryId === 'noborito_tamagawa_to_kibukihoncho'
-          ? (KAZU_TRANSFER_MINUTES.noborito_tamagawa - KAZU_TRANSFER_MINUTES.noborito) * 60 : 0),
-        limit: 100 }).results.flatMap((group) => group.arrivals));
-    } });
-  return { service,hubService,journeyService,railHomeRouteService,kazuRouteService,
-    staticStartupMs,positionStartupMs,position,shadowPosition };
+  let family;
+  function composeFamily(settings) {
+    if (family) return family;
+    const rail = createRailHomeRouteService({ config: settings.rail, futureIndex: index,
+      futureQueries: queries, providerContext, adapter, odptToken: token, challengeEnv: env,
+      loadAccessBuses: query => seibuProvider.getAccessBuses(query),
+      loadTokyuIndex: () => inputs.tokyu?.journey ?? fetchTokyuJourneyTimetables(token) });
+    const commute = createCommuteRouteService({ config: settings.commute,
+      loadBuses: async ({ terminal, boardingAt, now }) => {
+        const rows = settings.commute.terminals[terminal].buses;
+        let realtime = null;
+        try { realtime = await adapter.getRealtime(); }
+        catch { /* Future Bus keeps its scheduled candidates. */ }
+        return rows.flatMap(({ queryId, transferMinutes }) => getFutureBuses({ index,
+          queries: queries.filter(query => query.id === queryId), providerContext, realtime,
+          now, boardingAt: boardingAt + (transferMinutes - settings.commute.transferMinutes[terminal]) * 60,
+          limit: 100 }).results.flatMap(group => group.arrivals));
+      } });
+    const options = { journeys: settings.rail.journeys.map(({ id, label, hubId, stationHubs }) =>
+      ({ id, label, hubId, stationHubs })), commutes: Object.entries(settings.commute.modes)
+      .map(([id, { label }]) => ({ id, label })) };
+    if (Object.values(settings.commute.terminals).some(({ buses }) => buses.some(({ queryId, transferMinutes, boardingPlace }) =>
+      !queries.some(query => query.id === queryId) || !Number.isFinite(transferMinutes) || !boardingPlace)))
+      throw Error('BUS_FAMILY_CONFIG_INVALID');
+    family = { rail, commute, options };
+    return family;
+  }
+  return { service, hubService, journeyService, composeFamily,
+    staticStartupMs, positionStartupMs, position, shadowPosition };
   }
   let current = compose(assets);
   const schedule = env.BUS_SCHEDULE_BUCKET ? createScheduleReader({
-    store:createScheduleStore(env.BUS_SCHEDULE_BUCKET),log,
+    store,log,
     accept(provider, payload, ref) {
       if (provider === 'tokyu') {
         const snap = payload.snapshot;
@@ -165,21 +177,23 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
       assets = next; current = composition;
     }
   }) : null;
-  const api = createHttpHandler(() => current.service, { health: true, hubServiceFactory: () => current.hubService,
-    journeyServiceFactory: () => current.journeyService,
-    railHomeRouteServiceFactory: () => current.railHomeRouteService,
-    kazuRouteServiceFactory: () => current.kazuRouteService,
-    scheduleStatus: () => schedule?.status(fallback) ?? null });
   let initialRead;
-  const handler = { async fetch(request,env) {
-    if (schedule && request.method === 'GET' && new URL(request.url).pathname.startsWith('/api/bus/')) {
-      const poll = schedule.poll();
-      // Bound the cold request's wait for the durable state. Health and later polls never wait.
-      initialRead ??= Promise.race([poll,new Promise(resolve=>setTimeout(resolve,1200).unref())]);
-      await initialRead;
-    }
-    return api.fetch(request,env);
-  } };
+  async function beforeRead() {
+    if (!schedule) return;
+    const poll = schedule.poll();
+    initialRead ??= Promise.race([poll, new Promise(resolve => setTimeout(resolve, 1200).unref())]);
+    await initialRead;
+  }
+  const handler = createHttpHandler(() => current.service, { health: true,
+    hubServiceFactory: () => current.hubService, journeyServiceFactory: () => current.journeyService,
+    authorizeFamily: createFamilyAuthorizer(env), beforeRead,
+    async familyServices() {
+      const settings = await readFamilyConfig();
+      if (!settings) return null;
+      await beforeRead();
+      return current.composeFamily(settings);
+    },
+    scheduleStatus: () => schedule?.status(fallback) ?? null });
   const server = createNodeServer({ handler, env: config.env, measure: log });
   const {staticStartupMs,positionStartupMs,position,shadowPosition} = current;
   server.listen(config.port, config.host, () => log({ event: 'bus_startup', build: 'bus-static-refresh-v1',

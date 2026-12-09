@@ -71,7 +71,7 @@ export function classifyRawVehiclePositions(bytes, { hashKey, receivedAt, hashSc
 }
 
 export function extractKibukihonchoOriginTrips(index, { serviceDayStart = null } = {}) {
-  const rows = index?.directions?.home_to_mizonokuchi;
+  const rows = index?.directions?.stop_184_to_434;
   if (!Array.isArray(rows)) throw Error('PREORIGIN_STATIC_INVALID');
   return rows.filter((row) => row.isOrigin === true && row.originStopId === '184_1' && row.fromStopId === '184_1'
     && row.routeId === '10035' && (serviceDayStart === null || serviceActive(index, row.serviceId, serviceDayStart)))

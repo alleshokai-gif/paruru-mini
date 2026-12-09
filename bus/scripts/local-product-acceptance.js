@@ -3,37 +3,24 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, sep, extname } from 'node:path';
-import { mergeKawasakiStatic } from '../providers/kawasaki/journey-static.js';
-import { P0_QUERIES } from '../config/queries.js';
-import { KAWASAKI_JOURNEY_QUERIES } from '../providers/kawasaki/journey-config.js';
-import { KAWASAKI_CONTEXT } from '../providers/kawasaki/context.js';
-import { getFutureBuses } from '../journey/future-bus.js';
 import { createHomeBusLoader } from '../journey/home-bus-loader.js';
 import { compareHomeRoutes } from '../journey/home-route.js';
+import { listRailTrains } from '../rail/static-provider.js';
 import { shadowPosition } from '../position/shadow.js';
 
 const root = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const epoch = (time) => Date.parse(`2026-09-28T${time}:00+09:00`) / 1000;
 const now = epoch('18:00');
-const transferMinutes = Object.freeze({ 'noborito-normal': 8, 'noborito-tamagawa': 11,
-  mukougaoka: 5, mizonokuchi: 6 }); // Test inputs, not measured transfer times.
-const trains = Object.freeze({
-  university: Object.freeze([{ id: 'university-test-1', label: 'テスト列車：登戸18:18・遊園18:21着',
-    arrivals: { noborito: epoch('18:18'), mukougaoka: epoch('18:21') } }]),
-  high_school: Object.freeze([{ id: 'school-test-1', label: 'テスト列車：登戸18:18・武蔵溝ノ口18:30着',
-    arrivals: { noborito: epoch('18:18'), musashi_mizonokuchi: epoch('18:30') } }])
-});
-const p0 = JSON.parse(await readFile(new URL('../generated/p0-static.json', import.meta.url)));
-const journey = JSON.parse(await readFile(new URL('../generated/kawasaki-p2-5-static.json', import.meta.url)));
-const index = mergeKawasakiStatic(p0, journey);
-const queries = [...P0_QUERIES, ...KAWASAKI_JOURNEY_QUERIES];
-const sourceLoaders = Object.fromEntries([
-  'noborito_to_home', 'noborito_tamagawa_to_kibukihoncho',
-  'mukougaoka_to_kibukihoncho', 'mizonokuchi_to_home'
-].map((id) => [`kawasaki:${id}`, ({ boardingAt }) => getFutureBuses({ index,
-  queries: [queries.find((query) => query.id === id)], providerContext: KAWASAKI_CONTEXT,
-  now, boardingAt, realtime: null }).results[0].arrivals]));
-const loadBuses = createHomeBusLoader(sourceLoaders); // Tokyu is explicitly unavailable in this offline fixture.
+const { rail } = JSON.parse(await readFile(new URL("../test/family-config.fixture.json", import.meta.url)));
+const { templates, transferMinutes, rushTransferMinutes, routes, artifacts } = rail;
+const trainChoices = journeyId => Object.hasOwn(artifacts, journeyId) ? listRailTrains({ trainIdKey: rail.trainIdKey, artifact: artifacts[journeyId], routes, journeyId, now }) : { trains: [] };
+const sourceIds = new Set(Object.values(templates).flatMap(places => places.flatMap(place => place.sourceIds)));
+const loadBuses = createHomeBusLoader(Object.fromEntries([...sourceIds].map((sourceId, index) => {
+  const [provider, queryId] = sourceId.split(':');
+  return [sourceId, ({ boardingAt }) => [{ provider, queryId, tripId: queryId,
+    routeLabel: '試験バス', departureAt: boardingAt + 180, estimatedArrival: boardingAt + 900 + index * 60,
+    timingQuality: 'static_only', departureState: 'scheduled', recommendable: true }]];
+})));
 let positionMode = 'safe', shadowEnabled = true;
 const artifact = Object.freeze({ approvedForShadow: true, approvedForPublic: false, geometryReady: false });
 const positionResult = () => shadowPosition({ supported: true, confidence: positionMode === 'safe' ? 0.92 : 0.4,
@@ -78,12 +65,12 @@ const server = createServer(async (request, response) => {
   try {
     if (request.method !== 'GET') return json(response, { error: 'METHOD_NOT_ALLOWED' }, 405);
     const url = new URL(request.url, 'http://127.0.0.1');
-    if (url.pathname === '/acceptance/trains') return json(response, trains[url.searchParams.get('journeyId')] || []);
+    if (url.pathname === '/acceptance/trains') return json(response, trainChoices(url.searchParams.get('journeyId')));
     if (url.pathname === '/acceptance/home-route') {
       const journeyId = url.searchParams.get('journeyId');
-      const selectedTrain = trains[journeyId]?.find((train) => train.id === url.searchParams.get('trainId'));
+      const selectedTrain = trainChoices(journeyId).trains?.find((train) => train.id === url.searchParams.get('trainId'));
       if (!selectedTrain) return json(response, { error: 'TRAIN_INVALID' }, 400);
-      return json(response, await compareHomeRoutes({ journeyId, selectedTrain, transferMinutes, loadBuses, now }));
+      return json(response, await compareHomeRoutes({ journeyId, selectedTrain, templates, transferMinutes, rushTransferMinutes, loadBuses, now }));
     }
     if (url.pathname === '/api/bus/hub' && url.searchParams.get('id') === 'kibukihoncho') return json(response, hub());
     if (url.pathname === '/features/bus/config.js') {

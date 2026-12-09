@@ -2,17 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateAccumulatedPosition } from '../observation/position-accumulated.js';
 
-const artifact = { provider: 'kawasaki', routeId: '10044', directionId: 'home_to_noborito',
+const artifact = { provider: 'kawasaki', routeId: '10044', directionId: 'stop_184_to_362',
   approvedForShadow: true, approvedForPublic: false, geometryReady: false };
 const dates = ['2026-09-16', '2026-09-17', '2026-09-18'];
 const dailyRows = dates.map((service_date, index) => ({ daily_id: `daily-${index}`,
-  service_date, route_id: '10044', direction_id: 'home_to_noborito', expected_interval_count: 19,
+  service_date, route_id: '10044', direction_id: 'stop_184_to_362', expected_interval_count: 19,
   decision: 'HOLD', header_match: true }));
 const positionStatic = { trips: Object.fromEntries(Array.from({ length: 21 }, (_, i) =>
   [`trip-${i}`, { chainId: i < 14 ? 'main-pattern' : 'short-pattern' }])) };
 const observationRows = Array.from({ length: 21 }, (_, index) => ({
   evaluation_id: `row-${index}`, service_date: dates[Math.floor(index / 7)],
-  route_id: '10044', direction: 'home_to_noborito', trip_id: `trip-${index}`,
+  route_id: '10044', direction: 'stop_184_to_362', trip_id: `trip-${index}`,
   stop_interval_index: index % 19, inferred_direction: 'forward', monotonicity_status: 'monotonic',
   ambiguity_reason: '', severe_contradiction_flag: false
 }));

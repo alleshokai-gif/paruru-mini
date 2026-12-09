@@ -21,7 +21,7 @@ P1のQueryは`id/type/provider/label/fromStopIds/toStopIds/routeIds`。P0表示�
 
 ```json
 {
-  "id": "home_to_noborito",
+  "id": "stop_184_to_362",
   "type": "favorite",
   "provider": "kawasaki",
   "fromStopIds": ["184_2"],
@@ -31,7 +31,7 @@ P1のQueryは`id/type/provider/label/fromStopIds/toStopIds/routeIds`。P0表示�
 }
 ```
 
-既存`favorites.json`は変更せず、`config/queries.js`でtype/labelを付けたP0 Queryへ変換する。既存Staticの`directions`は事前抽出済み候補の格納形式として互換維持し、CoreではQuery IDと切り離してstop/route条件から選択する。任意の路線検索機能にはしない。現在のStaticに含まれない区間を扱うには、Providerのbuild側で候補を追加抽出する必要がある。
+既存`public-directions.json`は変更せず、`config/queries.js`でtype/labelを付けたP0 Queryへ変換する。既存Staticの`directions`は事前抽出済み候補の格納形式として互換維持し、CoreではQuery IDと切り離してstop/route条件から選択する。任意の路線検索機能にはしない。現在のStaticに含まれない区間を扱うには、Providerのbuild側で候補を追加抽出する必要がある。
 
 Normalized Staticは`rows`（または互換`directions`）、`stops`、`routes`、`calendar`、`calendarDates`、`feedInfo`、`fetchedAt`。各候補rowはtripId/routeId/serviceId/fromStopId/toStopId/stopSequence/alightSequence/scheduledSeconds/startTimeと表示名を持つ。Providerが生GTFSを検証してこの型へ変換する。Coreは不変indexを前提にfromStopId索引を一度作り、Queryでservice別グループへ絞る。Query設定が変わったときは選択キャッシュを更新し、Serviceは生成時のQueryを複製して保持する。P0専用artifact/hash検証はcomposition側の`runtime/static-artifact.js`に残し、汎用Coreへ持ち込まない。
 

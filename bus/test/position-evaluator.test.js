@@ -5,7 +5,7 @@ import { evaluatePositionObservations } from '../observation/position-evaluator.
 import { POSITION_EVALUATION_HEADERS, positionEvaluationValues } from '../observation/position-evaluator-schema.js';
 
 const DATE = '2026-09-14';
-const TARGET = { provider: 'kawasaki', directionId: 'home_to_noborito', routeId: '10044' };
+const TARGET = { provider: 'kawasaki', directionId: 'stop_184_to_362', routeId: '10044' };
 const CHAIN = 'chain-1', VEHICLE = `veh_${'a'.repeat(32)}`;
 const stops = [0, 0.01, 0.02, 0.03].map((offset, index) => ({
   stopId: `s${index}`, sequence: index + 1, position: { lat: 35 + offset, lon: 139 }

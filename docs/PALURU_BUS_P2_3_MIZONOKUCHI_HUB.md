@@ -16,9 +16,9 @@
 
 |標柱|表示のりば|正式route_id|Hub source|
 |---|---|---|---|
-|`434_2`|2番|`10033`, `10034`|`mizonokuchi_to_home`|
-|`434_3`|3番|`10036`|`mizonokuchi_to_home`|
-|`434_4`|4番|`10032`, `10035`, `10037`|`mizonokuchi_to_home`|
+|`434_2`|2番|`10033`, `10034`|`stop_434_to_184`|
+|`434_3`|3番|`10036`|`stop_434_to_184`|
+|`434_4`|4番|`10032`, `10035`, `10037`|`stop_434_to_184`|
 
 targetは `184_3` 神木本町。正式なroute labelと行先は生成済みP0 StaticおよびKawasaki ProviderのNormalized Arrivalを使用する。
 
@@ -30,7 +30,7 @@ targetは `184_3` 神木本町。正式なroute labelと行先は生成済みP0 
   "label": "溝の口駅南口",
   "decisionGroups": [
     {
-      "id": "mizonokuchi_minamiguchi_home",
+      "id": "mizonokuchi_minamiguchi_stop_184",
       "label": "神木本町方面",
       "providers": ["kawasaki"],
       "displayLimit": 3

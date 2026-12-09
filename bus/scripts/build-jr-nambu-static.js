@@ -5,10 +5,14 @@ import { readChallengeToken, fetchChallengeRows } from '../rail/challenge-client
 import { buildJrNambuStatic } from '../rail/jr-nambu-static.js';
 
 const output = fileURLToPath(new URL('../generated/rail-nambu-challenge-static.json', import.meta.url));
+const configPath = process.env.PALURU_BUS_PRIVATE_CONFIG_FILE;
+if (!configPath) throw Error('BUS_PRIVATE_CONFIG_REQUIRED');
+const config = await readFile(configPath, 'utf8').then(JSON.parse).catch(() => { throw Error('BUS_PRIVATE_CONFIG_INVALID'); });
 const token = await readChallengeToken();
 if (!token) throw Error('CHALLENGE_CREDENTIAL_UNAVAILABLE');
 const rows = await fetchChallengeRows('odpt:TrainTimetable', { token });
-const artifact = buildJrNambuStatic(rows);
+const artifact = buildJrNambuStatic(rows, { route: config.rail.routes.high_school,
+  stationMarkers: config.build.jrStationMarkers });
 let previous = null;
 try { previous = JSON.parse(await readFile(output, 'utf8')); } catch { /* first build */ }
 const key = (train) => `${train.calendarType}:${train.trainNumber}`;

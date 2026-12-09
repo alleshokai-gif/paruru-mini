@@ -7,7 +7,7 @@
       "schemaVersion": 1,
       "provider": "kawasaki",
       "routeId": "10044",
-      "directionId": "home_to_noborito",
+      "directionId": "stop_184_to_362",
       "sourceType": "validated_road_geometry",
       "sourceVersion": "osm:7109917:v14+mlit:n07:2022",
       "staticSourceHash": "e27ef68c6ac2f398c8a3c7cd21eef53e9ed28efcf268c3bc0de9b7a26c4252b8",

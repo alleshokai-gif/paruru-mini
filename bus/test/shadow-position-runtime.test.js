@@ -18,7 +18,7 @@ const positionStatic = {
 };
 const target = stopRows.find(row => row.stopId === '184_2');
 const index = {
-  directions: { home_to_noborito: [{ tripId, routeId: '10044', fromStopId: target.stopId,
+  directions: { stop_184_to_362: [{ tripId, routeId: '10044', fromStopId: target.stopId,
     stopSequence: target.sequence, serviceId: 'weekday', startTime: '07:00:00' }] },
   calendar: [{ service_id: 'weekday', start_date: '20260901', end_date: '20261031',
     sunday: '1', monday: '1', tuesday: '1', wednesday: '1', thursday: '1', friday: '1', saturday: '1' }],
@@ -63,7 +63,7 @@ test('12:39-style longer trip uses only the exact approved suffix after entering
     ...stopRows.map(stop => ({ stopId: stop.stopId, sequence: stop.sequence + 4 }))
   ] };
   longer.trips[longerTripId] = { tripId: longerTripId, chainId: longerChainId, routeId: '10044' };
-  longerIndex.directions.home_to_noborito.push({ tripId: longerTripId, routeId: '10044',
+  longerIndex.directions.stop_184_to_362.push({ tripId: longerTripId, routeId: '10044',
     fromStopId: target.stopId, stopSequence: target.sequence + 4,
     serviceId: 'weekday', startTime: '07:00:00' });
   const loaded = loadShadowPosition({ index: longerIndex, positionStatic: longer });
@@ -106,7 +106,7 @@ test('a different suffix remains unsupported even with matching route and fresh 
   ] };
   other.chains[otherChainId].stops[3].stopId = 'different-stop';
   other.trips[otherTripId] = { tripId: otherTripId, chainId: otherChainId, routeId: '10044' };
-  otherIndex.directions.home_to_noborito.push({ tripId: otherTripId, routeId: '10044',
+  otherIndex.directions.stop_184_to_362.push({ tripId: otherTripId, routeId: '10044',
     fromStopId: target.stopId, stopSequence: target.sequence + 1,
     serviceId: 'weekday', startTime: '07:00:00' });
   const loaded = loadShadowPosition({ index: otherIndex, positionStatic: other });

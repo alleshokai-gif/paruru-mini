@@ -2,9 +2,10 @@
 
 鉄道時刻はユーザー管理のローカル設定データとして扱う。PALURUは画面表示時に鉄道会社サイト、Google Routes API、非公開APIへアクセスしない。時刻の入力元と正確性はデータを登録するユーザーが確認する。サンプルは**架空時刻**であり、実際の乗車判断に使用しない。
 
+Family-only schedules and display metadata are loaded from private configuration. The public test suite uses synthetic route data.
+
 ## 入力と更新
 
-- 入力例: `bus/rail/rail-static.example.json`。`sample: true` の68件は大学・高校ルートの平日／土休日UI確認用。
 - Previewは起動時に `PALURU_RAIL_STATIC_PATH` が指定されていればそのJSONを読み、未指定なら入力例を読む。各リクエストで再読込するため、編集後のサーバー再起動は不要。
 - `schemaVersion: 1`、`timezone: Asia/Tokyo`、`management: user`、`timetableVersion`、`calendarOverrides`、`trains` を保持する。祝日などの日付別区分は `calendarOverrides` でユーザーが明示する。推測で祝日ダイヤへ切り替えない。
 - 各列車には `provider`、`route`、`calendarType`、`sourceStation`、`sourceDeparture`、`candidateStations`、`trainType`、`destination`、`internalTripId` を登録する。駅の順序、時刻の前後関係、ID重複を検証し、不整合時は候補を表示しない。

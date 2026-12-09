@@ -8,7 +8,7 @@ const latitude=35,longitude=139,meters=1/(6371008.8*Math.PI/180),scale=Math.cos(
 const point=x=>({lat:latitude,lon:longitude+x*meters/scale});
 const index=()=>indexFixture();
 const setup=()=>{
-  const source=index(),row=source.directions.noborito_to_home[0],date='20260910';
+  const source=index(),row=source.directions.stop_362_to_184[0],date='20260910';
   const vehicle=(timestamp,x,patch={})=>({vehicleId:'vehicle',trip:{tripId:row.tripId,startDate:date,routeId:row.routeId},
     timestamp,position:point(x),stopId:null,sequence:null,status:null,...patch});
   return {source,row,date,vehicle};

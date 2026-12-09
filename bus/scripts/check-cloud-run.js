@@ -16,7 +16,7 @@ try {
     || (base.protocol === 'http:' && base.hostname === '127.0.0.1' && base.port === '8789'));
   assert.ok(!base.username && !base.password && !base.search && !base.hash && base.pathname === '/');
   const token = readLocalToken(), needles = [token, encodeURIComponent(token)];
-  const ids = ['home_to_noborito', 'home_to_mizonokuchi', 'noborito_to_home', 'mizonokuchi_to_home'];
+  const ids = ['stop_184_to_362', 'stop_184_to_434', 'stop_362_to_184', 'stop_434_to_184'];
   const samples = [];
   const call = async (path, init = {}) => {
     const begin = performance.now();

@@ -2,6 +2,8 @@
 
 Scope: no production deploy, no Public Position, no public departure prediction. The local acceptance server serves the actual PALURU `index.html` Bus markup and Bus JS/CSS. It deliberately excludes the authentication/GAS shell, and overrides only local Bus config with clearly labeled synthetic rail and Position evidence. This is Bus product UI acceptance in a real browser, **not** authenticated PWA or Android acceptance.
 
+Family-only schedules and display metadata are loaded from private configuration. The public test suite uses synthetic route data.
+
 ## Acceptance cases
 
 | Case | Input / evidence | Result |

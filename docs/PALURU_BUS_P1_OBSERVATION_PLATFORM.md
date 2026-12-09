@@ -284,20 +284,20 @@ route / origin / platform別のDeparture集計は次の通り。p50はDaily sche
 
 |direction|route|origin|platform|raw|trip|positive|censored|p50|p80|p90|p95|
 |---|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-|home_to_mizonokuchi|10032|229_2|—|11|1|0|0|—|—|—|—|
-|home_to_mizonokuchi|10033|461_1|—|31|3|0|0|—|—|—|—|
-|home_to_mizonokuchi|10036|242_2|—|11|1|0|0|—|—|—|—|
-|home_to_mizonokuchi|10036|503_1|—|34|4|0|0|—|—|—|—|
-|home_to_mizonokuchi|10037|474_5|—|13|2|0|0|—|—|—|—|
-|home_to_noborito|10044|234_1|—|22|2|0|0|—|—|—|—|
-|mizonokuchi_to_home|10032|434_4|4番|22|2|0|1|—|—|—|—|
-|mizonokuchi_to_home|10033|255_3|—|6|1|0|0|—|—|—|—|
-|mizonokuchi_to_home|10033|434_2|2番|53|6|1|3|215|215|215|215|
-|mizonokuchi_to_home|10034|434_2|2番|33|3|0|1|—|—|—|—|
-|mizonokuchi_to_home|10035|434_4|4番|22|2|0|1|—|—|—|—|
-|mizonokuchi_to_home|10036|434_3|3番|112|11|0|7|—|—|—|—|
-|mizonokuchi_to_home|10037|434_4|4番|23|3|0|2|—|—|—|—|
-|noborito_to_home|10044|362_1|登05のりば|49|6|1|2|130|130|130|130|
+|stop_184_to_434|10032|229_2|—|11|1|0|0|—|—|—|—|
+|stop_184_to_434|10033|461_1|—|31|3|0|0|—|—|—|—|
+|stop_184_to_434|10036|242_2|—|11|1|0|0|—|—|—|—|
+|stop_184_to_434|10036|503_1|—|34|4|0|0|—|—|—|—|
+|stop_184_to_434|10037|474_5|—|13|2|0|0|—|—|—|—|
+|stop_184_to_362|10044|234_1|—|22|2|0|0|—|—|—|—|
+|stop_434_to_184|10032|434_4|4番|22|2|0|1|—|—|—|—|
+|stop_434_to_184|10033|255_3|—|6|1|0|0|—|—|—|—|
+|stop_434_to_184|10033|434_2|2番|53|6|1|3|215|215|215|215|
+|stop_434_to_184|10034|434_2|2番|33|3|0|1|—|—|—|—|
+|stop_434_to_184|10035|434_4|4番|22|2|0|1|—|—|—|—|
+|stop_434_to_184|10036|434_3|3番|112|11|0|7|—|—|—|—|
+|stop_434_to_184|10037|434_4|4番|23|3|0|2|—|—|—|—|
+|stop_362_to_184|10044|362_1|登05のりば|49|6|1|2|130|130|130|130|
 
 ### 判定
 
@@ -375,4 +375,4 @@ Daily実集計は新しいRawにより14 groupから27 groupへ増えた。全gr
 
 日付正規化版で2回再集計後もDaily 27行、27 unique summary ID、27 unique論理key、重複0、同じsummary ID集合を維持した。Rawも835行・835 unique ID・重複0で不変である。最終testはRepository 87/87、Bus 111/111、GAS専用test 1/1、Secret scan 413 files / 0 matches。Morning / Evening Scheduler、Cloud Run Job、Raw追記、Daily集計を含む定期観測をGOとする。
 
-Calibrationは全27 groupで`calibration_ready=false`、daily group単位のpositive最大値は1であり、positive 20件条件には未達である。`noborito_to_home / 10044 / 362_1 / 登05のりば`は他routeと別groupを維持し、既存positive dayはp50/p80/p90/p95が130秒、今回追加されたdayはpositive 0・censored 1である。他routeの閾値は流用しない。Calibration値のproduction適用は引き続きNO-GOである。
+Calibrationは全27 groupで`calibration_ready=false`、daily group単位のpositive最大値は1であり、positive 20件条件には未達である。`stop_362_to_184 / 10044 / 362_1 / 登05のりば`は他routeと別groupを維持し、既存positive dayはp50/p80/p90/p95が130秒、今回追加されたdayはpositive 0・censored 1である。他routeの閾値は流用しない。Calibration値のproduction適用は引き続きNO-GOである。
