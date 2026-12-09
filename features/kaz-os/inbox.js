@@ -229,7 +229,7 @@
     return{...draft,answer_label:choice.label,question:summary.question,summary_confirmed:summary.review?true:null};
   }
   function dispose(host){const s=sessions.get(host);if(s){clearInterval(s.timer);sessions.delete(host);}}
-  function render(host,selection,data,now,{health,workDetail,tick=true,answerApi=null,projectsApi=null,skippedEstimateIds=null}={}){
+  function render(host,selection,data,now,{health,workDetail,tick=true,answerApi=null,projectsApi=null,skippedEstimateIds=null,workQuarantineMessage=''}={}){
     dispose(host);host.replaceChildren();
     const doc=host.ownerDocument, session={timer:null};sessions.set(host,session);
     const start=Date.now(),currentTime=()=>now+(tick?Date.now()-start:0);
@@ -242,6 +242,7 @@
     const model=derive(data,now,health),todayOnly=selection.id==='today',allItems=selection.id==='all',detailId=selection.id&&!todayOnly&&!allItems?selection.id:null;
     add(head,'h2',detailId?'DECISION DETAIL':allItems?'INBOX':'ぱるるから質問','ki-heading');
     if(data)add(head,'p',sourceLabel,'kt-origin');
+    if(workQuarantineMessage)add(head,'p',workQuarantineMessage,'kp-notice');
     const notice=add(head,'p','','kp-notice ki-health');
     function healthText(status){return {ok:'',partial:'PARTIAL · 取得済み範囲のみ。総数・所要時間は未確定です。',stale:'STALE · 情報が古いため判断案を作れません。',failed:'FAILED · 取得できません。0件ではありません。',not_connected:'NOT CONNECTED · 実データsourceは未接続です。0件ではありません。'}[status]??'取得状態を確認してください';}
     notice.textContent=healthText(model.status);notice.hidden=!notice.textContent;

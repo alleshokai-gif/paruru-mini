@@ -8,8 +8,21 @@
 
   // Only bounded operational metadata crosses this boundary. Never copy raw
   // provider exceptions, request bodies, or private source records.
-  const source = (old, current) => {
+  const source = (old, current, supplemental) => {
     const result = { ...old, snapshot_status: current?.status || 'failed' };
+    const quarantined = new Map();
+    for (const detail of [old, current, supplemental]) {
+      if (!Array.isArray(detail?.quarantined)) continue;
+      for (const row of detail.quarantined) {
+        const { work_id, code } = row || {};
+        if (typeof work_id === 'string' && /^(?:[^<>\x00-\x1f\x7f]{1,50}-)?[0-9]{1,29}$/.test(work_id)
+            && typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(code)) {
+          quarantined.set(`${work_id}\n${code}`, { work_id, code });
+        }
+      }
+    }
+    if (quarantined.size) result.quarantined = [...quarantined.values()];
+    else delete result.quarantined;
     const instant = value => typeof value === 'string' && value.length <= 64
       && Number.isFinite(Date.parse(value)) ? value : null;
     result.snapshot_updated_at = instant(current?.updated_at);
@@ -67,7 +80,7 @@
       };
       // TODAY freshness and Work source health are independent dimensions.
       // The old mapping marked Work STALE when only the TODAY projection was stale.
-      sources.work_items = source(sources.work_items, snapshot.sources?.work);
+      sources.work_items = source(sources.work_items, snapshot.sources?.work, snapshot.sources?.today);
       sources.today = source(sources.work_items, snapshot.sources?.today);
       sources.calendar = source(sources.calendar, snapshot.sources?.calendar);
       sources.work_busy = {
@@ -128,7 +141,7 @@
       ...view.sources,
       inbox: source(view.sources?.inbox, snapshot.sources?.inbox),
       projects: source(view.sources?.projects, snapshot.sources?.projects),
-      tasks: source(view.sources?.tasks, snapshot.sources?.work),
+      tasks: source(view.sources?.tasks, snapshot.sources?.work, snapshot.sources?.inbox),
       calendar: source(view.sources?.calendar, snapshot.sources?.calendar),
     } };
   }

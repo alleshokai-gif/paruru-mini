@@ -1,2 +1,2 @@
-// PALURU Web Push PoC.
-globalThis.BUILD_ID = "v20261208-notify-poc-v1";
+// Kaz OS Work quarantine display.
+globalThis.BUILD_ID = "v20261209-kaz-work-quarantine-v1";

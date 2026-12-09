@@ -777,7 +777,7 @@ function publicMiniAgentTrace_(trace) {
   };
 }
 
-const PALURU_MINI_BUILD_ID = 'mini-20261204-agent-actor-binding-v1';
+const PALURU_MINI_BUILD_ID = 'mini-20261209-kaz-work-quarantine-v1';
 
 function logMiniAgentTrace_(event, trace, details) {
   const source = details || {};

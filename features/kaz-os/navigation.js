@@ -1438,6 +1438,8 @@
           projectsApi: async () => globalThis.KazV3ComponentData.dashboard(await v3DashboardApi(), 'projects'),
         } : selection.page === 'today' ? {
           answerApi: typeof inboxAnswerApi === 'function' ? inboxAnswerApi : null,
+          readWorkQuarantineSources: () => [snapshot.sources?.work, snapshot.sources?.today,
+            snapshot.component_data?.work?.sources?.work_items, snapshot.component_data?.today?.sources?.work_items],
         } : selection.page === 'work' && typeof autonomousWorkApi === 'function' && globalThis.KazAutonomousWork?.workHistory ? {
           readWorkHistory: async () => globalThis.KazAutonomousWork.workHistory(await autonomousWorkApi()),
           current,
