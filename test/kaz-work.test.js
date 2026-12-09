@@ -38,6 +38,20 @@ test('owner receives bounded Work fields only',()=>{
   assert.deepEqual(r.data.writes,{notion:0,calendar:0,context:0});
 });
 
+test('quarantine metadata preserves healthy rows and exposes only ID and code',()=>{
+  data=snapshot();
+  const clean=call().data;
+  assert(!Object.hasOwn(clean.sources.work_items,'quarantined'));
+  data.sources.work_items.quarantined=[{work_id:'WI-438',code:'PROJECT_RELATION_MISSING',page_id:'PRIVATE'},
+    {work_id:'WI-439',code:'private error text'}];
+  data.sources.work_items.migrated_count=2;
+  const r=call();assert(r.success);
+  assert.deepEqual(r.data.work_items,clean.work_items);
+  assert.deepEqual(r.data.sources.work_items.quarantined,[{work_id:'WI-438',code:'PROJECT_RELATION_MISSING'}]);
+  assert.equal(r.data.sources.work_items.migrated_count,2);
+  assert(!JSON.stringify(r).includes('PRIVATE'));
+});
+
 test('non-owner and role spoof cannot read Work source',()=>{
   for(const device of ['child-local','guardian-local','other-local']){
     const before=h.stats().reads,r=call(device,{role:'admin',homeId:'local-home',memberUserId:'father'});

@@ -114,6 +114,22 @@ const h=createHarness({
 const call=(device='admin-local',extra={})=>h.call(h.body(device,{action:'kazOs.today.get',...extra}));
 function test(name,fn){fn();checks++;}
 
+test('both TODAY versions preserve optional Work metadata and healthy plan rows',()=>{
+  for(const fixture of [snapshot,snapshotV2]){
+    const value=fixture();
+    const clean=h.ctx.sanitizeKazOsToday_(value);
+    assert(!Object.hasOwn(clean.today,'migrated_count'));
+    value.sources.work_items.quarantined=[{work_id:'WI-438',code:'STATUS_MAPPING_REQUIRED',page_id:'PRIVATE'}];
+    value.sources.work_items.migrated_count=1;
+    value.today.migrated_count=2;
+    const r=h.ctx.sanitizeKazOsToday_(value);
+    assert.deepEqual(r.today.now,clean.today.now);
+    assert.deepEqual(JSON.parse(JSON.stringify(r.sources.work_items.quarantined)),[{work_id:'WI-438',code:'STATUS_MAPPING_REQUIRED'}]);
+    assert.equal(r.sources.work_items.migrated_count,1);
+    assert.equal(r.today.migrated_count,2);
+  }
+});
+
 test('owner receives Dynamic Daily Planning and no invented score or energy',()=>{
   data=snapshot();data.raw_private='PRIVATE';data.today.now.items[0].raw_instruction='PRIVATE';
   const r=call();

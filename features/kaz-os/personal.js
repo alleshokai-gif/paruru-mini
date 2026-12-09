@@ -192,6 +192,21 @@
     const state = value => PROJECT_STATES.includes(value) ? value : 'STATUS未確認';
     const badge = value => el('span', value, 'kp-badge kp-' + (PROJECT_STATES.includes(value) ? value.toLowerCase() : 'unknown'));
     const sourceState = name => health(data?.sources?.[name], now);
+    const workSourceName = ['inbox', 'projects'].includes(selection.page) ? 'tasks' : 'work_items';
+    const quarantineByWork = new Map();
+    for (const source of [data?.sources?.[workSourceName], ...(options.readWorkQuarantineSources?.() || [])]) {
+      if (!Array.isArray(source?.quarantined)) continue;
+      for (const row of source.quarantined) {
+        if (typeof row?.work_id === 'string' && /^(?:[^<>\x00-\x1f\x7f]{1,50}-)?[0-9]{1,29}$/.test(row.work_id)
+            && typeof row.code === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(row.code)) {
+          if (!quarantineByWork.has(row.work_id)) quarantineByWork.set(row.work_id, new Set());
+          quarantineByWork.get(row.work_id).add(row.code);
+        }
+      }
+    }
+    const quarantineLabels = Array.from(quarantineByWork, ([id, codes]) => `${id}（${[...codes].join(' / ')}）`);
+    const workQuarantineMessage = quarantineLabels.length
+      ? `一部のWorkを隔離中（${quarantineLabels.length}件） · ${quarantineLabels.join('、')}` : '';
     // State chip: "Work 正常" / "Calendar 期限切れ" etc. Never a bare English code.
     function stateChip(status, label, parent) {
       const kind = stateKind(status);
@@ -204,7 +219,9 @@
       const row = el('span', '', 'kp-states');
       for (const name of names) {
         if (!Object.hasOwn(overrides, name) && !data?.sources?.[name]) continue;
-        stateChip(overrides[name] || sourceState(name), SOURCE_LABEL[name] || name, row);
+        const status = overrides[name] || sourceState(name);
+        stateChip(name === workSourceName && workQuarantineMessage && status === 'ok' ? 'partial' : status,
+          SOURCE_LABEL[name] || name, row);
       }
       if (parent) parent.append(row);
       return row;
@@ -223,6 +240,7 @@
     }
     function notice(name, parent = host) {
       const status = sourceState(name);
+      if (name === workSourceName && workQuarantineMessage) add('p', workQuarantineMessage, 'kp-notice', parent);
       if (status !== 'ok') {
         const kind = stateKind(status);
         add('p', `${STATE_TEXT[kind]} · ${status === 'partial' ? '一部情報を取得できていません。表示は取得済み範囲です。' : status === 'not_connected' ? '実データsourceは未接続です。0件ではありません。' : status === 'stale' ? '情報が古いため現況を確定できません。' : name === 'projects' ? 'Projectsを取得できません。0件ではありません。' : '取得できませんでした。0件ではありません。'}`, 'kp-notice', parent);
@@ -915,7 +933,7 @@
         return;
       }
       if (!work.length) {
-        add('p', workHealth === 'ok' ? 'Work Itemは0件です（取得成功・真の0）。'
+        add('p', workHealth === 'ok' && !workQuarantineMessage ? 'Work Itemは0件です（取得成功・真の0）。'
           : 'この取得範囲のWork Itemは0件です（一部取得のため全体の0件とは限りません）。');
         return;
       }
@@ -1443,7 +1461,7 @@
     }
 
     if (selection.page === 'inbox') {
-      if (inboxView) inboxView.render(host, selection, data, now, { ...options, health, workDetail });
+      if (inboxView) inboxView.render(host, selection, data, now, { ...options, health, workDetail, workQuarantineMessage });
       else host.textContent = 'INBOXの表示moduleを再取得してください。';
       return;
     }

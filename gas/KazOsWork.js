@@ -32,6 +32,19 @@ function readKazOsWork_(transportTrace) {
   return JSON.parse(text);
 }
 
+function kazOsWorkQuarantineFields_(source) {
+  const fields = {};
+  if (Array.isArray(source.quarantined)) {
+    const rows = source.quarantined.filter(function(row) {
+      return row && typeof row.work_id === 'string' && /^(?:[^<>\x00-\x1f\x7f]{1,50}-)?[0-9]{1,29}$/.test(row.work_id)
+        && typeof row.code === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(row.code);
+    }).map(function(row) { return { work_id: row.work_id, code: row.code }; });
+    if (rows.length) fields.quarantined = rows;
+  }
+  if (Number.isSafeInteger(source.migrated_count) && source.migrated_count >= 0) fields.migrated_count = source.migrated_count;
+  return fields;
+}
+
 function sanitizeKazOsWork_(data) {
   const fail = function() { throw homeMembershipError_('KAZ_SOURCE_FAILED'); };
   const str = function(v, limit) { if (typeof v !== 'string' || v.length > (limit || 2000)) fail(); return v; };
@@ -47,7 +60,7 @@ function sanitizeKazOsWork_(data) {
   if (!s || !statuses[s.status] || statuses[s.status].indexOf(s.fetch_status) < 0 || typeof s.complete !== 'boolean') fail();
   const source = {status:s.status,complete:s.complete,fetched_at:nullable(s.fetched_at),valid_until:nullable(s.valid_until),
     source_revision:nullable(s.source_revision),projects_source_revision:nullable(s.projects_source_revision),scope:str(s.scope,200),
-    fetch_status:s.fetch_status,snapshot_ref:nullable(s.snapshot_ref),record_count:null};
+    fetch_status:s.fetch_status,snapshot_ref:nullable(s.snapshot_ref),record_count:null,...kazOsWorkQuarantineFields_(s)};
   const output = {origin:'notion_official_api',mode:'read_only',fixture_only:false,sources:{work_items:source},work_items:null,
     writes:{notion:0,calendar:0,context:0}};
   if (s.status !== 'ok') return output;

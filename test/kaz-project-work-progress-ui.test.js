@@ -39,6 +39,60 @@ function render(snapshot, page, id = null) {
 }
 
 const snapshot = create().dashboard;
+{
+  const pair = create();
+  const row = { work_id: 'WI-438', code: 'STATUS_MAPPING_REQUIRED', page_id: 'private-page', raw: 'private-raw' };
+  pair.dashboard.status = 'DEGRADED';
+  pair.dashboard.sources.work.quarantined = [row];
+  pair.dashboard.component_data.work.sources.work_items.quarantined = [row];
+  const workData = component.dashboard(pair.dashboard, 'work');
+  assert.deepEqual(workData.sources.work_items.quarantined, [{ work_id: row.work_id, code: row.code }]);
+  const workHost = render(pair.dashboard, 'work');
+  assert.match(workHost.textContent, /一部のWorkを隔離中（1件） · WI-438（STATUS_MAPPING_REQUIRED）/);
+  assert.match(workHost.textContent, /表示契約を確認/);
+  assert.doesNotMatch(workHost.textContent, /Work 正常|private-page|private-raw/);
+  const projectHost = render(pair.dashboard, 'projects', pair.dashboard.projects[0].id);
+  assert.match(projectHost.textContent, /一部のWorkを隔離中（1件）/);
+
+  const observed = Date.parse('2026-10-09T14:30:00+09:00');
+  const today = component.dashboard(pair.dashboard, 'today');
+  assert.deepEqual(today.sources.work_items.quarantined, [{ work_id: row.work_id, code: row.code }]);
+  assert.equal(today.sources.work_items.snapshot_status, 'current');
+  const fallbackHost = fakeHost();
+  personal.render(fallbackHost, { page: 'today', id: null }, today, observed);
+  assert.match(fallbackHost.textContent, /一部のWorkを隔離中（1件）.*TODAY未確定/);
+  assert.match(fallbackHost.textContent, /表示契約を確認/);
+  assert.doesNotMatch(fallbackHost.textContent, /Work 正常/);
+
+  const live = pair.dashboard.component_data.today;
+  const oldLiveHost = fakeHost();
+  personal.render(oldLiveHost, { page: 'today', id: null }, live, observed);
+  assert.match(oldLiveHost.textContent, /Work 正常/);
+  assert.doesNotMatch(oldLiveHost.textContent, /隔離中/);
+  const liveHost = fakeHost();
+  personal.render(liveHost, { page: 'today', id: null }, live, observed,
+    { readWorkQuarantineSources: () => [pair.dashboard.sources.work,
+      { quarantined: [row, { ...row, code: 'PROJECT_RELATION_MISSING' }] }] });
+  assert.match(liveHost.textContent, /一部のWorkを隔離中（1件）.*Work 一部/);
+  assert.match(liveHost.textContent, /WI-438（STATUS_MAPPING_REQUIRED \/ PROJECT_RELATION_MISSING）/);
+  assert.match(liveHost.textContent, /表示契約を確認/);
+
+  pair.dashboard.component_data.work.work_items = [];
+  const empty = render(pair.dashboard, 'work');
+  assert.match(empty.textContent, /この取得範囲のWork Itemは0件/);
+  assert.doesNotMatch(empty.textContent, /真の0/);
+
+  // INBOX v3 promotes Task quarantine to its own snapshot source.
+  const inboxSnapshot = structuredClone(create().inbox);
+  inboxSnapshot.status = 'DEGRADED';
+  inboxSnapshot.sources.inbox.quarantined = [row];
+  const inbox = component.inbox(inboxSnapshot);
+  const inboxHost = fakeHost();
+  personal.render(inboxHost, { page: 'inbox', id: null }, inbox,
+    observed, { tick: false });
+  assert.match(inboxHost.textContent, /一部のWorkを隔離中（1件） · WI-438（STATUS_MAPPING_REQUIRED）/);
+  assert.doesNotMatch(inboxHost.textContent, /private-page|private-raw/);
+}
 const p1 = snapshot.projects[0];
 const p2 = { ...p1, id: 'fx-project-2', title: 'Second Project', milestones_done: 1,
   milestones_total: 2, source_revision: '2026-10-09T05:00:00Z' };
