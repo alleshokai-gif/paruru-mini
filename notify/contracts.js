@@ -4,6 +4,10 @@ export const NOTIFICATIONS_URL = "./#notifications";
 const EVENT_ID = /^[A-Za-z0-9._:-]{8,160}$/;
 const CATEGORIES = new Set(["dev", "school", "home", "energy", "system", "approval"]);
 const STATUSES = new Set(["started", "completed", "failed", "needs_approval", "info"]);
+const PUSH_SERVICE_HOSTS = new Set([
+  "fcm.googleapis.com", "updates.push.services.mozilla.com", "push.services.mozilla.com", "web.push.apple.com",
+]);
+const WINDOWS_PUSH_HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+notify\.windows\.com$/;
 const RELATIVE_URL_BASE = new URL("https://paluru.invalid/pwa/");
 const TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -65,6 +69,15 @@ export function validEndpoint(endpoint) {
   }
 }
 
+export function validPushEndpoint(endpoint) {
+  if (!validEndpoint(endpoint)) return false;
+  // Require a literal DNS authority because the push client receives the original URL.
+  const authority = /^https:\/\/([a-z0-9.-]+)(?::443)?(?:[/?]|$)/i.exec(endpoint);
+  if (!authority) return false;
+  const hostname = authority[1].toLowerCase();
+  return PUSH_SERVICE_HOSTS.has(hostname) || WINDOWS_PUSH_HOST.test(hostname);
+}
+
 function validPushKey(value, byteLength) {
   if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value) || value.length !== Math.ceil(byteLength * 4 / 3)) return false;
   const bytes = Buffer.from(value, "base64url");
@@ -74,7 +87,7 @@ function validPushKey(value, byteLength) {
 export function parseSubscription(value) {
   const subscription = value?.subscription;
   const { endpoint, keys } = subscription || {};
-  if (!record(value) || !record(subscription) || !validEndpoint(endpoint) || !record(keys)
+  if (!record(value) || !record(subscription) || !validPushEndpoint(endpoint) || !record(keys)
       || !validPushKey(keys.p256dh, 65) || !validPushKey(keys.auth, 16)) return null;
   const deviceLabel = value.deviceLabel ?? "";
   if (!text(deviceLabel, 80, true)) return null;

@@ -40,7 +40,9 @@ JSON body には `Content-Type: application/json` を付ける。Firebase API �
 - `reads/owner/{event_id}.json` は既読マーカー。サービスが生成する時刻は ISO 8601 の UTC、PWA での表示は Asia/Tokyo。
 - `deliveries/{event_id}.json` は購読ハッシュ、Push サービスの応答コード、成功可否、失敗時の固定エラーコード、処理時刻のみ。Push の TTL は86400秒。`failed` / `needs_approval` は `high`、その他は `normal`。
 
-`delivered` は Push サービスが受理した件数。Android に表示されたかは端末で確認する。PoC の配信は最大1回で、GCS 保存後の中断や配信失敗を再送しない。同じ ID で再試行すると不足した一覧索引を修復できる。アプリのログはイベント ID、状態、件数、ステータスコードに限る。GCS バケットは非公開にし、通知本文は端末の通知欄に表示できる内容を使う。
+`delivered` は Push サービスが受理した件数。Android に表示されたかは端末で確認する。PoC の配信は最大1回で、GCS 保存後の中断や配信失敗を再送しない。同じ ID で再試行すると不足した一覧索引を修復できる。アプリのログはサーバー生成の相関 ID、状態、件数、ステータスコードに限る。GCS バケットは非公開にし、通知本文は端末の通知欄に表示できる内容を使う。
+
+購読の登録と送信には、許可リストにあるブラウザ Push サービスの HTTPS エンドポイント（既定ポート）を使う。許可リスト外の既存購読への送信はスキップし、`push_endpoint_skipped` を記録する。既存購読は解除 API で削除できる。
 
 ## ローカルテスト
 
