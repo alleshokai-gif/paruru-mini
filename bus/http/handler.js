@@ -1,6 +1,6 @@
 export function createHttpHandler(serviceFactory, { health = false, hubServiceFactory = null,
   journeyServiceFactory = null, railHomeRouteServiceFactory = null,
-  kazuRouteServiceFactory = null, scheduleStatus = null } = {}) {
+  commuteRouteServiceFactory = null, scheduleStatus = null } = {}) {
   return {
     async fetch(request, env) {
       const url = new URL(request.url);
@@ -53,9 +53,9 @@ export function createHttpHandler(serviceFactory, { health = false, hubServiceFa
       const withSchedule = body => schedule ? { ...body, schedule } : body;
       try {
         if (commuteQuery) {
-          if (typeof kazuRouteServiceFactory !== 'function')
+          if (typeof commuteRouteServiceFactory !== 'function')
             return reply({ success: false, error: { code: 'BUS_NOT_FOUND' } }, 404);
-          return reply(await kazuRouteServiceFactory(env).evaluate(commuteMode));
+          return reply(await commuteRouteServiceFactory(env).evaluate(commuteMode));
         }
         if (railQuery || stationHomeQuery || schoolHomeQuery) {
           if (typeof railHomeRouteServiceFactory !== 'function')

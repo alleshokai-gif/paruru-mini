@@ -1,13 +1,13 @@
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CALENDAR = Object.freeze({ 'odpt.Calendar:Weekday': 'weekday',
   'odpt.Calendar:SaturdayHoliday': 'weekend' });
-const fail = () => { throw Error('KAZU_RAIL_STATIC_INVALID'); };
+const fail = () => { throw Error('COMMUTE_RAIL_STATIC_INVALID'); };
 const TRAIN_TYPES = Object.freeze({ Local: '各停', Rapid: '快速', Express: '急行',
   SemiExpress: '準急', CommuterExpress: '通勤急行', LimitedExpress: '特急',
   CommuterRapid: '通勤快速' });
 
 // Fixed family corridor legs, not a general route-search graph.
-export const KAZU_SEGMENTS = Object.freeze({
+export const COMMUTE_SEGMENTS = Object.freeze({
   chiyoda: ['TokyoMetro.Chiyoda.Hibiya', 'TokyoMetro.Chiyoda.YoyogiUehara'],
   mita_jimbocho: ['Toei.Mita.Hibiya', 'Toei.Mita.Jimbocho'],
   hanzomon: ['TokyoMetro.Hanzomon.Jimbocho', 'TokyoMetro.Hanzomon.Shibuya'],
@@ -21,20 +21,20 @@ export const KAZU_SEGMENTS = Object.freeze({
   oimachi_from_ookayama: ['ookayama', 'mizonokuchi'],
   oimachi_from_oimachi: ['oimachi', 'mizonokuchi']
 });
-export const KAZU_MODES = Object.freeze(['hibiya', 'tamachi', 'pharmacy']);
+export const COMMUTE_MODES = Object.freeze(['hibiya', 'tamachi', 'pharmacy']);
 
 export function minutes(value) {
   if (!TIME.test(value)) fail();
   return Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
 }
 
-export function validateKazuStatic(artifact) {
+export function validateCommuteStatic(artifact) {
   if (artifact?.schemaVersion !== 1 || artifact.timezone !== 'Asia/Tokyo'
     || artifact.sample !== false || !Array.isArray(artifact.legs)
     || !artifact.legs.length || typeof artifact.sourceCheckedAt !== 'string') fail();
   const seen = new Set();
   for (const leg of artifact.legs) {
-    if (!KAZU_SEGMENTS[leg.segment] || !['weekday', 'weekend'].includes(leg.calendarType)
+    if (!COMMUTE_SEGMENTS[leg.segment] || !['weekday', 'weekend'].includes(leg.calendarType)
       || !TIME.test(leg.departure) || !TIME.test(leg.stationTime)
       || !['arrival', 'departure'].includes(leg.stationTimeSource)
       || !leg.trainId || !leg.trainType || !leg.destination || !leg.source
@@ -50,7 +50,7 @@ export function validateKazuStatic(artifact) {
 const station = (object, kind, name) => String(object?.[`odpt:${kind}Station`] || '').endsWith(`.${name}`);
 
 export function extractOdptLegs(rows, segment, { earliest = '00:00' } = {}) {
-  const endpoints = KAZU_SEGMENTS[segment];
+  const endpoints = COMMUTE_SEGMENTS[segment];
   if (!endpoints || !Array.isArray(rows)) fail();
   const [from, to] = endpoints.map((id) => id.split('.').at(-1));
   const result = [];
