@@ -10,7 +10,7 @@
   const railStationName = Object.freeze({ noborito: '登戸', mukougaoka: '向ヶ丘遊園',
     musashi_mizonokuchi: '武蔵溝ノ口' });
   const DISPLAY_ONLY_LIMIT = 5;
-  let active = false, expanded = false, generation = 0, mounted = false, activate = null;
+  let active = false, expanded = false, generation = 0, mounted = false, activate = null, resetPanel = null;
   const clock = (epoch) => new Date((epoch + 9 * 3600) * 1000).toISOString().slice(11, 16);
   const validArrival = (epoch) => Number.isFinite(epoch) && epoch >= 0
     && Number.isFinite(new Date((epoch + 9 * 3600) * 1000).getTime());
@@ -277,6 +277,18 @@
         status.textContent = '列車候補を読み込めません'; return;
       }
       let selectedJourneyId = 'university', selectedPage = 0, selectedCommute = null;
+      resetPanel = (hidden) => {
+        generation++;
+        expanded = false; selectedJourneyId = 'university'; selectedPage = 0; selectedCommute = null;
+        toggle.setAttribute('aria-expanded', 'false');
+        choices.replaceChildren(); result.replaceChildren(); status.textContent = '';
+        content.hidden = true; target.hidden = hidden;
+      };
+      const onRequestError = (error, request, message) => {
+        if (!active || request !== generation) return;
+        if (error?.message === 'BUS_FAMILY_ACCESS_DENIED') resetPanel(true);
+        else status.textContent = message;
+      };
       const selectJourney = (journeyId, page = 0) => {
         selectedCommute = null;
         selectedJourneyId = journeyId; selectedPage = page;
@@ -298,12 +310,12 @@
               renderDecision(doc, result, decision); status.textContent = '';
               const hubId = hubForJourney(journeyId, decision);
               if (hubId) root.PALURUBusHub?.selectHub?.(hubId);
-            }).catch(() => { if (active && evaluation === generation) status.textContent = '帰宅経路を比較できません'; });
+            }).catch((error) => onRequestError(error, evaluation, '帰宅経路を比較できません'));
           }, { sample: choicesData.sample, hasPrevious: choicesData.hasPrevious,
             hasNext: choicesData.hasNext, onPage: (delta) => selectJourney(journeyId, page + delta) });
           status.textContent = choicesData.trains.length
             ? '乗車する列車を選んでください' : '列車候補がありません';
-        }).catch(() => { if (active && request === generation) status.textContent = '列車候補を読み込めません'; });
+        }).catch((error) => onRequestError(error, request, '列車候補を読み込めません'));
       };
       const selectCommute = (mode) => {
         selectedCommute = mode;
@@ -320,7 +332,7 @@
             root.PALURUBusHub?.selectHub?.(terminal === '溝の口'
               ? 'mizonokuchi-minamiguchi' : 'noborito-mukougaoka');
           }
-        }).catch(() => { if (active && request === generation) status.textContent = '帰宅経路を比較できません'; });
+        }).catch((error) => onRequestError(error, request, '帰宅経路を比較できません'));
       };
       for (const [id, label] of [['university', '大学から'], ['high_school', '高校から']]) {
         const button = node(doc, 'button', 'bus-home-route-journey-choice', label);
@@ -343,6 +355,7 @@
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', mount); else mount();
   }
   return { renderDecision, renderTrainChoices, renderCommute, hubForJourney, install,
+    resetSession() { resetPanel?.(false); },
     setActive(value) {
       active = !!value; if (!active) generation++;
       if (active && expanded) activate?.();

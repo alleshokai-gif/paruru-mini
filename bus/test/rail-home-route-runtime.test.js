@@ -239,7 +239,7 @@ test('Odakyu and Nambu both page backward into selectable past trains', async ()
 test('GET-only Rail endpoints retain CORS and reject malformed requests', async () => {
   const service = createRuntimeService();
   const handler = createHttpHandler(() => ({ getArrivals: async () => ({}) }), {
-    health: true, railHomeRouteServiceFactory: () => service
+    health: true, railHomeRouteServiceFactory: () => service, authorizeFamily: async () => null
   });
   const env = { ALLOWED_ORIGINS: 'https://alleshokai-gif.github.io', ODPT_ACCESS_TOKEN: 'synthetic' };
   const request = (path, origin = env.ALLOWED_ORIGINS, method = 'GET') =>

@@ -38,8 +38,12 @@ async function fixture(t) {
         hubId: 'mukougaoka-yuen-minamiguchi', label: '向ヶ丘遊園駅南口', purposeLabel: '神木本町方面',
         state: 'available', providers: [], decisionGroup: { id: 'mukougaoka_kibukihoncho',
           recommendedArrivalId: hubArrival.id, arrivals: [hubArrival] } }], attributions: [] }; } };
-  const server = createNodeServer({ handler: createHttpHandler(() => service,
-    { health: true, hubServiceFactory: () => hubService, journeyServiceFactory: () => journeyService }),
+  const server = createNodeServer({ handler: createHttpHandler(() => service, {
+    health: true, hubServiceFactory: () => hubService, journeyServiceFactory: () => journeyService,
+    authorizeFamily: req => req.headers.get('Authorization') === 'Bearer synthetic-fixture-token' ? null
+      : { status: 401, code: 'BUS_AUTH_REQUIRED' },
+    railHomeRouteServiceFactory: () => ({ getTrainChoices: async () => ({ trains: [] }) })
+  }),
     env, measure: (v) => logs.push(v) });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
@@ -130,6 +134,16 @@ test('Cloud Run startup configuration fails closed; localhost allowed only in de
     { ...base, ALLOWED_ORIGINS: 'http://localhost:8788' }, { ...base, NODE_ENV: 'developmnt' }]) assert.throws(() => runtimeConfig(bad));
   assert.ok(runtimeConfig({ ...base, NODE_ENV: 'development' }).env.ALLOWED_ORIGINS.includes('localhost'));
   assert.equal(runtimeConfig({ ...base, NODE_ENV: 'development' }).host, '127.0.0.1');
+});
+
+test('Node HTTP forwards the family authorization header without logging it', async (t) => {
+  const f = await fixture(t);
+  const path = '/api/bus/trains?journeyId=university';
+  assert.equal((await f.call(path)).status, 401);
+  const response = await f.call(path, { headers: { Authorization: 'Bearer synthetic-fixture-token' } });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { trains: [] });
+  assert.doesNotMatch(JSON.stringify(f.logs), /synthetic-fixture-token|journeyId/);
 });
 
 test('shared cache keys isolate providers and versions without Cloudflare APIs', async () => {

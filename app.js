@@ -574,6 +574,14 @@ let normalPwaInitialized = false;
 let firebaseAuthService = null;
 let authenticatedBackgroundReadsTimerId = null;
 
+globalThis.PALURU_BUS_GET_AUTH = async () => {
+  const session = activeMembershipContext;
+  if (appAuthenticationState !== "active_member" || !session) return null;
+  const auth = await firebaseAuthService?.getAuthEnvelope(false);
+  return appAuthenticationState === "active_member"
+    && session.memberUserId === activeMembershipContext?.memberUserId ? auth : null;
+};
+
 function canUseHomeControl_() {
   return hasMembershipCapability_("home.control");
 }
@@ -823,7 +831,10 @@ function showAuthenticationState(message, state = "locked") {
     }
     try { globalThis.PALURUBus?.setActive(false); } catch { /* Bus lifecycle must not block authentication. */ }
     try { globalThis.PALURUBusHub?.setActive(false); } catch { /* Hub lifecycle must not block authentication. */ }
-    try { globalThis.PALURUBusHomeRoute?.setActive(false); } catch { /* Route decision must not block authentication. */ }
+    try {
+      globalThis.PALURUBusHomeRoute?.setActive(false);
+      globalThis.PALURUBusHomeRoute?.resetSession?.();
+    } catch { /* Route decision must not block authentication. */ }
     globalThis.PALURUNotifications?.setSession(null);
     activeMembershipContext = null;
     pendingHomeShopping = null;

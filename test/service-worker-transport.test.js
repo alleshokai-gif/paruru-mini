@@ -14,12 +14,14 @@ const source = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const messages = [];
   let claimed = 0;
   let fetchFails = false;
+  let cacheOperations = 0;
   const cachedFallback = { ok: true, source: 'cache', clone() { return this; } };
   const networkResponse = { ok: true, source: 'network', clone() { return this; } };
   const cache = {
     async addAll() {},
-    async put() {},
+    async put() { cacheOperations++; },
     async match(request) {
+      cacheOperations++;
       const url = String(request && request.url || request || '');
       return url.includes('app.js') ? cachedFallback : null;
     },
@@ -47,7 +49,11 @@ const source = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
       async delete(key) { deleted.push(key); return true; },
       async open() { return cache; },
     },
-    async fetch() {
+    async fetch(request, init) {
+      if (request.url?.includes('/api/bus/')) {
+        assert.equal(init.cache, 'no-store');
+        assert.equal(request.headers.get('Authorization'), 'Bearer fixture-token');
+      }
       if (fetchFails) throw new TypeError('offline');
       return networkResponse;
     },
@@ -65,6 +71,23 @@ const source = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   assert(messages.some(message => message.type === 'PALURU_TRANSPORT_DIAGNOSTIC'
     && message.detail.backendStage === 'ACTIVATED'
     && message.detail.outcome === 'updated'), 'version transition diagnostic missing');
+
+  const actionsBeforeFamilyFetches = cacheOperations;
+  for (const path of ['trains', 'home-route', 'commute-route']) {
+    const request = new Request(`https://paluru.example/api/bus/${path}?fixture=1`, {
+      headers: { Authorization: 'Bearer fixture-token' }
+    });
+    let intercepted;
+    const fetchFamily = () => {
+      listeners.fetch({ request, respondWith(promise) { intercepted = promise; } });
+      return intercepted;
+    };
+    fetchFails = false;
+    assert.equal(await fetchFamily(), networkResponse);
+    fetchFails = true;
+    await assert.rejects(fetchFamily(), /offline/);
+  }
+  assert.equal(cacheOperations, actionsBeforeFamilyFetches);
 
   fetchFails = true;
   const response = await context.networkFirst({

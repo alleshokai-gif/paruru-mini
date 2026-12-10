@@ -1,6 +1,6 @@
 export function createHttpHandler(serviceFactory, { health = false, hubServiceFactory = null,
   journeyServiceFactory = null, railHomeRouteServiceFactory = null,
-  kazuRouteServiceFactory = null, scheduleStatus = null } = {}) {
+  kazuRouteServiceFactory = null, authorizeFamily = null, beforeRead = null, scheduleStatus = null } = {}) {
   return {
     async fetch(request, env) {
       const url = new URL(request.url);
@@ -21,6 +21,7 @@ export function createHttpHandler(serviceFactory, { health = false, hubServiceFa
       const railTrainsPath = url.pathname === '/api/bus/trains';
       const homeRoutePath = url.pathname === '/api/bus/home-route';
       const commuteRoutePath = url.pathname === '/api/bus/commute-route';
+      const familyPath = railTrainsPath || homeRoutePath || commuteRoutePath;
       const commuteMode = url.searchParams.get('mode');
       const commuteQuery = commuteRoutePath && [...url.searchParams.keys()].length === 1
         && ['hibiya', 'tamachi', 'pharmacy'].includes(commuteMode);
@@ -46,12 +47,20 @@ export function createHttpHandler(serviceFactory, { health = false, hubServiceFa
           && Math.abs(Number(url.searchParams.get('page'))) <= 50);
       if (!arrivalsPath && !hubQuery && !journeyQuery && !railQuery && !stationHomeQuery && !schoolHomeQuery && !commuteQuery)
         return reply({ success: false, error: { code: 'BUS_NOT_FOUND' } }, 404);
-      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Max-Age': '600' } });
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers,
+        'Access-Control-Allow-Methods': 'GET', 'Access-Control-Max-Age': '600',
+        ...(familyPath && origin ? { 'Access-Control-Allow-Headers': 'Authorization' } : {}) } });
       if (request.method !== 'GET') return reply({ success: false, error: { code: 'BUS_METHOD_NOT_ALLOWED' } }, 405);
+      if (familyPath) {
+        const denied = authorizeFamily ? await authorizeFamily(request)
+          : { status: 503, code: 'BUS_AUTH_NOT_CONFIGURED' };
+        if (denied) return reply({ success: false, error: { code: denied.code } }, denied.status);
+      }
       if (!env.ODPT_ACCESS_TOKEN) return reply({ success: false, error: { code: 'BUS_NOT_CONFIGURED' } }, 503);
-      const schedule = scheduleStatus?.();
-      const withSchedule = body => schedule ? { ...body, schedule } : body;
       try {
+        await beforeRead?.();
+        const schedule = scheduleStatus?.();
+        const withSchedule = body => schedule ? { ...body, schedule } : body;
         if (commuteQuery) {
           if (typeof kazuRouteServiceFactory !== 'function')
             return reply({ success: false, error: { code: 'BUS_NOT_FOUND' } }, 404);

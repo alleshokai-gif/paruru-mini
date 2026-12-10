@@ -10,6 +10,7 @@ import source from '../config/static-source.json' with { type: 'json' };
 import { validateArtifact } from './static-artifact.js';
 import { runtimeConfig } from './config.js';
 import { createNodeServer } from './server.js';
+import { createFamilyAuthorizer } from './family-auth.js';
 import { recordStages } from './metrics.js';
 import { createHttpHandler } from '../http/handler.js';
 import { createBusService } from '../core/service.js';
@@ -165,21 +166,19 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
       assets = next; current = composition;
     }
   }) : null;
-  const api = createHttpHandler(() => current.service, { health: true, hubServiceFactory: () => current.hubService,
+  let initialRead;
+  const handler = createHttpHandler(() => current.service, { health: true, hubServiceFactory: () => current.hubService,
     journeyServiceFactory: () => current.journeyService,
     railHomeRouteServiceFactory: () => current.railHomeRouteService,
     kazuRouteServiceFactory: () => current.kazuRouteService,
-    scheduleStatus: () => schedule?.status(fallback) ?? null });
-  let initialRead;
-  const handler = { async fetch(request,env) {
-    if (schedule && request.method === 'GET' && new URL(request.url).pathname.startsWith('/api/bus/')) {
+    authorizeFamily: createFamilyAuthorizer(env),
+    beforeRead: schedule && (async () => {
       const poll = schedule.poll();
       // Bound the cold request's wait for the durable state. Health and later polls never wait.
       initialRead ??= Promise.race([poll,new Promise(resolve=>setTimeout(resolve,1200).unref())]);
       await initialRead;
-    }
-    return api.fetch(request,env);
-  } };
+    }),
+    scheduleStatus: () => schedule?.status(fallback) ?? null });
   const server = createNodeServer({ handler, env: config.env, measure: log });
   const {staticStartupMs,positionStartupMs,position,shadowPosition} = current;
   server.listen(config.port, config.host, () => log({ event: 'bus_startup', build: 'bus-static-refresh-v1',

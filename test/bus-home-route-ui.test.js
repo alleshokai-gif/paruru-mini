@@ -1,16 +1,65 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const vm = require('node:vm');
 const ui = require('../features/bus/home-route.js');
 
 const epoch = (time) => Date.parse(`2026-09-28T${time}:00+09:00`) / 1000;
 function fakeDocument() {
-  return { createElement(tagName) { return { tagName, children: [], listeners: {},
+  return { createElement(tagName) { return { tagName, children: [], listeners: {}, dataset: {}, attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
     append(...children) { this.children.push(...children); },
     addEventListener(name, callback) { this.listeners[name] = callback; },
     replaceChildren(...children) { this.children = children; } }; } };
 }
 const renderedText = (node) => [node.textContent || '', ...(node.children || []).flatMap(renderedText)].join(' ');
+
+test('family route source sends the current Firebase token and hides the panel on access denial', async () => {
+  const config = fs.readFileSync(require.resolve('../features/bus/config.js'), 'utf8');
+  const route = fs.readFileSync(require.resolve('../features/bus/home-route.js'), 'utf8');
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const trains = '/api/bus/trains', home = '/api/bus/home-route', commute = '/api/bus/commute-route';
+  for (const [deniedPath, denial] of [[trains, 401], [home, 403], [commute, 403]]) {
+    const doc = fakeDocument(), mount = doc.createElement('section'), requests = [];
+    doc.querySelector = selector => selector === '#busHomeRouteMount' ? mount : null;
+    const ctx = vm.createContext({ document: doc, URL, URLSearchParams,
+      PALURU_BUS_GET_AUTH: async () => ({ provider: 'firebase', idToken: `fixture-${requests.length}` }),
+      fetch: async (url, options) => {
+        assert.equal(options.headers.Authorization, `Bearer fixture-${requests.length}`);
+        assert.equal(options.cache, 'no-store');
+        assert.equal(options.redirect, 'error');
+        requests.push(url.pathname);
+        return url.pathname === deniedPath ? { ok: false, status: denial }
+          : { ok: true, json: async () => ({ trains: [{ id: 'one', label: 'Trip' }] }) };
+      }
+    });
+    vm.runInContext(config, ctx);
+    vm.runInContext(route, ctx);
+    ctx.PALURUBusHomeRoute.setActive(true);
+    const [toggle, content] = mount.children;
+    const [, commutes, choices, status, result] = content.children;
+    toggle.listeners.click();
+    await settle();
+    if (deniedPath === home) {
+      const select = choices.children[0].children[0];
+      select.value = 'one';
+      select.listeners.change();
+    }
+    if (deniedPath === commute) commutes.children[0].listeners.click();
+    await settle();
+    assert.deepEqual(requests, deniedPath === trains ? [trains] : [trains, deniedPath]);
+    assert.equal(mount.hidden, true);
+    assert.equal(content.hidden, true);
+    assert.equal(toggle.attributes['aria-expanded'], 'false');
+    assert.equal(choices.children.length + result.children.length, 0);
+    assert.equal(status.textContent, '');
+    ctx.PALURUBusHomeRoute.resetSession();
+    assert.equal(mount.hidden, false);
+    ctx.PALURU_BUS_GET_AUTH = async () => null;
+    await assert.rejects(ctx.PALURU_BUS_HOME_ROUTE_SOURCE.getTrainChoices('university'), /BUS_FAMILY_ACCESS_DENIED/);
+    assert.equal(requests.at(-1), deniedPath);
+  }
+});
 
 test('train choice uses an explicit accessible dropdown rather than GPS inference', () => {
   const doc = fakeDocument(), mount = doc.createElement('div'), selected = [];

@@ -39,7 +39,8 @@
     "check:secrets": "node scripts/check-secrets.js"
   },
   "dependencies": {
-    "gtfs-realtime-bindings": "2.2.0"
+    "gtfs-realtime-bindings": "2.2.0",
+    "jose": "6.3.0"
   },
   "devDependencies": {
     "wrangler": "4.130.0",

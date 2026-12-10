@@ -6,7 +6,7 @@ const origins = 'https://alleshokai-gif.github.io';
 const env = { ALLOWED_ORIGINS: origins, ODPT_ACCESS_TOKEN: 'synthetic' };
 const service = { async evaluate(mode) { return { mode, routes: [], status: 'insufficient_data' }; } };
 const handler = createHttpHandler(() => ({ getArrivals: async () => ({}) }), {
-  kazuRouteServiceFactory: () => service
+  kazuRouteServiceFactory: () => service, authorizeFamily: async () => null
 });
 const call = (query, method = 'GET', origin = origins) => handler.fetch(new Request(
   `https://bus.invalid/api/bus/commute-route${query}`, { method, headers: { Origin: origin } }), env);
