@@ -1,7 +1,7 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { bearerToken, createMemberResolver, verifyIngestToken } from "./auth.js";
 import {
-  NOTIFICATIONS_URL, SCAN_LIMIT, parseEvent, parseSubscription, validEndpoint, validEventId,
+  NOTIFICATIONS_URL, SCAN_LIMIT, parseEvent, parseSubscription, validEndpoint, validEventId, validPushEndpoint,
 } from "./contracts.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -71,10 +71,14 @@ function pushStatus(value) {
   return Number.isInteger(status) && status >= 100 && status <= 599 ? status : null;
 }
 
-async function deliver(store, sendPush, key, payload, options) {
+async function deliver(store, sendPush, key, payload, options, logSkippedEndpoint) {
   const subscription = await store.getVersioned(key);
   if (!subscription) return null;
-  const { endpoint, keys } = subscription.value;
+  const { endpoint, keys } = subscription.value ?? {};
+  if (!validPushEndpoint(endpoint)) {
+    logSkippedEndpoint();
+    return null;
+  }
   let statusCode;
   try {
     statusCode = pushStatus(await sendPush({ endpoint, keys }, payload, options));
@@ -96,6 +100,7 @@ export function createApp({
 
   async function ingest(event) {
     const { event_id, category, status, title, body, url } = event;
+    const correlationId = randomUUID();
     const key = eventKey(event_id);
     const created = await store.create(key, event);
     // Retrying an event can repair its list entry without sending another push.
@@ -106,7 +111,9 @@ export function createApp({
       const payload = JSON.stringify({ event_id, title, body, url, category, status, tag: event_id });
       const options = { TTL: 86400, urgency: ["failed", "needs_approval"].includes(status) ? "high" : "normal" };
       const keys = await store.list(subscriptionPrefix(event.target.member));
-      const attempts = (await Promise.all(keys.map((key) => deliver(store, sendPush, key, payload, options)))).filter(Boolean);
+      const logSkippedEndpoint = () => log({ correlationId, status: "push_endpoint_skipped" });
+      const attempts = (await Promise.all(keys.map((key) =>
+        deliver(store, sendPush, key, payload, options, logSkippedEndpoint)))).filter(Boolean);
       await store.put("deliveries/" + event_id + ".json", attempts.map((attempt) => attempt.result));
       const cleanup = await Promise.allSettled(attempts
         .filter(({ result }) => [404, 410].includes(result.statusCode))
@@ -115,10 +122,10 @@ export function createApp({
       result.failed = attempts.length - result.delivered;
       result.removed = cleanup.filter((outcome) => outcome.status === "fulfilled" && outcome.value).length;
       if (cleanup.some((outcome) => outcome.status === "rejected")) {
-        log({ event_id, status: "cleanup_failed", statusCode: 500 });
+        log({ correlationId, status: "cleanup_failed", statusCode: 500 });
       }
     }
-    log({ event_id, status: created ? status : "duplicate", delivered: result.delivered, failed: result.failed, removed: result.removed });
+    log({ correlationId, status: created ? status : "duplicate", delivered: result.delivered, failed: result.failed, removed: result.removed });
     return result;
   }
 

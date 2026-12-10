@@ -7,7 +7,7 @@ import { createFirebaseVerifier } from "../auth.js";
 import { parseEvent } from "../contracts.js";
 
 const ORIGIN = "https://paluru.example";
-const ENDPOINT = "https://push.example/subscription";
+const ENDPOINT = "https://fcm.googleapis.com/fcm/send/fixture";
 const OWNER = "owner@example.test";
 const INGEST = "fixture-ingest";
 const AUTH = "fixture-owner";
@@ -23,10 +23,10 @@ function event(fields = {}) {
   };
 }
 
-function subscription() {
+function subscription(endpoint = ENDPOINT) {
   return {
     subscription: {
-      endpoint: ENDPOINT,
+      endpoint,
       keys: { p256dh: Buffer.concat([Buffer.of(4), Buffer.alloc(64, 1)]).toString("base64url"), auth: Buffer.alloc(16).toString("base64url") },
     },
     deviceLabel: "test-device",
@@ -147,6 +147,8 @@ test("concurrent duplicate IDs send once and keep the originally stored event", 
     category: "dev", status: "started", tag: "dispatch:001",
   });
   assert.equal((await f.ingest(event({ occurred_at: "2027-01-01T00:00:00Z" }))).json.duplicate, true);
+  assert.ok(f.logs.some(({ status }) => status === "duplicate"));
+  assert.ok(!JSON.stringify(f.logs).includes("dispatch:001"));
   assert.equal((await f.list()).json.items.length, 1);
   assert.equal((await f.list()).json.items[0].occurred_at, TEST_DATE);
 });
@@ -184,7 +186,9 @@ test("410 removes the subscription and stores only allowlisted delivery fields",
     statusCode: 410, ok: false, error: "PUSH_REJECTED", at: delivery.at,
   });
   assert.ok(Number.isFinite(Date.parse(delivery.at)));
-  assert.deepEqual(f.logs, [{ event_id: "dispatch:001", status: "needs_approval", delivered: 0, failed: 1, removed: 1 }]);
+  const [{ correlationId }] = f.logs;
+  assert.match(correlationId, /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/);
+  assert.deepEqual(f.logs, [{ correlationId, status: "needs_approval", delivered: 0, failed: 1, removed: 1 }]);
 });
 
 test("cleanup does not delete a newer registration at the same endpoint", async () => {
@@ -202,13 +206,41 @@ test("cleanup does not delete a newer registration at the same endpoint", async 
   assert.equal((await store.get(key)).deviceLabel, "re-registered");
 });
 
-test("subscription validation rejects malformed HTTPS endpoints and keys, DELETE is idempotent", async () => {
+test("registration allows only supported push service authorities", async () => {
   const f = fixture();
-  for (const endpoint of ["http://push.example/a", "https://user@push.example/a", "https://push.example/a#fragment"]) {
-    const data = subscription();
-    data.subscription.endpoint = endpoint;
-    assert.equal((await f.subscribe(data)).statusCode, 400);
+  for (const endpoint of [
+    "https://push.example/fixture",
+    "http://fcm.googleapis.com/fixture",
+    "https://fcm.googleapis.com:8443/fixture",
+    "https://user:pass@fcm.googleapis.com/fixture",
+    "https://@fcm.googleapis.com/fixture",
+    "https://fcm.googleapis.com/fixture#fragment",
+    "https://127.0.0.1/fixture",
+    "https://[::1]/fixture",
+    "https://fcm.googleapis.com.example/fixture",
+    "https://example.notify.windows.com.example/fixture",
+    "https://example-notify.windows.com/fixture",
+    "https://notify.windows.com/fixture",
+  ]) {
+    const reply = await f.subscribe(subscription(endpoint));
+    assert.equal(reply.statusCode, 400, endpoint);
+    assert.deepEqual(reply.json, { ok: false, code: "INVALID_REQUEST" });
   }
+  assert.deepEqual(await f.store.list("subscriptions/owner/"), []);
+
+  for (const endpoint of [
+    ENDPOINT,
+    "https://updates.push.services.mozilla.com/fixture",
+    "https://push.services.mozilla.com/fixture",
+    "https://WEB.PUSH.APPLE.COM:443/fixture",
+    "https://wns-region.notify.windows.com/fixture",
+  ]) {
+    assert.equal((await f.subscribe(subscription(endpoint))).statusCode, 200, endpoint);
+  }
+});
+
+test("subscription validation rejects invalid keys and DELETE is idempotent", async () => {
+  const f = fixture();
   const badKeys = subscription();
   badKeys.subscription.keys.p256dh = "abc";
   assert.equal((await f.subscribe(badKeys)).statusCode, 400);
@@ -218,6 +250,30 @@ test("subscription validation rejects malformed HTTPS endpoints and keys, DELETE
     assert.equal(reply.statusCode, 200);
     assert.equal(await f.store.get(key), null);
   }
+});
+
+test("legacy endpoints are skipped and logged without personal fields, but can still be removed", async () => {
+  const f = fixture();
+  const endpoint = "https://push.example/legacy-fixture";
+  const legacyKey = "subscriptions/owner/" + createHash("sha256").update(endpoint).digest("hex") + ".json";
+  const legacy = subscription(endpoint).subscription;
+  await f.store.put(legacyKey, legacy);
+  await f.subscribe();
+
+  const { json } = await f.ingest(event());
+  assert.deepEqual(json, { ok: true, event_id: "dispatch:001", duplicate: false, delivered: 1, failed: 0, removed: 0 });
+  assert.deepEqual(f.sends.map(({ subscription }) => subscription.endpoint), [ENDPOINT]);
+  assert.equal((await f.store.get("deliveries/dispatch:001.json")).length, 1);
+  assert.deepEqual(await f.store.get(legacyKey), legacy);
+  const [{ correlationId }] = f.logs;
+  assert.match(correlationId, /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/);
+  assert.deepEqual(f.logs, [
+    { correlationId, status: "push_endpoint_skipped" },
+    { correlationId, status: "started", delivered: 1, failed: 0, removed: 0 },
+  ]);
+
+  assert.equal((await f.request("DELETE", "/v1/subscriptions", { endpoint }, { token: AUTH })).statusCode, 200);
+  assert.equal(await f.store.get(legacyKey), null);
 });
 
 test("normal and all-read actions update unread totals independently of display limit", async () => {
