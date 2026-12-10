@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { extractOdptLegs, extractOfficialStops, officialLeg, validateKazuStatic } from '../rail/kazu-commute.js';
-import { createKazuRouteService } from '../rail/kazu-route-service.js';
+import { extractOdptLegs, extractOfficialStops, officialLeg, validateCommuteStatic } from '../rail/commute-schedule.js';
+import { createCommuteRouteService } from '../rail/commute-route-service.js';
 import { mergeKawasakiStatic } from '../providers/kawasaki/journey-static.js';
 import { getFutureBuses } from '../journey/future-bus.js';
 import { KAWASAKI_CONTEXT } from '../providers/kawasaki/context.js';
@@ -62,7 +62,7 @@ test('ODPT train timetable requires ordered stops of the same train', () => {
 });
 
 test('Hibiya ranks by home arrival and Odakyu Seijo transfer can beat direct train', async () => {
-  const service = createKazuRouteService({ artifact, clock: () => at('17:28'),
+  const service = createCommuteRouteService({ artifact, clock: () => at('17:28'),
     loadBuses: async ({ terminal }) => [{ provider: 'kawasaki', routeLabel: terminal === 'noborito'
       ? '登05' : '溝18', platform: '1番', departureAt: at('18:48'),
     estimatedArrival: terminal === 'noborito' ? at('19:02') : at('19:10'),
@@ -79,7 +79,7 @@ test('Hibiya ranks by home arrival and Odakyu Seijo transfer can beat direct tra
 
 test('Tamachi is single corridor and pharmacy stops at Noborito without Bus', async () => {
   let busCalls = 0;
-  const service = createKazuRouteService({ artifact, clock: () => at('17:28'),
+  const service = createCommuteRouteService({ artifact, clock: () => at('17:28'),
     loadBuses: async () => { busCalls++; return []; } });
   const pharmacy = await service.evaluate('pharmacy');
   assert.equal(pharmacy.routes.length, 1);
@@ -99,7 +99,7 @@ test('a uniquely timed Chiyoda train continuing into Odakyu needs no transfer', 
     { ...make('odakyu_uehara_noborito', '17:58', '18:12', 'odakyu-through', '急行'),
       destination: '唐木田' }
   ] };
-  const result = await createKazuRouteService({ artifact: throughArtifact,
+  const result = await createCommuteRouteService({ artifact: throughArtifact,
     clock: () => at('17:28'), loadBuses: async () => [] }).evaluate('pharmacy');
   assert.equal(result.routes[0].stationTimeAt, at('18:12'));
   assert.equal(result.routes[0].steps.some((step) => step.type === 'through'
@@ -109,20 +109,20 @@ test('a uniquely timed Chiyoda train continuing into Odakyu needs no transfer', 
 
   const mismatched = { ...throughArtifact, legs: throughArtifact.legs.map((leg) =>
     leg.segment === 'chiyoda' ? { ...leg, destination: 'HonAtsugi' } : leg) };
-  const fallback = await createKazuRouteService({ artifact: mismatched,
+  const fallback = await createCommuteRouteService({ artifact: mismatched,
     clock: () => at('17:28'), loadBuses: async () => [] }).evaluate('pharmacy');
   assert.equal(fallback.routes[0].steps.some((step) => step.type === 'through'), false);
   assert.equal(fallback.routes[0].stationTimeAt, at('18:20'));
 });
 
 test('corrupt timetable fails closed', () => {
-  assert.throws(() => validateKazuStatic({ ...artifact, legs: [...legs, legs[0]] }),
-    /KAZU_RAIL_STATIC_INVALID/);
+  assert.throws(() => validateCommuteStatic({ ...artifact, legs: [...legs, legs[0]] }),
+    /COMMUTE_RAIL_STATIC_INVALID/);
 });
 
-test('released fixed-corridor Static resolves weekday and holiday Kazu journeys end to end', async () => {
+test('released fixed-corridor Static resolves weekday and holiday Commute journeys end to end', async () => {
   const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
-  const released = validateKazuStatic(json('../release-static/kazu-commute-static.json'));
+  const released = validateCommuteStatic(json('../release-static/commute-static.json'));
   const segments = new Set(released.legs.map((leg) => leg.segment));
   assert.equal(segments.size, 12);
   assert.ok([...segments].every((segment) => ['weekday', 'weekend'].every((calendarType) =>
@@ -133,7 +133,7 @@ test('released fixed-corridor Static resolves weekday and holiday Kazu journeys 
   const queries = [...P0_QUERIES, ...KAWASAKI_JOURNEY_QUERIES];
   for (const date of ['2026-09-30', '2026-10-04']) {
     const now = Date.parse(`${date}T17:30:00+09:00`) / 1000;
-    const service = createKazuRouteService({ artifact: released, clock: () => now,
+    const service = createCommuteRouteService({ artifact: released, clock: () => now,
       loadBuses: ({ terminal, boardingAt }) => getFutureBuses({ index,
         queries: queries.filter((query) => (terminal === 'noborito'
           ? ['noborito_to_home', 'noborito_tamagawa_to_kibukihoncho']
@@ -152,7 +152,7 @@ test('released fixed-corridor Static resolves weekday and holiday Kazu journeys 
 });
 
 test('Tamagawa exit requires its own walking buffer before a bus is eligible', async () => {
-  const service = createKazuRouteService({ artifact, clock: () => at('17:28'),
+  const service = createCommuteRouteService({ artifact, clock: () => at('17:28'),
     loadBuses: async () => [{ queryId: 'noborito_tamagawa_to_kibukihoncho',
       provider: 'kawasaki', routeLabel: '登06', platform: '2番',
       departureAt: at('18:29'), estimatedArrival: at('18:45'), recommendable: true,
@@ -161,7 +161,7 @@ test('Tamagawa exit requires its own walking buffer before a bus is eligible', a
   const noborito = result.routes.find((route) => route.id === 'chiyoda_odakyu');
   assert.equal(noborito.status, 'partial');
   assert.equal(noborito.reason, 'BUS_ARRIVAL_UNAVAILABLE');
-  const catchable = createKazuRouteService({ artifact, clock: () => at('17:28'),
+  const catchable = createCommuteRouteService({ artifact, clock: () => at('17:28'),
     loadBuses: async () => [{ queryId: 'noborito_tamagawa_to_kibukihoncho',
       provider: 'kawasaki', routeLabel: '登06', platform: '2番',
       departureAt: at('18:32'), estimatedArrival: at('18:48'), recommendable: true,

@@ -34,7 +34,7 @@ import { SCHOOL_TO_TACHIKAWA_SOURCE } from '../providers/seibu/config.js';
 import { JOURNEYS } from '../journey/config.js';
 import { createJourneyService } from '../journey/service.js';
 import { createRailHomeRouteService } from '../rail/home-route-service.js';
-import { createKazuRouteService, KAZU_TRANSFER_MINUTES } from '../rail/kazu-route-service.js';
+import { createCommuteRouteService, COMMUTE_TRANSFER_MINUTES } from '../rail/commute-route-service.js';
 import { getFutureBuses } from '../journey/future-bus.js';
 
 const read = name => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
@@ -62,7 +62,7 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
   const tokyuApproach = createTokyuApproachSource();
   const odakyuStatic = read('../release-static/rail-odakyu-static.json');
   const jrStatic = read('../release-static/rail-nambu-challenge-static.json');
-  const kazuStatic = read('../release-static/kazu-commute-static.json');
+  const commuteStatic = read('../release-static/commute-static.json');
   function compose(inputs) {
   const index = kawasakiIndex(inputs.kawasaki);
   const queries = Object.freeze([...P0_QUERIES, ...KAWASAKI_JOURNEY_QUERIES]), providerContext = KAWASAKI_CONTEXT;
@@ -114,7 +114,7 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
     loadTokyuIndex: () => inputs.tokyu?.journey ?? fetchTokyuJourneyTimetables(token) });
   const commuteQueries = Object.freeze({ noborito: ['noborito_to_home',
     'noborito_tamagawa_to_kibukihoncho'], mizonokuchi: ['mizonokuchi_to_home'] });
-  const kazuRouteService = createKazuRouteService({ artifact: kazuStatic,
+  const commuteRouteService = createCommuteRouteService({ artifact: commuteStatic,
     loadBuses: async ({ terminal, boardingAt, now }) => {
       let realtime = null;
       try { realtime = await adapter.getRealtime(); }
@@ -122,10 +122,10 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
       return commuteQueries[terminal].flatMap((queryId) => getFutureBuses({ index,
         queries: queries.filter((query) => query.id === queryId), providerContext, realtime,
         now, boardingAt: boardingAt + (queryId === 'noborito_tamagawa_to_kibukihoncho'
-          ? (KAZU_TRANSFER_MINUTES.noborito_tamagawa - KAZU_TRANSFER_MINUTES.noborito) * 60 : 0),
+          ? (COMMUTE_TRANSFER_MINUTES.noborito_tamagawa - COMMUTE_TRANSFER_MINUTES.noborito) * 60 : 0),
         limit: 100 }).results.flatMap((group) => group.arrivals));
     } });
-  return { service,hubService,journeyService,railHomeRouteService,kazuRouteService,
+  return { service,hubService,journeyService,railHomeRouteService,commuteRouteService,
     staticStartupMs,positionStartupMs,position,shadowPosition };
   }
   let current = compose(assets);
@@ -168,7 +168,7 @@ export function start({ env = process.env, log = (v) => console.log(JSON.stringi
   const api = createHttpHandler(() => current.service, { health: true, hubServiceFactory: () => current.hubService,
     journeyServiceFactory: () => current.journeyService,
     railHomeRouteServiceFactory: () => current.railHomeRouteService,
-    kazuRouteServiceFactory: () => current.kazuRouteService,
+    commuteRouteServiceFactory: () => current.commuteRouteService,
     scheduleStatus: () => schedule?.status(fallback) ?? null });
   let initialRead;
   const handler = { async fetch(request,env) {

@@ -14,7 +14,7 @@ import { createHomeBusLoader } from '../journey/home-bus-loader.js';
 import { compareHomeRoutes } from '../journey/home-route.js';
 import { listRailTrains } from '../rail/static-provider.js';
 import { attachJrNambuLocations, loadJrNambuLocations } from '../rail/jr-challenge-provider.js';
-import { createKazuRouteService, KAZU_TRANSFER_MINUTES } from '../rail/kazu-route-service.js';
+import { createCommuteRouteService, COMMUTE_TRANSFER_MINUTES } from '../rail/commute-route-service.js';
 
 const root = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const port = Number(process.env.PALURU_BUS_PREVIEW_PORT || 8792);
@@ -45,7 +45,7 @@ const railStaticFile = process.env.PALURU_RAIL_STATIC_PATH
   || fileURLToPath(new URL('../generated/rail-odakyu-static.json', import.meta.url));
 const jrStaticFile = process.env.PALURU_JR_NAMBU_STATIC_PATH
   || fileURLToPath(new URL('../generated/rail-nambu-challenge-static.json', import.meta.url));
-const kazuStaticFile = fileURLToPath(new URL('../release-static/kazu-commute-static.json', import.meta.url));
+const commuteStaticFile = fileURLToPath(new URL('../release-static/commute-static.json', import.meta.url));
 const transferMinutes = Object.freeze({ 'noborito-normal': 8, 'noborito-tamagawa': 11,
   mukougaoka: 5, mizonokuchi: 6 }); // Preview-only user-editable estimates, not measured walking times.
 const p0Static = JSON.parse(await readFile(new URL('../generated/p0-static.json', import.meta.url)));
@@ -94,8 +94,8 @@ function futureBusLoader(now) {
   return createHomeBusLoader(sourceLoaders);
 }
 async function commutePreview(mode, now) {
-  const artifact = JSON.parse(await readFile(kazuStaticFile, 'utf8'));
-  const service = createKazuRouteService({ artifact, clock: () => now,
+  const artifact = JSON.parse(await readFile(commuteStaticFile, 'utf8'));
+  const service = createCommuteRouteService({ artifact, clock: () => now,
     loadBuses: async ({ terminal, boardingAt }) => {
       const ids = terminal === 'noborito'
         ? ['noborito_to_home', 'noborito_tamagawa_to_kibukihoncho'] : ['mizonokuchi_to_home'];
@@ -103,7 +103,7 @@ async function commutePreview(mode, now) {
         queries: futureQueries.filter((query) => query.id === queryId),
         providerContext: KAWASAKI_CONTEXT, now, realtime: null,
         boardingAt: boardingAt + (queryId === 'noborito_tamagawa_to_kibukihoncho'
-          ? (KAZU_TRANSFER_MINUTES.noborito_tamagawa - KAZU_TRANSFER_MINUTES.noborito) * 60 : 0),
+          ? (COMMUTE_TRANSFER_MINUTES.noborito_tamagawa - COMMUTE_TRANSFER_MINUTES.noborito) * 60 : 0),
         limit: 100 }).results.flatMap((group) => group.arrivals));
     } });
   return service.evaluate(mode);
