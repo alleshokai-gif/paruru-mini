@@ -45,13 +45,13 @@ steps:
             assert.equal(jr.trains.filter(x=>x.calendarType==="weekend").length,81);
             assert.equal(odakyu.trains.filter(x=>x.calendarType==="weekday").length,69);
             assert.equal(odakyu.trains.filter(x=>x.calendarType==="weekend").length,71);
-            const kazu=JSON.parse(readFileSync("/app/release-static/kazu-commute-static.json"));
-            assert.equal(kazu.sample,false);
-            assert.equal(new Set(kazu.legs.map(x=>x.segment)).size,12);
-            assert.ok(kazu.legs.some(x=>x.calendarType==="weekday"&&x.departure<"12:00"));
-            assert.ok(kazu.legs.some(x=>x.calendarType==="weekend"&&x.departure<"12:00"));
-            const {createKazuRouteService}=await import("/app/rail/kazu-route-service.js");
-            const direct=await createKazuRouteService({artifact:kazu,
+            const commuteStatic=JSON.parse(readFileSync("/app/release-static/commute-static.json"));
+            assert.equal(commuteStatic.sample,false);
+            assert.equal(new Set(commuteStatic.legs.map(x=>x.segment)).size,12);
+            assert.ok(commuteStatic.legs.some(x=>x.calendarType==="weekday"&&x.departure<"12:00"));
+            assert.ok(commuteStatic.legs.some(x=>x.calendarType==="weekend"&&x.departure<"12:00"));
+            const {createCommuteRouteService}=await import("/app/rail/commute-route-service.js");
+            const direct=await createCommuteRouteService({artifact:commuteStatic,
               clock:()=>Date.parse("2026-09-30T11:02:00+09:00")/1000,
               loadBuses:async()=>[]}).evaluate("pharmacy");
             assert.ok(direct.routes[0].steps.some(x=>x.type==="through"));
