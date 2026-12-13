@@ -287,6 +287,54 @@
     return Array.from(days.values());
   }
 
+  const RED_WHITE = '紅白戦';
+  const UNKNOWN_OPPONENT = '対戦相手不明';
+
+  function normalizeOpponentName(name) {
+    return name.normalize('NFKC').trim().replace(/\s+/g, '');
+  }
+
+  function deriveOpponent(matchLabel) {
+    const label = typeof matchLabel === 'string' ? matchLabel.trim() : '';
+    if (label === RED_WHITE) return { kind: 'red-white', key: RED_WHITE, name: RED_WHITE, note: '' };
+    const match = /^[vｖ][sｓ]\s*(.*)$/i.exec(label);
+    if (match) {
+      const trailing = /(?:（([^（）]*)）|\(([^()]*)\))$/.exec(match[1]);
+      const name = (trailing ? match[1].slice(0, trailing.index) : match[1]).trim();
+      if (name) {
+        const normalized = normalizeOpponentName(name);
+        const key = normalized.replace(/(?:高等学校|高校|高)$/, '');
+        return { kind: 'school', key: key, name: name, note: trailing ? (trailing[1] ?? trailing[2]).trim() : '' };
+      }
+    }
+    return { kind: 'unknown', key: UNKNOWN_OPPONENT, name: UNKNOWN_OPPONENT, note: '' };
+  }
+
+  function buildOpponentSections(items) {
+    const groups = new Map();
+    for (const item of items) {
+      const opponent = deriveOpponent(item.matchLabel);
+      const id = opponent.kind + ':' + opponent.key;
+      if (!groups.has(id)) groups.set(id, { kind: opponent.kind, names: new Map(), cards: [] });
+      const group = groups.get(id);
+      group.names.set(opponent.name, (group.names.get(opponent.name) || 0) + 1);
+      group.cards.push({ ...single(item), note: opponent.note });
+    }
+    const sections = Array.from(groups.values(), function (group) {
+      const title = Array.from(group.names).sort(function (a, b) { return b[1] - a[1]; })[0][0];
+      group.cards.sort(function (a, b) {
+        return newestFirst(a.date, b.date) || compareVideos(a.parts[0], b.parts[0]);
+      });
+      return { title: title, kind: group.kind, cards: group.cards,
+        dates: Array.from(new Set(group.cards.map(function (c) { return c.date; }))),
+        tournaments: Array.from(new Set(group.cards.map(function (c) { return c.parts[0].tournamentLabel; }).filter(Boolean))) };
+    });
+    const rank = { school: 0, 'red-white': 1, unknown: 2 };
+    return sections.sort(function (a, b) {
+      return rank[a.kind] - rank[b.kind] || newestFirst(a.dates[0], b.dates[0]);
+    });
+  }
+
   function disambiguate(list, labelOf, suffixOf) {
     const counts = new Map();
     for (const x of list) counts.set(labelOf(x), (counts.get(labelOf(x)) || 0) + 1);
@@ -354,7 +402,8 @@
     });
     sortCards(unassigned);
     disambiguate(tournaments, function (t) { return t.label; }, function (_t, n) { return String(n); });
-    return { tournaments: tournaments, unassigned: unassigned, days: buildDaySections(items), videoCount: items.length };
+    return { tournaments: tournaments, unassigned: unassigned, days: buildDaySections(items),
+      opponents: buildOpponentSections(items), videoCount: items.length };
   }
 
   function readBlobHead(blob) {
@@ -423,7 +472,7 @@
     let isOpen = false, destroyed = false, loading = false;
     let seq = 0, viewState = 'closed', currentLoad = null;
     let catalog = null, meta = null;
-    let byMatch = false;
+    let mode = 'date';
     // Selection (memory only). selT: {type:'all'} | {type:'t', id} | {type:'u'}
     // selM: {type:'all'} | {type:'m', id} | {type:'x'} (match-unconfirmed uploads)
     let selT = { type: 'all' }, selM = { type: 'all' };
@@ -494,9 +543,10 @@
     const modes = el('div', 'mv-modes');
     modes.setAttribute('role', 'group');
     modes.setAttribute('aria-label', '動画の表示順');
-    const dateModeBtn = button('時系列', 'mv-button', function () { setMode(false); });
-    const matchModeBtn = button('試合別', 'mv-button', function () { setMode(true); });
-    modes.append(dateModeBtn, matchModeBtn);
+    const dateModeBtn = button('時系列', 'mv-button', function () { setMode('date'); });
+    const matchModeBtn = button('試合別', 'mv-button', function () { setMode('match'); });
+    const opponentModeBtn = button('対戦相手別', 'mv-button', function () { setMode('opponent'); });
+    modes.append(dateModeBtn, matchModeBtn, opponentModeBtn);
     const tField = el('label', 'mv-field');
     const tSelect = el('select', 'mv-select');
     tSelect.name = 'matchVideosTournament';
@@ -505,8 +555,13 @@
     const mSelect = el('select', 'mv-select');
     mSelect.name = 'matchVideosMatch';
     mField.append(el('span', 'mv-field-label', '試合'), mSelect);
+    const searchField = el('label', 'mv-field mv-opponent-search');
+    const opponentSearch = el('input', 'mv-search');
+    opponentSearch.type = 'search';
+    opponentSearch.value = '';
+    searchField.append(el('span', 'mv-field-label', '学校名で検索'), opponentSearch);
     const reloadBtn = button('再読み込み', 'mv-button mv-reload', function () { reload(); });
-    controls.append(modes, tField, mField, reloadBtn);
+    controls.append(modes, tField, mField, searchField, reloadBtn);
 
     const status = el('p', 'mv-status');
     status.setAttribute('role', 'status');
@@ -518,7 +573,7 @@
     host.append(wrap);
 
     tSelect.addEventListener('change', function () {
-      if (destroyed || !catalog || !byMatch) return;
+      if (destroyed || !catalog || mode !== 'match') return;
       const v = tSelect.value;
       const m = /^t(\d+)$/.exec(v);
       const t = m ? catalog.tournaments[Number(m[1])] : null;
@@ -530,7 +585,7 @@
       filterRerender();
     });
     mSelect.addEventListener('change', function () {
-      if (destroyed || !catalog || !byMatch) return;
+      if (destroyed || !catalog || mode !== 'match') return;
       const t = currentTournament();
       const v = mSelect.value;
       const m = /^m(\d+)$/.exec(v);
@@ -539,6 +594,11 @@
       else if (t && v === 'x' && t.singleCount) selM = { type: 'x' };
       else selM = { type: 'all' };
       filterRerender();
+    });
+    opponentSearch.addEventListener('input', function () {
+      if (viewState !== 'ready' || mode !== 'opponent') return;
+      cardLimit = LIMITS.cardPage;
+      renderList(null);
     });
 
     /* ---------- state helpers ---------- */
@@ -631,7 +691,8 @@
       session = code === 'FORBIDDEN' ? { authenticated: true, allowed: false } : { authenticated: false, allowed: false };
       resetData();
       resetSelection();
-      byMatch = false;
+      mode = 'date';
+      opponentSearch.value = '';
       showState(code === 'FORBIDDEN' ? 'forbidden' : 'signed-out');
     }
 
@@ -745,8 +806,13 @@
     }
 
     function setMode(next) {
-      if (viewState !== 'ready' || byMatch === next) return;
-      byMatch = next;
+      if (viewState !== 'ready' || mode === next) return;
+      mode = next;
+      if (mode === 'opponent') {
+        // Keep completed legacy thumbnails, but stop queued reads from the previous view.
+        for (const id of thumbQueue) thumbPending.delete(id);
+        thumbQueue.length = 0;
+      }
       cardLimit = LIMITS.cardPage;
       renderList(null);
     }
@@ -763,7 +829,13 @@
     }
 
     function visibleSections() {
-      if (!byMatch) return catalog.days;
+      if (mode === 'date') return catalog.days;
+      if (mode === 'opponent') {
+        const query = normalizeOpponentName(opponentSearch.value).toLowerCase();
+        return catalog.opponents.filter(function (sec) {
+          return normalizeOpponentName(sec.title).toLowerCase().includes(query);
+        });
+      }
       const out = [];
       if (selT.type === 'u') {
         out.push({ unassigned: true, title: '大会未分類の動画', cards: catalog.unassigned });
@@ -787,9 +859,13 @@
       thumbObserver?.disconnect();
       visibleThumbs = new WeakMap();
       slots.clear();
-      dateModeBtn.setAttribute('aria-pressed', String(!byMatch));
+      const byMatch = mode === 'match';
+      const byOpponent = mode === 'opponent';
+      dateModeBtn.setAttribute('aria-pressed', String(mode === 'date'));
       matchModeBtn.setAttribute('aria-pressed', String(byMatch));
+      opponentModeBtn.setAttribute('aria-pressed', String(byOpponent));
       tField.hidden = mField.hidden = !byMatch;
+      searchField.hidden = !byOpponent;
       const frag = doc.createDocumentFragment();
       const sections = visibleSections();
       const cards = [];
@@ -803,7 +879,8 @@
         }
         totalCards += sec.cards.length;
         videoCount += secVideos;
-        if (rendered >= cardLimit || !sec.cards.length) continue;
+        // Opponent headings remain visible even when their videos are on a later page.
+        if ((!byOpponent && rendered >= cardLimit) || !sec.cards.length) continue;
 
         const section = el('section', sec.unassigned ? 'mv-tournament mv-unassigned' : 'mv-tournament');
         const head = el('div', 'mv-tournament-head');
@@ -813,6 +890,11 @@
         metaBits.push('動画 ' + (sec.videoCount ?? secVideos) + '本');
         head.append(el('h2', 'mv-tournament-title', sec.title));
         if (byMatch) head.append(el('p', 'mv-tournament-meta', metaBits.join(' · ')));
+        if (byOpponent) {
+          const details = ['動画 ' + secVideos + '本', sec.dates.map(shortMatchDate).join('・')];
+          if (sec.tournaments.length) details.push(sec.tournaments.join('・'));
+          head.append(el('p', 'mv-tournament-meta', details.join(' · ')));
+        }
         section.append(head);
         if (sec.unassigned) {
           section.append(el('p', 'mv-section-note', '大会がまだ確認されていない動画です。1本ずつ表示しています。'));
@@ -822,15 +904,20 @@
         const grid = byMatch ? el('div', 'mv-match-grid') : el('ul', 'mv-parts');
         for (const c of sec.cards) {
           if (rendered >= cardLimit) break;
-          const node = byMatch ? card(c, !!sec.unassigned) : chronologicalRow(c.parts[0]);
+          const node = byMatch ? card(c, !!sec.unassigned) : chronologicalRow(c.parts[0], byOpponent ? c.note : null);
           grid.append(node);
           cards.push(node);
           rendered++;
         }
-        section.append(grid);
+        if (grid.children.length) section.append(grid);
         frag.append(section);
       }
 
+      if (byOpponent && !totalCards) {
+        const empty = el('p', 'mv-state', '該当なし');
+        empty.setAttribute('role', 'status');
+        frag.append(empty);
+      }
       const remaining = totalCards - rendered;
       if (remaining > 0) {
         const before = rendered;
@@ -850,9 +937,10 @@
       if (focusIndex !== null && cards[focusIndex]) cards[focusIndex].focus();
     }
 
-    function chronologicalRow(p) {
-      const context = [p.tournamentLabel, p.matchLabel].filter(Boolean).join(' / ') || '未分類';
-      const row = partRow(p, p.order, { context: context, showContext: true });
+    function chronologicalRow(p, note) {
+      const matchContext = note === null ? p.matchLabel : shortMatchDate(p.matchDate);
+      const context = [p.tournamentLabel, matchContext].filter(Boolean).join(' / ') || '未分類';
+      const row = partRow(p, p.order, { context: context, showContext: true, note: note });
       row.tabIndex = -1;
       return row;
     }
@@ -897,6 +985,11 @@
       const labelLine = el('p', 'mv-part-label', label);
       text.append(labelLine);
       if (flags.showStatus) text.append(statusBadge(p.status));
+      if (flags.note) {
+        const note = badge(flags.note, 'warn');
+        note.className += ' mv-opponent-note';
+        text.append(note);
+      }
       const metaBits = [];
       if (flags.showContext) {
         metaBits.push(flags.context);
@@ -1072,6 +1165,12 @@
         }
         return;
       }
+      if (mode === 'opponent') {
+        const cached = thumbCache.get(item.id);
+        if (cached) applyThumb(item.id, slot, cached);
+        else setThumb(slot, 'unavailable');
+        return;
+      }
       if (!readThumbnail || !thumbObserver) { setThumb(slot, 'unavailable'); return; }
       setThumb(slot, 'none');
       visibleThumbs.set(slot, item);
@@ -1167,6 +1266,7 @@
       currentLoad = null;
       resetData();
       resetSelection();
+      opponentSearch.value = '';
       setViewState('closed');
       status.className = 'mv-status';
       status.textContent = '';
@@ -1181,7 +1281,8 @@
       currentLoad = null;
       resetData();
       resetSelection();
-      byMatch = false;
+      mode = 'date';
+      opponentSearch.value = '';
       if (!isOpen) { setViewState('closed'); status.textContent = ''; return; }
       currentLoad = load();
     }
@@ -1204,6 +1305,7 @@
     create: create,
     normalizePayload: normalizePayload,
     buildCatalog: buildCatalog,
+    deriveOpponent: deriveOpponent,
     safeWatchUrl: safeWatchUrl,
     linkFromResponse: linkFromResponse,
     directVideoId: directVideoId,
