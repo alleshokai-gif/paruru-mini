@@ -80,6 +80,126 @@ function mount(items,extra={}){
 }
 function expandAll(m){for(let b;(b=m.buttons('さらに表示')[0]);)b.dispatch('click');}
 
+function fixtureCatalog() {
+  const fixtures = [
+    ['2026-12-11', '架空動画 1', 'A', '古い試合'],
+    [null, '日付なし ②', null, null],
+    ['2026-12-13', '架空動画 ③', 'B', '新しい試合'],
+    ['2026-12-12', '架空動画 1', 'B', '古い試合'],
+    ['2026-12-13', '架空動画 ①', 'B', '新しい試合'],
+    ['2026-12-13', '架空動画 ② 後半', 'B', '新しい試合'],
+    ['2026-12-13', '架空動画 ② 前半', 'B', '新しい試合'],
+    ['2026-12-11', '架空動画 10', 'A', '古い試合'],
+    ['2026-12-11', '架空動画 2', 'A', '古い試合'],
+    ['2026-12-14', '架空大会のみの動画', 'A', null],
+    ['2026-12-12', '架空練習戦の動画', null, '練習戦'],
+    [null, '日付なし ①', null, null],
+    ['2026-12-11', '番号なしの動画B', 'A', '古い試合'],
+    ['2026-12-11', '番号なしの動画A', 'A', '古い試合']
+  ];
+  return directRows(fixtures.length).map((item, i) => {
+    const [date, title, cup, match] = fixtures[i];
+    return {
+      ...item,
+      matchDate: i === 4 ? null : date,
+      playedOn: i === 4 ? date : undefined,
+      partLabel: title,
+      tournamentId: cup,
+      tournamentLabel: cup ? '架空大会' + cup : null,
+      matchId: match,
+      matchLabel: match,
+      classificationStatus: match ? 'match_identified' : cup ? 'tournament_only' : 'unclassified'
+    };
+  });
+}
+
+const withClass = (root, name) => root.all(node => node.className.split(' ').includes(name));
+const texts = nodes => nodes.map(node => node.textContent);
+
+test('chronological is the default and lists dates newest first, with numbered same-day videos and undated catalog order', async () => {
+  const items = fixtureCatalog();
+  const m = mount(items);
+  await m.view.open();
+  assert.equal(m.buttons('時系列')[0].attrs['aria-pressed'], 'true');
+  assert.equal(m.buttons('試合別')[0].attrs['aria-pressed'], 'false');
+  assert.ok(m.host.all(n => n.name === 'matchVideosTournament')[0].parentNode.hidden);
+  assert.deepEqual(texts(m.host.all(n => n.tagName === 'H2')), [
+    '2026/12/14', '2026/12/13', '2026/12/12', '2026/12/11', '日付不明'
+  ]);
+  assert.deepEqual(m.anchors().map(a => a.href), [9, 4, 6, 5, 2, 3, 10, 0, 8, 7, 12, 13, 1, 11].map(i => items[i].watchUrl));
+  const labels = texts(withClass(m.host, 'mv-part-label'));
+  const contexts = texts(withClass(m.host, 'mv-part-meta'));
+  assert.equal(contexts[labels.indexOf('架空動画 ①')], '架空大会B / 新しい試合');
+  assert.equal(contexts[labels.indexOf('架空大会のみの動画')], '架空大会A');
+  assert.equal(contexts[labels.indexOf('架空練習戦の動画')], '練習戦');
+  assert.equal(contexts[labels.indexOf('日付なし ①')], '未分類');
+  assert.equal(withClass(m.host, 'mv-status')[0].textContent, '動画 全' + items.length + '本');
+});
+
+test('match mode shows newest tournaments and matches, counts and unassigned rows using the same catalog', async () => {
+  const items = fixtureCatalog();
+  const m = mount(items);
+  await m.view.open();
+  const toggle = m.buttons('試合別')[0];
+  toggle.dispatch('click');
+  assert.equal(toggle.attrs['aria-pressed'], 'true');
+  const [cupB, cupA, unassigned] = withClass(m.host, 'mv-tournament');
+  assert.deepEqual(texts(withClass(m.host, 'mv-tournament-title')), ['架空大会B', '架空大会A', '大会未分類の動画']);
+  assert.match(withClass(cupB, 'mv-tournament-meta')[0].textContent, /動画 5本/);
+  assert.match(withClass(cupA, 'mv-tournament-meta')[0].textContent, /試合未確定 1本.*動画 6本/);
+  assert.match(withClass(unassigned, 'mv-tournament-meta')[0].textContent, /動画 3本/);
+  assert.deepEqual(texts(withClass(cupB, 'mv-match-title')), ['新しい試合', '古い試合']);
+  assert.deepEqual(texts(withClass(cupB, 'mv-match-count')), ['動画 4本', '動画 1本']);
+  assert.deepEqual(texts(withClass(cupB, 'mv-part-label')).slice(0, 4), [
+    '架空動画 ①', '架空動画 ② 前半', '架空動画 ② 後半', '架空動画 ③'
+  ]);
+  assert.match(cupA.textContent, /架空大会のみの動画/);
+  assert.deepEqual(texts(withClass(unassigned, 'mv-part-label')), ['架空練習戦の動画', '日付なし ②', '日付なし ①']);
+  assert.deepEqual(texts(withClass(unassigned, 'mv-match-count')), ['動画 1本', '動画 1本', '動画 1本']);
+  assert.equal(m.anchors().length, items.length);
+  assert.equal(withClass(m.host, 'mv-status')[0].textContent, '動画 全' + items.length + '本');
+
+  const tSelect = m.host.all(n => n.name === 'matchVideosTournament')[0];
+  const mSelect = m.host.all(n => n.name === 'matchVideosMatch')[0];
+  assert.equal(tSelect.parentNode.hidden, false);
+  tSelect.value = 't0';
+  tSelect.dispatch('change');
+  assert.equal(m.anchors().length, 5);
+  mSelect.value = 'm1';
+  mSelect.dispatch('change');
+  assert.equal(m.anchors().length, 1);
+  assert.equal(withClass(m.host, 'mv-status')[0].textContent, '動画 全' + items.length + '本 · 絞り込み 1本');
+
+  m.buttons('時系列')[0].dispatch('click');
+  assert.ok(tSelect.parentNode.hidden && mSelect.parentNode.hidden);
+  assert.equal(m.anchors().length, items.length);
+  assert.equal(withClass(m.host, 'mv-status')[0].textContent, '動画 全' + items.length + '本');
+  toggle.dispatch('click');
+  assert.equal(m.anchors().length, 1, 'match filter is kept in memory when switching modes');
+  m.io.fire(m.slots());
+  await tick();
+  assert.deepEqual(m.calls, { read: 1, link: 0, thumb: 0 });
+});
+
+test('titles with only half markers order front before back within a day and a match', async () => {
+  const items = [
+    row('fixture-back', { matchDate: '2026-12-13', partLabel: '架空後半' }),
+    row('fixture-front', { matchDate: '2026-12-13', partLabel: '架空前半' })
+  ];
+  const m = mount(items);
+  await m.view.open();
+  assert.deepEqual(texts(withClass(m.host, 'mv-part-label')), ['架空前半', '架空後半']);
+  m.buttons('試合別')[0].dispatch('click');
+  assert.deepEqual(texts(withClass(m.host, 'mv-part-label')), ['架空前半', '架空後半']);
+  assert.deepEqual(m.calls, { read: 1, link: 0, thumb: 0 });
+});
+
+test('empty catalog shows the received count of zero', async () => {
+  const m = mount([]);
+  await m.view.open();
+  assert.equal(withClass(m.host, 'mv-status')[0].textContent, '動画 全0本');
+});
+
 test('direct field validation: strict canonical watch URL and same-id mqdefault only',()=>{
   const v=vid(1);
   assert.equal(dui.directVideoId(W(v)),v);
@@ -138,6 +258,7 @@ test('legacy rows without additive fields keep click-time getLink',async()=>{
 
 test('filters, logout, close and late reads clear direct URL-bearing DOM',async()=>{
   const m=mount(directRows(51));await m.view.open();
+  m.buttons('試合別')[0].dispatch('click');
   const tSelect=m.host.all(n=>n.name==='matchVideosTournament')[0];
   tSelect.value='t0';tSelect.dispatch('change');expandAll(m);
   const inCup0=directRows(51).filter(r=>r.tournamentId==='fixture-cup-0').length;

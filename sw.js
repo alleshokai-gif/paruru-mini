@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261209-kaz-work-quarantine-v1");
+importScripts("./build.js?v=v20261214-match-video-modes-v1");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;

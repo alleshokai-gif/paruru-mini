@@ -189,12 +189,26 @@
     };
   }
 
+  function videoOrder(title) {
+    const circled = /[①-⑳]/.exec(title);
+    const trailing = /([0-9]+)$/.exec(title);
+    return {
+      number: circled ? circled[0].charCodeAt(0) - '①'.charCodeAt(0) + 1 : trailing ? Number(trailing[1]) : Infinity,
+      half: title.includes('前半') ? 0 : title.includes('後半') ? 1 : 2
+    };
+  }
+
+  function compareVideos(a, b) {
+    return a.videoOrder.number - b.videoOrder.number || a.videoOrder.half - b.videoOrder.half || a.order - b.order;
+  }
+
   /** Reads whitelisted display-metadata keys plus the optional compact-mode link/image fields. */
   function normalizeItem(raw, order) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     const id = cleanId(raw.id);
     if (!id) return null;
     const d = directFields(raw);
+    const title = typeof raw.partLabel === 'string' ? raw.partLabel : raw.title;
     return Object.freeze({
       direct: d.direct,
       watchUrl: d.watchUrl,
@@ -206,8 +220,9 @@
       matchId: cleanId(raw.matchId),
       tournamentLabel: cleanText(raw.tournamentLabel, LIMITS.tournamentLabel),
       matchLabel: cleanText(raw.matchLabel, LIMITS.matchLabel),
-      partLabel: cleanText(raw.partLabel, LIMITS.partLabel),
-      matchDate: parseMatchDate(raw.matchDate),   // never derived from postedAt
+      partLabel: cleanText(title, LIMITS.partLabel),
+      videoOrder: videoOrder(typeof title === 'string' ? title.trimEnd() : ''),
+      matchDate: parseMatchDate(raw.matchDate) || parseMatchDate(raw.playedOn),   // never derived from postedAt
       postedAt: parsePostedAt(raw.postedAt)
     });
   }
@@ -233,7 +248,7 @@
       items.push(item);
     }
     if (raw.length > scan) truncated = true;
-    return { items: items, invalidCount: invalidCount, truncated: truncated };
+    return { items: items, receivedCount: raw.length, invalidCount: invalidCount, truncated: truncated };
   }
 
   function weakestStatus(parts) {
@@ -242,12 +257,14 @@
     return STATUS_BY_RANK[rank];
   }
 
+  function newestFirst(a, b) {
+    if (a === b) return 0;
+    return (a ?? '') < (b ?? '') ? 1 : -1;
+  }
+
   function sortCards(cards) {
     cards.sort(function (a, b) {
-      if (a.date && b.date && a.date !== b.date) return a.date < b.date ? -1 : 1;
-      if (a.date && !b.date) return -1;
-      if (!a.date && b.date) return 1;
-      return a.first - b.first;
+      return newestFirst(a.date, b.date) || a.first - b.first;
     });
   }
 
@@ -255,6 +272,19 @@
     // One upload = one card. Keyed by the item's own opaque id; never merged by label/date.
     return { kind: 'single', key: 'i:' + it.id, label: it.matchLabel, parts: [it], first: it.order,
       date: it.matchDate, dateConflict: false, status: it.status };
+  }
+
+  function buildDaySections(items) {
+    const ordered = items.slice().sort(function (a, b) {
+      return newestFirst(a.matchDate, b.matchDate) || (a.matchDate ? compareVideos(a, b) : a.order - b.order);
+    });
+    const days = new Map();
+    for (const item of ordered) {
+      const date = item.matchDate;
+      if (!days.has(date)) days.set(date, { title: date ? date.replace(/-/g, '/') : '日付不明', cards: [] });
+      days.get(date).cards.push(single(item));
+    }
+    return Array.from(days.values());
   }
 
   function disambiguate(list, labelOf, suffixOf) {
@@ -310,6 +340,7 @@
         m.status = weakestStatus(m.parts);
         const named = m.parts.find(function (p) { return p.matchLabel; });
         m.label = named ? named.matchLabel : '試合名未設定';
+        m.parts.sort(compareVideos);
       }
       sortCards(t.cards);
       sortCards(t.matches);
@@ -318,9 +349,12 @@
       });
       delete t.matchMap;
     }
+    tournaments.sort(function (a, b) {
+      return newestFirst(a.matches[0]?.date ?? null, b.matches[0]?.date ?? null);
+    });
     sortCards(unassigned);
     disambiguate(tournaments, function (t) { return t.label; }, function (_t, n) { return String(n); });
-    return { tournaments: tournaments, unassigned: unassigned, videoCount: items.length };
+    return { tournaments: tournaments, unassigned: unassigned, days: buildDaySections(items), videoCount: items.length };
   }
 
   function readBlobHead(blob) {
@@ -389,6 +423,7 @@
     let isOpen = false, destroyed = false, loading = false;
     let seq = 0, viewState = 'closed', currentLoad = null;
     let catalog = null, meta = null;
+    let byMatch = false;
     // Selection (memory only). selT: {type:'all'} | {type:'t', id} | {type:'u'}
     // selM: {type:'all'} | {type:'m', id} | {type:'x'} (match-unconfirmed uploads)
     let selT = { type: 'all' }, selM = { type: 'all' };
@@ -451,11 +486,17 @@
     const header = el('div', 'view-header mv-header');
     if (onBack) header.append(button('戻る', 'secondary-button mv-back', function () { onBack(); }));
     header.append(el('h1', 'mv-title', '試合動画'));
-    const lead = el('p', 'mv-lead', '大会・試合ごとに動画を探せます。動画はYouTubeで開きます。');
+    const lead = el('p', 'mv-lead', '動画はYouTubeで開きます。');
 
     const panel = el('div', 'mv-panel');
     const controls = el('div', 'mv-controls');
     controls.hidden = true;
+    const modes = el('div', 'mv-modes');
+    modes.setAttribute('role', 'group');
+    modes.setAttribute('aria-label', '動画の表示順');
+    const dateModeBtn = button('時系列', 'mv-button', function () { setMode(false); });
+    const matchModeBtn = button('試合別', 'mv-button', function () { setMode(true); });
+    modes.append(dateModeBtn, matchModeBtn);
     const tField = el('label', 'mv-field');
     const tSelect = el('select', 'mv-select');
     tSelect.name = 'matchVideosTournament';
@@ -465,7 +506,7 @@
     mSelect.name = 'matchVideosMatch';
     mField.append(el('span', 'mv-field-label', '試合'), mSelect);
     const reloadBtn = button('再読み込み', 'mv-button mv-reload', function () { reload(); });
-    controls.append(tField, mField, reloadBtn);
+    controls.append(modes, tField, mField, reloadBtn);
 
     const status = el('p', 'mv-status');
     status.setAttribute('role', 'status');
@@ -477,7 +518,7 @@
     host.append(wrap);
 
     tSelect.addEventListener('change', function () {
-      if (destroyed || !catalog) return;
+      if (destroyed || !catalog || !byMatch) return;
       const v = tSelect.value;
       const m = /^t(\d+)$/.exec(v);
       const t = m ? catalog.tournaments[Number(m[1])] : null;
@@ -489,7 +530,7 @@
       filterRerender();
     });
     mSelect.addEventListener('change', function () {
-      if (destroyed || !catalog) return;
+      if (destroyed || !catalog || !byMatch) return;
       const t = currentTournament();
       const v = mSelect.value;
       const m = /^m(\d+)$/.exec(v);
@@ -541,7 +582,7 @@
       'not-configured': { icon: '－', title: '試合動画は未接続です', text: '動画の配信元との接続がまだ設定されていないため、表示できません。' },
       error: { icon: '!', title: '試合動画を読み込めませんでした', text: '通信状況を確認して、もう一度お試しください。' },
       invalid: { icon: '!', title: '試合動画を読み込めませんでした', text: '受け取ったデータの形式を確認できませんでした。時間をおいてもう一度お試しください。' },
-      empty: { icon: '▶', title: 'まだ試合動画がありません', text: '動画が登録されると、大会・試合ごとにここへ表示されます。' }
+      empty: { icon: '▶', title: 'まだ試合動画がありません', text: '動画が登録されると、ここに表示されます。' }
     };
 
     function showState(kind) {
@@ -590,6 +631,7 @@
       session = code === 'FORBIDDEN' ? { authenticated: true, allowed: false } : { authenticated: false, allowed: false };
       resetData();
       resetSelection();
+      byMatch = false;
       showState(code === 'FORBIDDEN' ? 'forbidden' : 'signed-out');
     }
 
@@ -622,9 +664,11 @@
       try { normalized = normalizePayload(payload); } catch (_) { showState('invalid'); return; }
       payload = null;
       catalog = buildCatalog(normalized.items);
-      meta = { invalidCount: normalized.invalidCount, truncated: normalized.truncated };
+      meta = { receivedCount: normalized.receivedCount, invalidCount: normalized.invalidCount, truncated: normalized.truncated };
       if (!catalog.videoCount) {
         showState('empty');
+        status.className = 'mv-status';
+        status.textContent = '動画 全' + meta.receivedCount + '本';
         renderNotices();
         return;
       }
@@ -695,8 +739,14 @@
     }
 
     function filterRerender() {
-      clearLinks();
       revokeThumbs();
+      cardLimit = LIMITS.cardPage;
+      renderList(null);
+    }
+
+    function setMode(next) {
+      if (viewState !== 'ready' || byMatch === next) return;
+      byMatch = next;
       cardLimit = LIMITS.cardPage;
       renderList(null);
     }
@@ -713,6 +763,7 @@
     }
 
     function visibleSections() {
+      if (!byMatch) return catalog.days;
       const out = [];
       if (selT.type === 'u') {
         out.push({ unassigned: true, title: '大会未分類の動画', cards: catalog.unassigned });
@@ -723,7 +774,7 @@
         let cards = t.cards;
         if (selM.type === 'm') cards = t.cards.filter(function (c) { return c.kind === 'match' && c.id === selM.id; });
         else if (selM.type === 'x') cards = t.cards.filter(function (c) { return c.kind === 'single'; });
-        out.push({ title: t.label, cards: cards });
+        out.push({ title: t.label, cards: cards, videoCount: t.videoCount });
         return out;
       }
       for (const tour of catalog.tournaments) out.push({ title: tour.label, cards: tour.cards });
@@ -733,11 +784,16 @@
 
     function renderList(focusIndex) {
       clearLinks();
+      thumbObserver?.disconnect();
+      visibleThumbs = new WeakMap();
       slots.clear();
+      dateModeBtn.setAttribute('aria-pressed', String(!byMatch));
+      matchModeBtn.setAttribute('aria-pressed', String(byMatch));
+      tField.hidden = mField.hidden = !byMatch;
       const frag = doc.createDocumentFragment();
       const sections = visibleSections();
       const cards = [];
-      let rendered = 0, totalCards = 0, matchCount = 0, singleCount = 0, videoCount = 0;
+      let rendered = 0, totalCards = 0, videoCount = 0;
 
       for (const sec of sections) {
         let secMatches = 0, secSingles = 0, secVideos = 0;
@@ -746,8 +802,6 @@
           secVideos += c.parts.length;
         }
         totalCards += sec.cards.length;
-        matchCount += secMatches;
-        singleCount += secSingles;
         videoCount += secVideos;
         if (rendered >= cardLimit || !sec.cards.length) continue;
 
@@ -755,19 +809,20 @@
         const head = el('div', 'mv-tournament-head');
         const metaBits = [];
         if (secMatches) metaBits.push('試合 ' + secMatches);
-        if (secSingles) metaBits.push('試合未確定 ' + secSingles + '本');
-        metaBits.push('動画 ' + secVideos + '本');
-        head.append(el('h2', 'mv-tournament-title', sec.title), el('p', 'mv-tournament-meta', metaBits.join(' · ')));
+        if (secSingles && !sec.unassigned) metaBits.push('試合未確定 ' + secSingles + '本');
+        metaBits.push('動画 ' + (sec.videoCount ?? secVideos) + '本');
+        head.append(el('h2', 'mv-tournament-title', sec.title));
+        if (byMatch) head.append(el('p', 'mv-tournament-meta', metaBits.join(' · ')));
         section.append(head);
         if (sec.unassigned) {
           section.append(el('p', 'mv-section-note', '大会がまだ確認されていない動画です。1本ずつ表示しています。'));
-        } else if (secSingles) {
+        } else if (byMatch && secSingles) {
           section.append(el('p', 'mv-section-note', '「試合未確定」の動画は、同じ試合か確認されていないため、名称や日付が同じでも1本ずつ表示しています。'));
         }
-        const grid = el('div', 'mv-match-grid');
+        const grid = byMatch ? el('div', 'mv-match-grid') : el('ul', 'mv-parts');
         for (const c of sec.cards) {
           if (rendered >= cardLimit) break;
-          const node = card(c, !!sec.unassigned);
+          const node = byMatch ? card(c, !!sec.unassigned) : chronologicalRow(c.parts[0]);
           grid.append(node);
           cards.push(node);
           rendered++;
@@ -787,17 +842,19 @@
 
       body.replaceChildren(frag);
 
-      const bits = [];
-      if (selT.type !== 'all') bits.push('表示中');
-      else bits.push('大会 ' + catalog.tournaments.length);
-      bits.push('試合 ' + matchCount);
-      if (singleCount) bits.push('試合未確定 ' + singleCount + '本');
-      bits.push('動画 ' + videoCount + '本');
       status.className = 'mv-status';
-      status.textContent = bits.join(' · ');
+      status.textContent = '動画 全' + meta.receivedCount + '本' +
+        (byMatch && selT.type !== 'all' ? ' · 絞り込み ' + videoCount + '本' : '');
       renderNotices();
 
       if (focusIndex !== null && cards[focusIndex]) cards[focusIndex].focus();
+    }
+
+    function chronologicalRow(p) {
+      const context = [p.tournamentLabel, p.matchLabel].filter(Boolean).join(' / ') || '未分類';
+      const row = partRow(p, p.order, { context: context, showContext: true });
+      row.tabIndex = -1;
+      return row;
     }
 
     function card(c, unassigned) {
@@ -809,7 +866,7 @@
         c.dateConflict ? '試合日 要確認' : formatMatchDate(c.date)));
       if (c.kind === 'single') metaRow.append(badge(unassigned ? '大会未確定' : '試合未確定', 'warn'));
       metaRow.append(statusBadge(c.status));
-      if (c.kind === 'match') metaRow.append(el('span', 'mv-match-count', '動画 ' + c.parts.length + '本'));
+      metaRow.append(el('span', 'mv-match-count', '動画 ' + c.parts.length + '本'));
       head.append(metaRow);
       if (c.kind === 'match') {
         head.append(el('h3', 'mv-match-title', c.label));
@@ -841,8 +898,12 @@
       text.append(labelLine);
       if (flags.showStatus) text.append(statusBadge(p.status));
       const metaBits = [];
-      if (flags.showDate) metaBits.push('試合日 ' + formatMatchDate(p.matchDate));
-      metaBits.push(formatPostedAt(p.postedAt));
+      if (flags.showContext) {
+        metaBits.push(flags.context);
+      } else {
+        if (flags.showDate) metaBits.push('試合日 ' + formatMatchDate(p.matchDate));
+        metaBits.push(formatPostedAt(p.postedAt));
+      }
       text.append(el('p', 'mv-part-meta', metaBits.join(' · ')));
       const action = el('div', 'mv-part-action');
       li.append(thumb, text, action);
@@ -1120,6 +1181,7 @@
       currentLoad = null;
       resetData();
       resetSelection();
+      byMatch = false;
       if (!isOpen) { setViewState('closed'); status.textContent = ''; return; }
       currentLoad = load();
     }

@@ -67,13 +67,19 @@
 .mv-button:disabled { opacity: .6; cursor: default; }
 .mv-button-primary { color: #fff; background: var(--mv-accent); border-color: var(--mv-accent); }
 .mv-button-primary:hover { background: var(--mv-accent-dark); }
+.mv-modes {
+  grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 3px; gap: 3px; background: var(--mv-accent-soft); border-radius: 12px;
+}
+.mv-modes .mv-button { padding: 0 6px; background: transparent; border-color: transparent; border-radius: 9px; }
+.mv-modes .mv-button[aria-pressed="true"] { color: #fff; background: var(--mv-accent-dark); }
 .mv-reload { width: 100%; }
 .mv-more { display: flex; width: 100%; margin: 16px 0 0; }
 
 .mv select:focus-visible, .mv button:focus-visible, .mv a:focus-visible {
   outline: 3px solid var(--mv-accent); outline-offset: 2px;
 }
-.mv-match:focus { outline: 3px solid var(--mv-accent); outline-offset: 2px; }
+.mv-match:focus, .mv-part:focus { outline: 3px solid var(--mv-accent); outline-offset: 2px; }
 
 /* Status + notices */
 .mv .mv-status { margin: 12px 2px 0; color: var(--mv-muted); font-size: .86rem; line-height: 1.5; }
