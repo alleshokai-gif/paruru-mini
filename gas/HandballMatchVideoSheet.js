@@ -1,8 +1,10 @@
 // kaz-context#540: the private family Google Sheet is the single canonical video list.
-// Read-only here. Rows are mapped into the existing catalog schema and validated by
+// PALURU only reads it; family agents (くろべー/ぷるる) edit the Sheet directly with their
+// existing Sheets access. Rows are mapped into the existing catalog schema and validated by
 // handballVideoCatalog_, so the UI and its three views keep the same payload.
+// Columns are read by header name (order-independent, extra columns ignored).
 // Never put real rows, sheet IDs or video IDs in Git.
-const HANDBALL_VIDEO_SHEET_PROPERTY = 'HANDBALL_VIDEO_SHEET_ID';
+const HANDBALL_VIDEO_SHEET_TITLE = 'PALURU ハンドボール動画リスト';
 const HANDBALL_VIDEO_SHEET_NAME = '動画';
 const HANDBALL_VIDEO_SHEET_HEADERS = Object.freeze(['動画ID', 'URL', 'タイトル', '試合日', '大会', '対戦相手', '注記', '既存ID']);
 const HANDBALL_VIDEO_SHEET_MIME = 'application/vnd.google-apps.spreadsheet';
@@ -66,11 +68,19 @@ function handballVideoSheetItem_(cells) {
 // Pure: sheet values (header + rows) -> validated config. Bad or duplicate rows are
 // isolated and counted, never silently turning the whole list into an error or empty.
 function handballVideoSheetConfig_(values, homeId) {
-  if (!Array.isArray(values) || !values.length
-      || HANDBALL_VIDEO_SHEET_HEADERS.some(function(name, index) { return String(values[0][index]).trim() !== name; })) {
-    throw handballVideoError_('CONFIGURATION_ERROR');
-  }
-  const rows = values.slice(1).filter(function(cells) {
+  if (!Array.isArray(values) || !values.length || !Array.isArray(values[0])) throw handballVideoError_('CONFIGURATION_ERROR');
+  // Header-name based: 動画ID and タイトル are required, other known columns optional,
+  // duplicate known headers are ambiguous; unknown extra columns are ignored.
+  const header = values[0].map(function(cell) { return String(cell === undefined || cell === null ? '' : cell).trim(); });
+  const positions = HANDBALL_VIDEO_SHEET_HEADERS.map(function(name) {
+    const first = header.indexOf(name);
+    if (first >= 0 && header.indexOf(name, first + 1) >= 0) throw handballVideoError_('CONFIGURATION_ERROR');
+    return first;
+  });
+  if (positions[0] < 0 || positions[2] < 0) throw handballVideoError_('CONFIGURATION_ERROR');
+  const rows = values.slice(1).map(function(cells) {
+    return positions.map(function(position) { return position < 0 ? '' : cells[position]; });
+  }).filter(function(cells) {
     return cells.some(function(cell) { return String(cell === undefined || cell === null ? '' : cell).trim() !== ''; });
   });
   if (rows.length > HANDBALL_VIDEO_MAX_ITEMS) throw handballVideoError_('CONFIGURATION_ERROR');
@@ -99,7 +109,7 @@ function handballVideoSheetConfig_(values, homeId) {
 }
 
 function handballVideoOpenSheet_(sheetId) {
-  // No folder scan, search, shortcut resolution or ACL writes; private file only.
+  // Private, non-trashed native Sheet only; no shortcut resolution or ACL writes.
   const file = DriveApp.getFileById(handballVideoSheetId_(sheetId));
   if (file.isTrashed() || file.getSharingAccess() !== DriveApp.Access.PRIVATE
       || file.getMimeType() !== HANDBALL_VIDEO_SHEET_MIME) throw handballVideoError_('CONFIGURATION_ERROR');
@@ -108,13 +118,32 @@ function handballVideoOpenSheet_(sheetId) {
   return sheet;
 }
 
+// The Sheet lives in the same private family folder as the legacy JSON, whose ID is the
+// existing Script Property (no new property to set). Exact title only, no recursion or
+// Drive-wide search; more than one candidate is ambiguous and fails closed.
+// null = the Sheet has not been created yet (legacy JSON stays the source until then).
+function handballVideoFindSheetId_(legacyFile) {
+  const parents = legacyFile.getParents();
+  if (!parents.hasNext()) return null;
+  const folder = parents.next();
+  if (parents.hasNext()) throw handballVideoError_('CONFIGURATION_ERROR');
+  const files = folder.getFilesByName(HANDBALL_VIDEO_SHEET_TITLE);
+  const ids = [];
+  while (files.hasNext()) {
+    const file = files.next();
+    if (!file.isTrashed() && file.getMimeType() === HANDBALL_VIDEO_SHEET_MIME) ids.push(file.getId());
+    if (ids.length > 1) throw handballVideoError_('CONFIGURATION_ERROR');
+  }
+  return ids.length ? ids[0] : null;
+}
+
 function handballVideoLoadSheetCatalog_(sheetId, homeId) {
   let result;
   try {
     const sheet = handballVideoOpenSheet_(sheetId);
-    const lastRow = sheet.getLastRow();
-    if (lastRow < 1 || lastRow > HANDBALL_VIDEO_MAX_ITEMS + 1) throw handballVideoError_('CONFIGURATION_ERROR');
-    result = handballVideoSheetConfig_(sheet.getRange(1, 1, lastRow, HANDBALL_VIDEO_SHEET_HEADERS.length).getDisplayValues(), homeId);
+    const lastRow = sheet.getLastRow(), lastColumn = sheet.getLastColumn();
+    if (lastRow < 1 || lastRow > HANDBALL_VIDEO_MAX_ITEMS + 1 || lastColumn < 1 || lastColumn > 30) throw handballVideoError_('CONFIGURATION_ERROR');
+    result = handballVideoSheetConfig_(sheet.getRange(1, 1, lastRow, lastColumn).getDisplayValues(), homeId);
   } catch (error) {
     if (error && error.code === 'CONFIGURATION_ERROR') throw error;
     throw handballVideoError_('SERVICE_UNAVAILABLE');

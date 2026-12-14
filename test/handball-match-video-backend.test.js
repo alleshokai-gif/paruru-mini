@@ -38,14 +38,13 @@ function fixture(options = {}) {
       if (state.failure === 'property') throw fail('untrusted-private-error');
       if (key === 'HANDBALL_VIDEO_READERS_JSON') throw fail('OLD_GALLERY_GRANT_MUST_NOT_BE_READ');
       if (key === 'PALURU_HOME_ID') throw fail('NONEXISTENT_LEGACY_HOME_MUST_NOT_BE_READ');
-      if (key === 'HANDBALL_VIDEO_SHEET_ID') return state.sheetId === undefined ? null : state.sheetId;
       return state.fileId;
     }})},
     DriveApp: {Access:{PRIVATE:'PRIVATE'}, getFileById: fileId => {
       state.fileReads.push(fileId);
       if (state.failure === 'drive') throw fail('untrusted-private-error');
       const bytes = Buffer.from(catalogText());
-      return {isTrashed:()=>!!state.trashed, getSharingAccess:()=>state.sharing, getMimeType:()=>state.fileMime,
+      return {getParents:()=>({hasNext:()=>false}), isTrashed:()=>!!state.trashed, getSharingAccess:()=>state.sharing, getMimeType:()=>state.fileMime,
         getSize:()=>state.fileSize === undefined ? bytes.length : state.fileSize,
         getBlob:()=>({getBytes:()=>state.blobBytes || [...bytes], getDataAsString:()=>bytes.toString('utf8')})};
     }},
@@ -177,7 +176,7 @@ test('v205 canonical loader works with no PALURU_HOME_ID or new Home property',(
     const {request,state}=fixture({realCanonicalHome:true,actor:{homeId:'fixture-home-a',memberUserId:'synthetic-'+role,role}});
     assert.equal(request('listHandballMatchVideos').success,true);
     assert.equal(state.homeFetches.length,1);
-    assert.deepEqual(state.propertyReads,['HANDBALL_VIDEO_SHEET_ID','HANDBALL_VIDEO_CATALOG_FILE_ID']);
+    assert.deepEqual(state.propertyReads,['HANDBALL_VIDEO_CATALOG_FILE_ID']);
     assert.deepEqual(state.logs,[]);
   }
 });
