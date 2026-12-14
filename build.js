@@ -1,2 +1,2 @@
-// Kaz OS Work quarantine display.
-globalThis.BUILD_ID = "v20261209-kaz-work-quarantine-v1";
+// PALURU match-video view modes.
+globalThis.BUILD_ID = "v20261214-match-video-modes-v2";

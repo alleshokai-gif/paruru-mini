@@ -48,7 +48,7 @@
 }
 .mv-field { display: grid; gap: 6px; min-width: 0; }
 .mv-field-label { font-size: .88rem; font-weight: 700; }
-.mv-select {
+.mv-select, .mv-search {
   display: block; width: 100%; min-width: 0; max-width: 100%; min-height: 48px;
   padding: 0 12px; font-size: 16px; font-family: inherit; color: var(--mv-text);
   background: #fff; border: 1px solid #c6cce6; border-radius: 12px; text-overflow: ellipsis;
@@ -67,13 +67,19 @@
 .mv-button:disabled { opacity: .6; cursor: default; }
 .mv-button-primary { color: #fff; background: var(--mv-accent); border-color: var(--mv-accent); }
 .mv-button-primary:hover { background: var(--mv-accent-dark); }
+.mv-modes {
+  grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 3px; gap: 3px; background: var(--mv-accent-soft); border-radius: 12px;
+}
+.mv-modes .mv-button { padding: 0 6px; background: transparent; border-color: transparent; border-radius: 9px; }
+.mv-modes .mv-button[aria-pressed="true"] { color: #fff; background: var(--mv-accent-dark); }
 .mv-reload { width: 100%; }
 .mv-more { display: flex; width: 100%; margin: 16px 0 0; }
 
-.mv select:focus-visible, .mv button:focus-visible, .mv a:focus-visible {
+.mv input:focus-visible, .mv select:focus-visible, .mv button:focus-visible, .mv a:focus-visible {
   outline: 3px solid var(--mv-accent); outline-offset: 2px;
 }
-.mv-match:focus { outline: 3px solid var(--mv-accent); outline-offset: 2px; }
+.mv-match:focus, .mv-part:focus { outline: 3px solid var(--mv-accent); outline-offset: 2px; }
 
 /* Status + notices */
 .mv .mv-status { margin: 12px 2px 0; color: var(--mv-muted); font-size: .86rem; line-height: 1.5; }
@@ -150,6 +156,7 @@
 }
 .mv-badge-ok { color: var(--mv-ok); background: var(--mv-ok-soft); border-color: #b9dcc8; }
 .mv-badge-warn { color: var(--mv-warn); background: var(--mv-warn-soft); border-color: var(--mv-warn-line); }
+.mv-opponent-note { max-width: 100%; white-space: normal; }
 
 /* Video parts: thumb | text, action below (full width) */
 .mv-parts { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
@@ -192,6 +199,7 @@
 /* Tablet / PC */
 @media (min-width: 720px) {
   .mv-controls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; padding: 14px 16px; }
+  .mv-opponent-search { grid-column: span 2; }
   .mv-reload { width: auto; }
   .mv-match-grid, .mv-skeletons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mv-more { width: auto; min-width: 240px; margin: 16px auto 0; }
