@@ -1,0 +1,123 @@
+// kaz-context#540: the private family Google Sheet is the single canonical video list.
+// Read-only here. Rows are mapped into the existing catalog schema and validated by
+// handballVideoCatalog_, so the UI and its three views keep the same payload.
+// Never put real rows, sheet IDs or video IDs in Git.
+const HANDBALL_VIDEO_SHEET_PROPERTY = 'HANDBALL_VIDEO_SHEET_ID';
+const HANDBALL_VIDEO_SHEET_NAME = '動画';
+const HANDBALL_VIDEO_SHEET_HEADERS = Object.freeze(['動画ID', 'URL', 'タイトル', '試合日', '大会', '対戦相手', '注記', '既存ID']);
+const HANDBALL_VIDEO_SHEET_MIME = 'application/vnd.google-apps.spreadsheet';
+const HANDBALL_VIDEO_UNSET_TOURNAMENT = '大会未設定';
+const HANDBALL_VIDEO_INTRA_SQUAD = '紅白戦';
+
+function handballVideoMd5Hex_(text) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text, Utilities.Charset.UTF_8)
+    .map(function(value) { return ('0' + (value & 255).toString(16)).slice(-2); }).join('');
+}
+
+function handballVideoSheetId_(value) {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{20,128}$/.test(value)) throw handballVideoError_('CONFIGURATION_ERROR');
+  return value;
+}
+
+// Plain cell text: trimmed, no formula prefix (formula injection), bounded.
+function handballVideoCell_(value, maxLength) {
+  const text = String(value === undefined || value === null ? '' : value).trim();
+  if (!text) return '';
+  if (/^[=+@]/.test(text) || Array.from(text).length > maxLength) throw handballVideoError_('CONFIGURATION_ERROR');
+  return handballVideoText_(text, maxLength);
+}
+
+function handballVideoSheetDate_(value) {
+  const text = String(value === undefined || value === null ? '' : value).trim();
+  if (!text) return '';
+  const match = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(text);
+  if (!match) throw handballVideoError_('CONFIGURATION_ERROR');
+  return handballVideoDate_(match[1] + '-' + ('0' + match[2]).slice(-2) + '-' + ('0' + match[3]).slice(-2));
+}
+
+// One sheet row (8 cells, header order) -> one catalog item. Throws CONFIGURATION_ERROR.
+function handballVideoSheetItem_(cells) {
+  if (!Array.isArray(cells) || cells.length < HANDBALL_VIDEO_SHEET_HEADERS.length) throw handballVideoError_('CONFIGURATION_ERROR');
+  const videoId = String(cells[0] === undefined || cells[0] === null ? '' : cells[0]).trim();
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) throw handballVideoError_('CONFIGURATION_ERROR');
+  const youtubeUrl = 'https://www.youtube.com/watch?v=' + videoId;
+  const url = String(cells[1] === undefined || cells[1] === null ? '' : cells[1]).trim();
+  if (url && handballVideoUrl_(url) !== youtubeUrl) throw handballVideoError_('CONFIGURATION_ERROR');
+  const title = handballVideoCell_(cells[2], 120);
+  if (!title) throw handballVideoError_('CONFIGURATION_ERROR');
+  const playedOn = handballVideoSheetDate_(cells[3]);
+  const opponent = handballVideoCell_(cells[5], 60);
+  const note = handballVideoCell_(cells[6], 40);
+  let tournamentLabel = handballVideoCell_(cells[4], 60) || null;
+  if (!tournamentLabel && opponent) tournamentLabel = HANDBALL_VIDEO_UNSET_TOURNAMENT;
+  const matchLabel = !opponent ? null
+    : (opponent === HANDBALL_VIDEO_INTRA_SQUAD ? opponent : 'vs' + opponent) + (note ? '（' + note + '）' : '');
+  const legacyId = String(cells[7] === undefined || cells[7] === null ? '' : cells[7]).trim();
+  if (legacyId && !handballVideoIdentifier_(legacyId, 'hv')) throw handballVideoError_('CONFIGURATION_ERROR');
+  return {
+    id: legacyId || 'hv_' + handballVideoMd5Hex_('mv540|v|' + videoId),
+    tournamentId: tournamentLabel === null ? null : 'ht_' + handballVideoMd5Hex_('mv540|t|' + tournamentLabel),
+    tournamentLabel: tournamentLabel,
+    matchId: matchLabel === null ? null : 'hm_' + handballVideoMd5Hex_('mv540|m|' + tournamentLabel + '|' + playedOn + '|' + matchLabel),
+    matchLabel: matchLabel, title: title, playedOn: playedOn, publishedOn: '', youtubeUrl: youtubeUrl,
+  };
+}
+
+// Pure: sheet values (header + rows) -> validated config. Bad or duplicate rows are
+// isolated and counted, never silently turning the whole list into an error or empty.
+function handballVideoSheetConfig_(values, homeId) {
+  if (!Array.isArray(values) || !values.length
+      || HANDBALL_VIDEO_SHEET_HEADERS.some(function(name, index) { return String(values[0][index]).trim() !== name; })) {
+    throw handballVideoError_('CONFIGURATION_ERROR');
+  }
+  const rows = values.slice(1).filter(function(cells) {
+    return cells.some(function(cell) { return String(cell === undefined || cell === null ? '' : cell).trim() !== ''; });
+  });
+  if (rows.length > HANDBALL_VIDEO_MAX_ITEMS) throw handballVideoError_('CONFIGURATION_ERROR');
+  const seenVideo = Object.create(null), seenId = Object.create(null);
+  const warnings = { invalidRows: 0, duplicateRows: 0 };
+  const items = [];
+  rows.forEach(function(cells) {
+    let item;
+    try {
+      item = handballVideoSheetItem_(cells);
+      handballVideoCatalog_({ schemaVersion: 1, revision: 'hc_' + '0'.repeat(32), homeBinding: 'configured_home', items: [item] }, homeId);
+    } catch (_) { warnings.invalidRows++; return; }
+    const videoId = item.youtubeUrl.slice(-11);
+    if (seenVideo[videoId] || seenId[item.id]) { warnings.duplicateRows++; return; }
+    seenVideo[videoId] = true; seenId[item.id] = true;
+    items.push(item);
+  });
+  // Newest match first; stable for equal dates (sheet order = video number order).
+  const ordered = items.map(function(item, index) { return { item: item, index: index }; }).sort(function(a, b) {
+    if (a.item.playedOn !== b.item.playedOn) return a.item.playedOn < b.item.playedOn ? 1 : -1;
+    return a.index - b.index;
+  }).map(function(entry) { return entry.item; });
+  const config = { schemaVersion: 1, revision: 'hc_' + handballVideoMd5Hex_(JSON.stringify(ordered)),
+    homeBinding: 'configured_home', items: ordered };
+  return { config: config, warnings: warnings };
+}
+
+function handballVideoOpenSheet_(sheetId) {
+  // No folder scan, search, shortcut resolution or ACL writes; private file only.
+  const file = DriveApp.getFileById(handballVideoSheetId_(sheetId));
+  if (file.isTrashed() || file.getSharingAccess() !== DriveApp.Access.PRIVATE
+      || file.getMimeType() !== HANDBALL_VIDEO_SHEET_MIME) throw handballVideoError_('CONFIGURATION_ERROR');
+  const sheet = SpreadsheetApp.openById(sheetId).getSheetByName(HANDBALL_VIDEO_SHEET_NAME);
+  if (!sheet) throw handballVideoError_('CONFIGURATION_ERROR');
+  return sheet;
+}
+
+function handballVideoLoadSheetCatalog_(sheetId, homeId) {
+  let result;
+  try {
+    const sheet = handballVideoOpenSheet_(sheetId);
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 1 || lastRow > HANDBALL_VIDEO_MAX_ITEMS + 1) throw handballVideoError_('CONFIGURATION_ERROR');
+    result = handballVideoSheetConfig_(sheet.getRange(1, 1, lastRow, HANDBALL_VIDEO_SHEET_HEADERS.length).getDisplayValues(), homeId);
+  } catch (error) {
+    if (error && error.code === 'CONFIGURATION_ERROR') throw error;
+    throw handballVideoError_('SERVICE_UNAVAILABLE');
+  }
+  return { revision: result.config.revision, items: handballVideoCatalog_(result.config, homeId), warnings: result.warnings };
+}

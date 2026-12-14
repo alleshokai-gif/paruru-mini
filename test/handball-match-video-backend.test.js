@@ -38,6 +38,7 @@ function fixture(options = {}) {
       if (state.failure === 'property') throw fail('untrusted-private-error');
       if (key === 'HANDBALL_VIDEO_READERS_JSON') throw fail('OLD_GALLERY_GRANT_MUST_NOT_BE_READ');
       if (key === 'PALURU_HOME_ID') throw fail('NONEXISTENT_LEGACY_HOME_MUST_NOT_BE_READ');
+      if (key === 'HANDBALL_VIDEO_SHEET_ID') return state.sheetId === undefined ? null : state.sheetId;
       return state.fileId;
     }})},
     DriveApp: {Access:{PRIVATE:'PRIVATE'}, getFileById: fileId => {
@@ -83,7 +84,7 @@ function fixture(options = {}) {
     authorizeCapability_: (actor, capability) => {state.capabilities.push(capability); if (state.failure === 'capability') throw fail('FORBIDDEN');},
     firebaseAuthError_: fail, homeMembershipError_: fail,
   });
-  for (const name of ['gas/TransportDiagnostics.js', 'gas/Code.js', 'gas/AuthenticatedActorService.js', 'gas/HandballMatchVideoService.js']) vm.runInContext(source(name), context);
+  for (const name of ['gas/TransportDiagnostics.js', 'gas/Code.js', 'gas/AuthenticatedActorService.js', 'gas/HandballMatchVideoService.js', 'gas/HandballMatchVideoSheet.js']) vm.runInContext(source(name), context);
   if(options.realCanonicalHome)vm.runInContext(source('gas/InternalCalendarApi.js'),context);
   if(options.realRolePolicy){
     const roles=vm.createContext({});vm.runInContext(source('gas/HomeMembershipService.js'),roles);
@@ -176,7 +177,7 @@ test('v205 canonical loader works with no PALURU_HOME_ID or new Home property',(
     const {request,state}=fixture({realCanonicalHome:true,actor:{homeId:'fixture-home-a',memberUserId:'synthetic-'+role,role}});
     assert.equal(request('listHandballMatchVideos').success,true);
     assert.equal(state.homeFetches.length,1);
-    assert.deepEqual(state.propertyReads,['HANDBALL_VIDEO_CATALOG_FILE_ID']);
+    assert.deepEqual(state.propertyReads,['HANDBALL_VIDEO_SHEET_ID','HANDBALL_VIDEO_CATALOG_FILE_ID']);
     assert.deepEqual(state.logs,[]);
   }
 });

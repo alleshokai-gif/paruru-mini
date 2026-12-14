@@ -41,7 +41,9 @@ function handballMatchVideos_(body) {
         total: filtered.length, items: filtered.map(handballVideoDirectMetadata_),
         diagnostics: { actorMs: actorAt - startedAt, homeMs: homeAt - actorAt,
           catalogMs: Date.now() - homeAt, totalMs: Date.now() - startedAt,
-          authenticatedReads: 1, catalogReads: 1, mediaProviderCalls: 0 },
+          authenticatedReads: 1, catalogReads: 1, mediaProviderCalls: 0,
+          sheetInvalidRows: catalog.warnings ? catalog.warnings.invalidRows : 0,
+          sheetDuplicateRows: catalog.warnings ? catalog.warnings.duplicateRows : 0 },
       };
     } else {
       const row = rows.find(function(candidate) { return candidate.id === input.id; });
@@ -174,6 +176,12 @@ function handballVideoDate_(date) {
   return date;
 }
 function handballVideoLoadCatalog_(properties, homeId) {
+  // kaz-context#540: once the private Sheet is configured it is the only canonical
+  // source; the legacy JSON below is kept read-only as a backup and is never written.
+  let sheetId;
+  try { sheetId = properties.getProperty(HANDBALL_VIDEO_SHEET_PROPERTY); }
+  catch (_) { throw handballVideoError_('SERVICE_UNAVAILABLE'); }
+  if (sheetId) return handballVideoLoadSheetCatalog_(sheetId, homeId);
   let fileId;
   try { fileId = properties.getProperty('HANDBALL_VIDEO_CATALOG_FILE_ID'); }
   catch (_) { throw handballVideoError_('SERVICE_UNAVAILABLE'); }

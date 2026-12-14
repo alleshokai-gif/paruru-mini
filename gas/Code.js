@@ -159,6 +159,10 @@ function doPost(e) {
       return calendarContextInternal_(body, 'POST');
     }
 
+    if (action === 'handballVideoAppendInternal') {
+      return handballVideoAppendInternal_(body);
+    }
+
     if (action === 'weatherContextInternal') {
       return weatherContextInternal_(body, 'POST');
     }
