@@ -1,2 +1,2 @@
-// PALURU match-video view modes.
-globalThis.BUILD_ID = "v20261214-match-video-modes-v2";
+// PALURU match-video as an ordinary family page.
+globalThis.BUILD_ID = "v20261215-match-video-plain-v1";

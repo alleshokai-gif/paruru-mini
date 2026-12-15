@@ -465,10 +465,12 @@
     const getLink = typeof opts.getLink === 'function' ? opts.getLink : null;
     const readThumbnail = typeof opts.readThumbnail === 'function' ? opts.readThumbnail : null;
     const onBack = typeof opts.onBack === 'function' ? opts.onBack : null;
-    const onSignIn = typeof opts.onSignIn === 'function' ? opts.onSignIn : null;
     const URLApi = root.URL;
 
-    let session = { authenticated: false, allowed: false };
+    // Ordinary PALURU family page: the app's common lock screen and API handle
+    // access. This view has no sign-in/permission screens of its own; it only
+    // waits until PALURU hands it a reader (kaz-context#540).
+    let hasReader = false;
     let isOpen = false, destroyed = false, loading = false;
     let seq = 0, viewState = 'closed', currentLoad = null;
     let catalog = null, meta = null;
@@ -637,8 +639,6 @@
     function resetSelection() { selT = { type: 'all' }; selM = { type: 'all' }; }
 
     const STATES = {
-      'signed-out': { icon: '鍵', title: 'ログインが必要です', text: '試合動画を見るには、ログインしてください。' },
-      forbidden: { icon: '×', title: '閲覧権限がありません', text: 'このアカウントでは試合動画を表示できません。必要な場合は管理者にお問い合わせください。' },
       'not-configured': { icon: '－', title: '試合動画は未接続です', text: '動画の配信元との接続がまだ設定されていないため、表示できません。' },
       error: { icon: '!', title: '試合動画を読み込めませんでした', text: '通信状況を確認して、もう一度お試しください。' },
       invalid: { icon: '!', title: '試合動画を読み込めませんでした', text: '受け取ったデータの形式を確認できませんでした。時間をおいてもう一度お試しください。' },
@@ -660,9 +660,6 @@
       if ((kind === 'error' || kind === 'invalid') && read) {
         card.append(button('もう一度読み込む', 'mv-button mv-button-primary', function () { reload(); }));
       }
-      if (kind === 'signed-out' && onSignIn) {
-        card.append(button('ログインする', 'mv-button mv-button-primary', function () { onSignIn(); }));
-      }
       body.replaceChildren(card);
     }
 
@@ -678,28 +675,14 @@
     }
 
     function gate() {
-      if (!session.authenticated) { showState('signed-out'); return false; }
-      if (!session.allowed) { showState('forbidden'); return false; }
+      if (!hasReader) { showLoading(); return false; }  // PALURU is still restoring its session
       if (!read) { showState('not-configured'); return false; }
       return true;
     }
 
-    function loseSession(code) {
-      seq++;
-      loading = false;
-      currentLoad = null;
-      session = code === 'FORBIDDEN' ? { authenticated: true, allowed: false } : { authenticated: false, allowed: false };
-      resetData();
-      resetSelection();
-      mode = 'date';
-      opponentSearch.value = '';
-      showState(code === 'FORBIDDEN' ? 'forbidden' : 'signed-out');
-    }
-
     function handleReadError(err) {
       const code = errorCode(err);
-      if (code === 'UNAUTHENTICATED' || code === 'FORBIDDEN') loseSession(code);
-      else if (code === 'MATCH_VIDEOS_NOT_CONFIGURED') showState('not-configured');
+      if (code === 'MATCH_VIDEOS_NOT_CONFIGURED') showState('not-configured');
       else showState('error');
     }
 
@@ -1084,9 +1067,8 @@
         if (gen !== linkGen || destroyed || !isOpen) return;
         const code = errorCode(err);
         active = null;
-        if (code === 'UNAUTHENTICATED') { loseSession(code); return; }
         if (!ctx.slot.isConnected) return;
-        renderLinkIdle(ctx, true, code === 'FORBIDDEN' ? 'この動画を開く権限がありません。' : 'リンクを取得できませんでした。');
+        renderLinkIdle(ctx, true, 'リンクを取得できませんでした。');
         return;
       }
       if (gen !== linkGen || destroyed || !isOpen || !ctx.slot.isConnected) return;  // late: discard
@@ -1275,7 +1257,7 @@
     function setSession(next) {
       if (destroyed) return;
       const authenticated = !!(next && next.authenticated === true);
-      session = { authenticated: authenticated, allowed: authenticated && !!(next && next.allowed === true) };
+      hasReader = authenticated;
       seq++;
       loading = false;
       currentLoad = null;
