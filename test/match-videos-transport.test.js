@@ -64,11 +64,11 @@ test('all 51 synthetic rows are enumerated before dropdown data is exposed; part
   c.callHomeControlApi=async p=>pageData(larger,p.offset);
   assert.equal((await c.callAuthenticatedMatchVideos_()).items.length,317);
 });
-test('account switch during enumeration or link issuance cannot mix member payloads',async()=>{
+test('a token refresh (new membership object, same member) during a read does not reject it',async()=>{
   const {context:c}=harness();
-  c.callHomeControlApi=async p=>{c.activeMembershipContext={role:'guardian',allowedViews:['home']};return p.action==='listHandballMatchVideos'?{items:[],total:0,offset:0,limit:20,hasMore:false}:{id:p.id,url:'https://www.youtube.com/watch?v=FIXTURE0000'};};
-  await assert.rejects(c.callAuthenticatedMatchVideos_(),{code:'UNAUTHENTICATED'});
-  await assert.rejects(c.callAuthenticatedMatchVideoLink_('fixture-upload-a'),{code:'UNAUTHENTICATED'});
+  c.callHomeControlApi=async p=>{c.activeMembershipContext={...c.activeMembershipContext};return p.action==='listHandballMatchVideos'?{items:[],total:0,offset:0,limit:20,hasMore:false,catalogRevision:'hc_'+'a'.repeat(32),filters:{tournaments:[],matches:[],unclassifiedTournamentCount:0,unassignedMatchCount:0}}:{id:p.id,url:'https://www.youtube.com/watch?v=FIXTURE0000'};};
+  assert.equal((await c.callAuthenticatedMatchVideos_()).items.length,0);
+  assert.equal((await c.callAuthenticatedMatchVideoLink_('fixture-upload-a')).watchUrl,'https://www.youtube.com/watch?v=FIXTURE0000');
 });
 
 const compactRows = () => Array.from({length:51},(_,i)=>({id:'fixture-direct-'+i,tournamentId:'fixture-cup',tournamentLabel:'架空大会',

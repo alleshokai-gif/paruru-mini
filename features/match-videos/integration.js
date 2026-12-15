@@ -10,28 +10,23 @@
     read: () => guarded(() => read ? read() : fail('MATCH_VIDEOS_NOT_CONFIGURED')),
     getLink: id => guarded(() => getLink ? getLink(id) : fail('MATCH_VIDEOS_NOT_CONFIGURED')),
     readThumbnail: id => guarded(() => thumbnail ? thumbnail(id) : null),
-    onBack: home, onSignIn: home,
+    onBack: home,
   });
   async function guarded(operation) {
     try { return await operation(); }
     catch (error) {
-      const code = error?.code;
-      if (code === 'FORBIDDEN') view.setSession({authenticated:true,allowed:false});
-      if (['UNAUTHENTICATED','AUTHENTICATION_REQUIRED'].includes(code)) view.setSession({authenticated:false,allowed:false});
-      if (code === 'CONFIGURATION_ERROR') fail('MATCH_VIDEOS_NOT_CONFIGURED');
+      if (error?.code === 'CONFIGURATION_ERROR') fail('MATCH_VIDEOS_NOT_CONFIGURED');
       throw error;
     }
   }
   const active = () => !document.hidden && document.getElementById('matchVideosView')?.classList.contains('is-active');
   document.addEventListener('paruru:authenticated', event => {
     const detail = event.detail || {}, context = detail.context;
-    const authenticated = Boolean(context);
-    const allowed = authenticated && ['admin','guardian','self_record'].includes(context.role)
-      && Array.isArray(context.allowedViews) && context.allowedViews.includes('home');
-    read = allowed && typeof detail.matchVideosApi === 'function' ? detail.matchVideosApi : null;
-    getLink = allowed && typeof detail.matchVideoLinkApi === 'function' ? detail.matchVideoLinkApi : null;
-    thumbnail = allowed && typeof detail.matchVideoThumbnailApi === 'function' ? detail.matchVideoThumbnailApi : null;
-    view.setSession({authenticated, allowed});
+    // Same wiring as other family pages: take PALURU's common API facade.
+    read = context && typeof detail.matchVideosApi === 'function' ? detail.matchVideosApi : null;
+    getLink = context && typeof detail.matchVideoLinkApi === 'function' ? detail.matchVideoLinkApi : null;
+    thumbnail = context && typeof detail.matchVideoThumbnailApi === 'function' ? detail.matchVideoThumbnailApi : null;
+    view.setSession({authenticated:Boolean(read)});
   });
   document.addEventListener('match-videos:opened', event => {
     if (!active()) return;

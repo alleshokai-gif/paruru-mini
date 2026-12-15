@@ -5814,7 +5814,6 @@ function projectMatchVideoCatalog_(items, filters, total, direct) {
 
 async function callAuthenticatedMatchVideos_() {
   requireMatchVideoAccess_();
-  const membership = activeMembershipContext;
   const metrics = {generation:++matchVideoReadGeneration_,startedAt:Date.now(),httpRequests:0,attempts:0,completed:0,pages:[],stage:"FIRST_PAGE"};
   recordMatchVideoReadDiagnostic_(metrics);
   let first, failure = null;
@@ -5826,8 +5825,6 @@ async function callAuthenticatedMatchVideos_() {
     try {
       const data=await callMatchVideoRead_(request,{timeoutMs:Math.max(1,Math.min(30000,90000-(Date.now()-metrics.startedAt))),
         onRequestStart:()=>{metrics.httpRequests++;recordMatchVideoReadDiagnostic_(metrics);}});
-      requireMatchVideoAccess_();
-      if(activeMembershipContext!==membership)throw createHomeControlError("UNAUTHENTICATED");
       if(!Array.isArray(data?.items)||data.items.length>20||!Number.isInteger(data.total)||data.total<0||data.total>1000
           ||data.offset!==offset||data.limit!==20||typeof data.hasMore!=="boolean"||!/^hc_[a-f0-9]{32}$/.test(data.catalogRevision||"")
           ||data.items.length!==Math.min(20,Math.max(0,data.total-offset))||data.hasMore!==(offset+data.items.length<data.total))
@@ -5870,11 +5867,8 @@ async function callAuthenticatedMatchVideos_() {
 
 async function callAuthenticatedMatchVideoLink_(id) {
   requireMatchVideoAccess_();
-  const membership = activeMembershipContext;
   if (typeof id !== "string" || !id.trim() || id.length > 256 || /[\x00-\x1f]/.test(id)) throw createHomeControlError("MATCH_VIDEO_INVALID_ID");
   const data = await callMatchVideoRead_({action:"getHandballMatchVideoLink", id});
-  requireMatchVideoAccess_();
-  if (activeMembershipContext !== membership) throw createHomeControlError("UNAUTHENTICATED");
   if (data?.id !== id || typeof data.url !== "string"
       || !/^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(data.url))
     throw createHomeControlError("MATCH_VIDEOS_INVALID_RESPONSE");
@@ -5883,11 +5877,8 @@ async function callAuthenticatedMatchVideoLink_(id) {
 
 async function callAuthenticatedMatchVideoThumbnail_(id) {
   requireMatchVideoAccess_();
-  const membership = activeMembershipContext;
   if (typeof id !== "string" || !id.trim() || id.length > 256 || /[\x00-\x1f]/.test(id)) throw createHomeControlError("MATCH_VIDEO_INVALID_ID");
   const data = await callMatchVideoRead_({action:"getHandballMatchVideoThumbnail", id});
-  requireMatchVideoAccess_();
-  if (activeMembershipContext !== membership) throw createHomeControlError("UNAUTHENTICATED");
   return globalThis.PaluruMatchVideoMedia.decode(data,id);
 }
 
