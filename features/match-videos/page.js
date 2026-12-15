@@ -290,6 +290,23 @@
   const RED_WHITE = '紅白戦';
   const UNKNOWN_OPPONENT = '対戦相手不明';
 
+  // Readings of opponent schools (grouping key -> hiragana) so the opponent list
+  // follows あいうえお order; kanji code order would not. Names only, no rows.
+  // Add a school here when a new opponent appears; unknown keys sort after these.
+  const OPPONENT_READINGS = Object.freeze({
+    '江戸川': 'えどがわ', '加藤学園': 'かとうがくえん', '関東第一': 'かんとうだいいち',
+    '佼成': 'こうせい', '越谷南': 'こしがやみなみ', '御殿場': 'ごてんば',
+    '埼玉栄': 'さいたまさかえ', '湘南工大': 'しょうなんこうだい', '聖光学院': 'せいこうがくいん',
+    '大成': 'たいせい', '桐光': 'とうこう', '日体荏原': 'にったいえばら',
+    '三郷北': 'みさときた', '武蔵村山五中': 'むさしむらやまごちゅう', '横浜創英': 'よこはまそうえい',
+    '早稲田実業': 'わせだじつぎょう'
+  });
+  const kanaCollator = typeof Intl !== 'undefined' && Intl.Collator ? new Intl.Collator('ja') : null;
+  function compareJa(a, b) { return kanaCollator ? kanaCollator.compare(a, b) : (a < b ? -1 : a > b ? 1 : 0); }
+  function opponentReading(key) {
+    return Object.prototype.hasOwnProperty.call(OPPONENT_READINGS, key) ? OPPONENT_READINGS[key] : null;
+  }
+
   function normalizeOpponentName(name) {
     return name.normalize('NFKC').trim().replace(/\s+/g, '');
   }
@@ -315,7 +332,7 @@
     for (const item of items) {
       const opponent = deriveOpponent(item.matchLabel);
       const id = opponent.kind + ':' + opponent.key;
-      if (!groups.has(id)) groups.set(id, { kind: opponent.kind, names: new Map(), cards: [] });
+      if (!groups.has(id)) groups.set(id, { id: id, key: opponent.key, kind: opponent.kind, names: new Map(), cards: [] });
       const group = groups.get(id);
       group.names.set(opponent.name, (group.names.get(opponent.name) || 0) + 1);
       group.cards.push({ ...single(item), note: opponent.note });
@@ -325,13 +342,17 @@
       group.cards.sort(function (a, b) {
         return newestFirst(a.date, b.date) || compareVideos(a.parts[0], b.parts[0]);
       });
-      return { title: title, kind: group.kind, cards: group.cards,
+      return { id: group.id, title: title, kind: group.kind, cards: group.cards,
+        reading: group.kind === 'school' ? opponentReading(group.key) : null,
         dates: Array.from(new Set(group.cards.map(function (c) { return c.date; }))),
         tournaments: Array.from(new Set(group.cards.map(function (c) { return c.parts[0].tournamentLabel; }).filter(Boolean))) };
     });
     const rank = { school: 0, 'red-white': 1, unknown: 2 };
+    // Schools in あいうえお order by reading (known readings first), then 紅白戦, 対戦相手不明.
     return sections.sort(function (a, b) {
-      return rank[a.kind] - rank[b.kind] || newestFirst(a.dates[0], b.dates[0]);
+      return rank[a.kind] - rank[b.kind]
+        || (a.reading === null) - (b.reading === null)
+        || compareJa(a.reading || a.title, b.reading || b.title);
     });
   }
 
@@ -557,11 +578,11 @@
     const mSelect = el('select', 'mv-select');
     mSelect.name = 'matchVideosMatch';
     mField.append(el('span', 'mv-field-label', '試合'), mSelect);
-    const searchField = el('label', 'mv-field mv-opponent-search');
-    const opponentSearch = el('input', 'mv-search');
-    opponentSearch.type = 'search';
-    opponentSearch.value = '';
-    searchField.append(el('span', 'mv-field-label', '学校名で検索'), opponentSearch);
+    const searchField = el('label', 'mv-field mv-opponent-field');
+    const opponentSelect = el('select', 'mv-select');
+    opponentSelect.name = 'matchVideosOpponent';
+    searchField.append(el('span', 'mv-field-label', '対戦相手'), opponentSelect);
+    let selO = '';
     const reloadBtn = button('再読み込み', 'mv-button mv-reload', function () { reload(); });
     controls.append(modes, tField, mField, searchField, reloadBtn);
 
@@ -597,8 +618,9 @@
       else selM = { type: 'all' };
       filterRerender();
     });
-    opponentSearch.addEventListener('input', function () {
+    opponentSelect.addEventListener('change', function () {
       if (viewState !== 'ready' || mode !== 'opponent') return;
+      selO = catalog.opponents.some(function (sec) { return sec.id === opponentSelect.value; }) ? opponentSelect.value : '';
       cardLimit = LIMITS.cardPage;
       renderList(null);
     });
@@ -779,7 +801,17 @@
       reloadBtn.disabled = false;
       fillTournamentOptions();
       fillMatchOptions();
+      fillOpponentOptions();
       renderList(null);
+    }
+
+    function fillOpponentOptions() {
+      opponentSelect.replaceChildren(option('すべての対戦相手（' + catalog.videoCount + '本）', ''));
+      for (const sec of catalog.opponents) {
+        opponentSelect.append(option(sec.title + '（' + sec.cards.length + '本）', sec.id));
+      }
+      if (!catalog.opponents.some(function (sec) { return sec.id === selO; })) selO = '';
+      opponentSelect.value = selO;
     }
 
     function filterRerender() {
@@ -814,10 +846,7 @@
     function visibleSections() {
       if (mode === 'date') return catalog.days;
       if (mode === 'opponent') {
-        const query = normalizeOpponentName(opponentSearch.value).toLowerCase();
-        return catalog.opponents.filter(function (sec) {
-          return normalizeOpponentName(sec.title).toLowerCase().includes(query);
-        });
+        return selO ? catalog.opponents.filter(function (sec) { return sec.id === selO; }) : catalog.opponents;
       }
       const out = [];
       if (selT.type === 'u') {
@@ -1248,7 +1277,7 @@
       currentLoad = null;
       resetData();
       resetSelection();
-      opponentSearch.value = '';
+      selO = '';
       setViewState('closed');
       status.className = 'mv-status';
       status.textContent = '';
@@ -1264,7 +1293,7 @@
       resetData();
       resetSelection();
       mode = 'date';
-      opponentSearch.value = '';
+      selO = '';
       if (!isOpen) { setViewState('closed'); status.textContent = ''; return; }
       currentLoad = load();
     }
@@ -1288,6 +1317,7 @@
     normalizePayload: normalizePayload,
     buildCatalog: buildCatalog,
     deriveOpponent: deriveOpponent,
+    opponentReading: opponentReading,
     safeWatchUrl: safeWatchUrl,
     linkFromResponse: linkFromResponse,
     directVideoId: directVideoId,

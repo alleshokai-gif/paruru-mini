@@ -239,7 +239,7 @@ test('opponent mode groups across dates and tournaments, with all videos counted
   assert.deepEqual(texts(withClass(m.host, 'mv-modes')[0].children), ['時系列', '試合別', '対戦相手別']);
   m.buttons('対戦相手別')[0].dispatch('click');
   assert.deepEqual(withClass(m.host, 'mv-modes')[0].children.map(b => b.attrs['aria-pressed']), ['false', 'false', 'true']);
-  assert.ok(m.host.all(n => n.tagName === 'SELECT').every(n => n.parentNode.hidden));
+  assert.ok(m.host.all(n => n.tagName === 'SELECT' && n.name !== 'matchVideosOpponent').every(n => n.parentNode.hidden));
   assert.deepEqual(texts(withClass(m.host, 'mv-tournament-title')), ['架空A高校', '架空B高等学校', '紅白戦', '対戦相手不明']);
   assert.deepEqual(texts(withClass(m.host, 'mv-tournament-meta')), [
     '動画 4本 · 12/13・10/12 · 架空大会新・架空大会旧',
@@ -252,39 +252,47 @@ test('opponent mode groups across dates and tournaments, with all videos counted
   assert.equal(withClass(m.host, 'mv-status')[0].textContent, '動画 全8本');
 });
 
-test('opponent search matches case and width variants, restores all groups, and uses the loaded catalog', async () => {
-  const m = mount(opponentFixture());
+test('opponent dropdown: all first, schools by reading, specials last; selection shows only that opponent newest first', async () => {
+  const items = opponentFixture();
+  const m = mount(items);
   await m.view.open();
-  const search = m.host.all(n => n.type === 'search')[0];
-  assert.equal(search.parentNode.textContent, '学校名で検索');
-  assert.equal(search.parentNode.hidden, true);
+  const select = m.host.all(n => n.name === 'matchVideosOpponent')[0];
+  assert.equal(select.parentNode.children[0].textContent, '対戦相手');
+  assert.equal(select.parentNode.hidden, true);
+  assert.equal(m.host.all(n => n.type === 'search').length, 0, 'no free-text search');
   m.buttons('対戦相手別')[0].dispatch('click');
-  assert.equal(search.parentNode.hidden, false);
-  const searchFor = value => { search.value = value; search.dispatch('input'); };
+  assert.equal(select.parentNode.hidden, false);
+  assert.deepEqual(texts(select.options), ['すべての対戦相手（8本）', '架空A高校（4本）', '架空B高等学校（1本）', '紅白戦（1本）', '対戦相手不明（2本）']);
   const headings = () => texts(withClass(m.host, 'mv-tournament-title'));
-  for (const query of ['　ａ　', 'a', 'Ａ 高校']) {
-    searchFor(query);
-    assert.deepEqual(headings(), ['架空A高校']);
-    assert.equal(m.anchors().length, 4);
-  }
-  searchFor('紅白');
+  const choose = i => { select.value = select.options[i].value; select.dispatch('change'); };
+  choose(1);
+  assert.deepEqual(headings(), ['架空A高校']);
+  assert.deepEqual(m.anchors().map(a => a.href), [3, 2, 1, 0].map(i => items[i].watchUrl), 'newest match first');
+  choose(3);
   assert.deepEqual(headings(), ['紅白戦']);
-  searchFor('不明');
+  choose(4);
   assert.deepEqual(headings(), ['対戦相手不明']);
-  searchFor('存在しない架空名');
-  assert.deepEqual(headings(), []);
-  assert.equal(withClass(m.host, 'mv-state')[0].textContent, '該当なし');
   assert.equal(withClass(m.host, 'mv-status')[0].textContent, '動画 全8本');
-  searchFor('');
+  choose(0);
   assert.equal(headings().length, 4);
   m.io.fire(m.slots());
   m.buttons('試合別')[0].dispatch('click');
-  assert.equal(search.parentNode.hidden, true);
+  assert.equal(select.parentNode.hidden, true);
   m.buttons('時系列')[0].dispatch('click');
   m.buttons('対戦相手別')[0].dispatch('click');
   assert.equal(m.anchors().length, 8);
   await tick();
   assert.deepEqual(m.calls, { read: 1, link: 0, thumb: 0 });
+});
+
+test('known opponent schools sort in あいうえお order by reading, not kanji code order', async () => {
+  const names = ['早稲田実業', '湘南工大', '越谷南', '御殿場', '佼成', '江戸川', '加藤学園', '関東第一', '横浜創英', '三郷北'];
+  for (const n of names) assert.match(ui.opponentReading(n), /^[ぁ-ゖー]+$/);
+  const items = names.map((n, i) => row('fixture-yomi-' + i, { matchLabel: 'vs' + n, matchDate: '2026-01-' + String(10 + i) }));
+  items.push(row('fixture-yomi-rw', { matchLabel: '紅白戦' }), row('fixture-yomi-new', { matchLabel: 'vs架空新規校' }), row('fixture-yomi-unk', { matchLabel: null }));
+  const order = [...ui.buildCatalog(ui.normalizePayload({ items }).items).opponents.map(o => o.title)];
+  assert.deepEqual(order, ['江戸川', '加藤学園', '関東第一', '佼成', '越谷南', '御殿場', '湘南工大', '三郷北', '横浜創英', '早稲田実業',
+    '架空新規校', '紅白戦', '対戦相手不明']);
 });
 
 test('pagination shows special group headings and keeps their videos reachable', async () => {

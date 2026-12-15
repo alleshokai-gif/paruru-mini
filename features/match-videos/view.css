@@ -1,4 +1,8 @@
-/* PALURU 試合動画 view. Scoped to #matchVideosView / .mv. Mobile first (390px). */
+/* PALURU 試合動画 view. Scoped to #matchVideosView / .mv. Mobile first (390px).
+   Layout follows the view's own width (container queries), not the browser
+   viewport: PALURU often renders this page in a ~430px column on a wide PC
+   screen (kaz-context#540). Without container-query support everything stays
+   in the single-column mobile layout. */
 #matchVideosView, #matchVideosRoot { min-width: 0; max-width: 100%; }
 
 .mv {
@@ -21,6 +25,7 @@
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
+  container: mv / inline-size;
 }
 .mv *, .mv *::before, .mv *::after { box-sizing: border-box; }
 .mv [hidden] { display: none !important; }
@@ -134,6 +139,7 @@
 
 /* Cards */
 .mv-match {
+  container: mv-card / inline-size;
   min-width: 0; padding: 12px; background: var(--mv-surface);
   border: 1px solid var(--mv-line); border-radius: 16px;
 }
@@ -196,22 +202,25 @@
   .mv-skeleton, .mv-thumb[data-thumb="loading"] { animation: none; }
 }
 
-/* Tablet / PC */
-@media (min-width: 720px) {
+/* Wider view (tablet / wide PALURU column). Match cards only get extra columns
+   when each column can stay at least 340px wide. */
+@container mv (min-width: 720px) {
   .mv-controls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; padding: 14px 16px; }
-  .mv-opponent-search { grid-column: span 2; }
+  .mv-opponent-field { grid-column: span 2; }
   .mv-reload { width: auto; }
-  .mv-match-grid, .mv-skeletons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mv-match-grid, .mv-skeletons { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
   .mv-more { width: auto; min-width: 240px; margin: 16px auto 0; }
   .mv-state { padding: 40px 24px; }
   .mv-state .mv-button { width: auto; min-width: 200px; }
   .mv-tournament { margin-top: 28px; }
 }
-@media (min-width: 1120px) {
-  .mv-match-grid, .mv-skeletons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .mv-thumb { width: 88px; height: 50px; }
-}
-@media (max-width: 360px) {
+@container mv (max-width: 360px) {
   .mv-thumb { width: 80px; height: 45px; }
   .mv-header h1 { font-size: 1.2rem; }
+}
+/* A card too narrow for thumbnail + title side by side stacks them instead of
+   squeezing the title into a one-character column. */
+@container mv-card (max-width: 240px) {
+  .mv-part { grid-template-columns: minmax(0, 1fr); }
+  .mv-part .mv-thumb { width: 100%; height: auto; aspect-ratio: 16 / 9; }
 }

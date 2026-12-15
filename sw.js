@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261215-match-video-plain-v1");
+importScripts("./build.js?v=v20261215-match-video-layout-v1");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
