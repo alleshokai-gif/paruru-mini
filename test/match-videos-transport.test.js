@@ -95,6 +95,17 @@ test('previous read cannot overwrite a newer read diagnostic',async()=>{
   waiting[1].resolve(pageData([]));await current;assert.equal(view.dataset.readError,'');assert.equal(view.dataset.readStage,'LEGACY_COMPLETE');
 });
 
+test('compact rows pass a confirmed hiragana opponent reading through and drop anything else',async()=>{
+  const {context:c}=harness(),rows=compactRows().map((r,i)=>({...r,opponentReading:i===0?'かくう':i===1?'カクウ':i===2?'<b>':null}));
+  c.callHomeControlApi=async()=>({...pageData(rows),linkCatalog:{format:'family-links-1',catalogRevision:REV,total:51,items:rows}});
+  const result=await c.callAuthenticatedMatchVideos_();
+  assert.equal(result.items.length,51);
+  assert.equal(result.items[0].opponentReading,'かくう');
+  assert.equal(Object.hasOwn(result.items[1],'opponentReading'),false);
+  assert.equal(Object.hasOwn(result.items[2],'opponentReading'),false);
+  assert.equal(Object.hasOwn(result.items[3],'opponentReading'),false);
+});
+
 test('one authenticated compact response gives all 51 direct rows, with no detail request',async()=>{
   const {context:c}=harness(),calls=[],rows=compactRows();
   c.callHomeControlApi=async(p,o)=>{calls.push(p);o.onRequestStart();const page=pageData(rows);return {...page,linkCatalog:{format:'family-links-1',catalogRevision:REV,total:51,items:rows}};};

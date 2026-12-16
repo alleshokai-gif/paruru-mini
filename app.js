@@ -5803,6 +5803,8 @@ function projectMatchVideoCatalog_(items, filters, total, direct) {
       const token = typeof item.watchUrl === "string" && /^https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})$/.exec(item.watchUrl);
       if (!token || item.thumbnailUrl !== "https://i.ytimg.com/vi/" + token[1] + "/mqdefault.jpg") invalid();
       row.watchUrl = item.watchUrl; row.thumbnailUrl = item.thumbnailUrl;
+      // Optional confirmed opponent reading from the private Sheet; anything else is dropped.
+      if (typeof item.opponentReading === "string" && /^[ぁ-ゖー]{1,40}$/.test(item.opponentReading)) row.opponentReading = item.opponentReading;
     }
     return row;
   });

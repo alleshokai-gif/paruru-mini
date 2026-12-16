@@ -1,2 +1,2 @@
-// PALURU match-video as an ordinary family page.
-globalThis.BUILD_ID = "v20261215-match-video-plain-v1";
+// PALURU match-video: content-width layout + Sheet-read opponent order.
+globalThis.BUILD_ID = "v20261216-match-video-reading-v1";

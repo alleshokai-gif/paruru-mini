@@ -34,11 +34,14 @@ function fixture(options = {}) {
       if (!sheets[id]) throw new Error('missing');
       return sheetFile(id);
     }},
-    SpreadsheetApp: {openById: id => ({getSheetByName: name => name !== '動画' ? null : {
-      getLastRow: () => sheets[id].length,
-      getLastColumn: () => Math.max(...sheets[id].map(r => r.length)),
-      getRange: (r, c, rows, cols) => ({getDisplayValues: () => sheets[id].slice(r - 1, r - 1 + rows)
-        .map(row => Array.from({length: cols}, (_, i) => row[c - 1 + i] === undefined ? '' : String(row[c - 1 + i])))}),
+    SpreadsheetApp: {openById: id => ({getSheetByName: name => {
+      const tab = name === '動画' ? sheets[id] : name === '対戦相手よみ' ? options.readingTab : undefined;
+      return !tab ? null : {
+        getLastRow: () => tab.length,
+        getLastColumn: () => Math.max(...tab.map(r => r.length)),
+        getRange: (r, c, rows, cols) => ({getDisplayValues: () => tab.slice(r - 1, r - 1 + rows)
+          .map(row => Array.from({length: cols}, (_, i) => row[c - 1 + i] === undefined ? '' : String(row[c - 1 + i])))}),
+      };
     }})},
     Utilities: {DigestAlgorithm: {MD5: 'md5'}, Charset: {UTF_8: 'utf8'},
       computeDigest: (alg, text) => [...crypto.createHash('md5').update(text, 'utf8').digest()].map(b => (b > 127 ? b - 256 : b))},
@@ -136,6 +139,30 @@ test('until the Sheet exists the legacy JSON backup is still served unchanged', 
     assert.equal(result.data.catalogRevision, 'hc_' + 'b'.repeat(32));
     assert.deepEqual(state.driveReads, ['fixture_legacy_json_file']);
   }
+});
+
+test('optional 対戦相手よみ tab attaches confirmed readings by opponent; others stay null and are counted', () => {
+  // Synthetic opponents and readings only.
+  const readingTab = [['よみ', '対戦相手', '備考'],
+    ['かくうひがし', '架空東高', ''],
+    ['かくうにし', '架空西高', ''], ['べつのよみ', '架空西高', ''],   // conflicting -> dropped
+    ['カクウキタ', '架空北高', ''],                                     // not hiragana -> invalid
+    ['', '', ''],
+  ];
+  const {list} = fixture({values: sampleSheet(), readingTab});
+  const data = list().data;
+  const byTitle = Object.fromEntries(data.linkCatalog.items.map(i => [i.title.replace('架空チーム ', ''), i.opponentReading]));
+  assert.equal(byTitle['練習試合 前半'], 'かくうひがし');
+  assert.equal(byTitle['練習試合 後半'], 'かくうひがし');
+  assert.equal(byTitle['練習試合'], null, 'conflicting readings are not guessed');
+  assert.equal(byTitle['大会なし'], null, 'invalid reading is not used');
+  assert.equal(byTitle['紅白戦'], null);
+  const d = data.linkCatalog.diagnostics;
+  assert.deepEqual([d.readingInvalidRows, d.readingConflicts, d.opponentsWithoutReading], [1, 1, 2]);
+  const without = fixture({values: sampleSheet()}).list().data;
+  assert.equal(without.linkCatalog.items.length, 7);
+  assert.ok(without.linkCatalog.items.every(i => i.opponentReading === null), 'no tab = no readings, list unchanged');
+  assert.notEqual(without.catalogRevision, data.catalogRevision, 'reading changes refresh the revision');
 });
 
 test('PALURU stays read-only: no writer, internal write route or new credential', () => {
