@@ -10,6 +10,43 @@ const HANDBALL_VIDEO_SHEET_HEADERS = Object.freeze(['動画ID', 'URL', 'タイ�
 const HANDBALL_VIDEO_SHEET_MIME = 'application/vnd.google-apps.spreadsheet';
 const HANDBALL_VIDEO_UNSET_TOURNAMENT = '大会未設定';
 const HANDBALL_VIDEO_INTRA_SQUAD = '紅白戦';
+// Optional tab in the same private Sheet: confirmed hiragana readings of opponents, so the
+// opponent list follows あいうえお order. One row per opponent (header 対戦相手 / よみ),
+// written by family agents like the video rows. Opponents without a confirmed reading are
+// never guessed; the UI lists them after the read ones.
+const HANDBALL_VIDEO_READING_SHEET_NAME = '対戦相手よみ';
+const HANDBALL_VIDEO_READING_HEADERS = Object.freeze(['対戦相手', 'よみ']);
+
+function handballVideoOpponentKey_(value) {
+  return String(value === undefined || value === null ? '' : value).normalize('NFKC').replace(/\s+/g, '');
+}
+
+// Pure: reading tab values -> { key: reading }. Invalid rows and conflicting duplicates
+// are dropped and counted; a missing or malformed tab only means "no readings".
+function handballVideoReadingMap_(values) {
+  const readings = Object.create(null), conflicts = Object.create(null);
+  const warnings = { readingInvalidRows: 0, readingConflicts: 0 };
+  if (!Array.isArray(values) || !values.length || !Array.isArray(values[0])) return { readings: readings, warnings: warnings };
+  const header = values[0].map(function(cell) { return String(cell === undefined || cell === null ? '' : cell).trim(); });
+  const positions = HANDBALL_VIDEO_READING_HEADERS.map(function(name) {
+    const first = header.indexOf(name);
+    return first >= 0 && header.indexOf(name, first + 1) < 0 ? first : -1;
+  });
+  if (positions[0] < 0 || positions[1] < 0) return { readings: readings, warnings: warnings };
+  values.slice(1, HANDBALL_VIDEO_MAX_ITEMS + 1).forEach(function(cells) {
+    const rawName = String(cells[positions[0]] === undefined || cells[positions[0]] === null ? '' : cells[positions[0]]).trim();
+    const reading = String(cells[positions[1]] === undefined || cells[positions[1]] === null ? '' : cells[positions[1]]).trim();
+    if (!rawName && !reading) return;
+    const key = handballVideoOpponentKey_(rawName);
+    if (!key || /^[=+@]/.test(rawName) || key.length > 60 || !/^[ぁ-ゖー]{1,40}$/.test(reading)) { warnings.readingInvalidRows++; return; }
+    if (conflicts[key]) return;
+    if (readings[key] !== undefined && readings[key] !== reading) {
+      delete readings[key]; conflicts[key] = true; warnings.readingConflicts++; return;
+    }
+    readings[key] = reading;
+  });
+  return { readings: readings, warnings: warnings };
+}
 
 function handballVideoMd5Hex_(text) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text, Utilities.Charset.UTF_8)
@@ -67,7 +104,7 @@ function handballVideoSheetItem_(cells) {
 
 // Pure: sheet values (header + rows) -> validated config. Bad or duplicate rows are
 // isolated and counted, never silently turning the whole list into an error or empty.
-function handballVideoSheetConfig_(values, homeId) {
+function handballVideoSheetConfig_(values, homeId, readingValues) {
   if (!Array.isArray(values) || !values.length || !Array.isArray(values[0])) throw handballVideoError_('CONFIGURATION_ERROR');
   // Header-name based: 動画ID and タイトル are required, other known columns optional,
   // duplicate known headers are ambiguous; unknown extra columns are ignored.
@@ -85,8 +122,11 @@ function handballVideoSheetConfig_(values, homeId) {
   });
   if (rows.length > HANDBALL_VIDEO_MAX_ITEMS) throw handballVideoError_('CONFIGURATION_ERROR');
   const seenVideo = Object.create(null), seenId = Object.create(null);
-  const warnings = { invalidRows: 0, duplicateRows: 0 };
-  const items = [];
+  const readingMap = handballVideoReadingMap_(readingValues);
+  const warnings = { invalidRows: 0, duplicateRows: 0,
+    readingInvalidRows: readingMap.warnings.readingInvalidRows, readingConflicts: readingMap.warnings.readingConflicts,
+    opponentsWithoutReading: 0 };
+  const items = [], opponentReadings = Object.create(null), unread = Object.create(null);
   rows.forEach(function(cells) {
     let item;
     try {
@@ -97,25 +137,32 @@ function handballVideoSheetConfig_(values, homeId) {
     if (seenVideo[videoId] || seenId[item.id]) { warnings.duplicateRows++; return; }
     seenVideo[videoId] = true; seenId[item.id] = true;
     items.push(item);
+    const opponentKey = handballVideoOpponentKey_(cells[5]);
+    if (!opponentKey || opponentKey === HANDBALL_VIDEO_INTRA_SQUAD) return;
+    if (readingMap.readings[opponentKey] !== undefined) opponentReadings[item.id] = readingMap.readings[opponentKey];
+    else unread[opponentKey] = true;
   });
+  warnings.opponentsWithoutReading = Object.keys(unread).length;
   // Newest match first; stable for equal dates (sheet order = video number order).
   const ordered = items.map(function(item, index) { return { item: item, index: index }; }).sort(function(a, b) {
     if (a.item.playedOn !== b.item.playedOn) return a.item.playedOn < b.item.playedOn ? 1 : -1;
     return a.index - b.index;
   }).map(function(entry) { return entry.item; });
-  const config = { schemaVersion: 1, revision: 'hc_' + handballVideoMd5Hex_(JSON.stringify(ordered)),
+  const readingList = ordered.map(function(item) { return opponentReadings[item.id] || null; });
+  const config = { schemaVersion: 1,
+    revision: 'hc_' + handballVideoMd5Hex_(JSON.stringify(ordered) + JSON.stringify(readingList)),
     homeBinding: 'configured_home', items: ordered };
-  return { config: config, warnings: warnings };
+  return { config: config, warnings: warnings, opponentReadings: opponentReadings };
 }
 
-function handballVideoOpenSheet_(sheetId) {
+function handballVideoOpenSpreadsheet_(sheetId) {
   // Private, non-trashed native Sheet only; no shortcut resolution or ACL writes.
   const file = DriveApp.getFileById(handballVideoSheetId_(sheetId));
   if (file.isTrashed() || file.getSharingAccess() !== DriveApp.Access.PRIVATE
       || file.getMimeType() !== HANDBALL_VIDEO_SHEET_MIME) throw handballVideoError_('CONFIGURATION_ERROR');
-  const sheet = SpreadsheetApp.openById(sheetId).getSheetByName(HANDBALL_VIDEO_SHEET_NAME);
-  if (!sheet) throw handballVideoError_('CONFIGURATION_ERROR');
-  return sheet;
+  const spreadsheet = SpreadsheetApp.openById(sheetId);
+  if (!spreadsheet.getSheetByName(HANDBALL_VIDEO_SHEET_NAME)) throw handballVideoError_('CONFIGURATION_ERROR');
+  return spreadsheet;
 }
 
 // The Sheet lives in the same private family folder as the legacy JSON, whose ID is the
@@ -140,13 +187,23 @@ function handballVideoFindSheetId_(legacyFile) {
 function handballVideoLoadSheetCatalog_(sheetId, homeId) {
   let result;
   try {
-    const sheet = handballVideoOpenSheet_(sheetId);
+    const spreadsheet = handballVideoOpenSpreadsheet_(sheetId);
+    const sheet = spreadsheet.getSheetByName(HANDBALL_VIDEO_SHEET_NAME);
     const lastRow = sheet.getLastRow(), lastColumn = sheet.getLastColumn();
     if (lastRow < 1 || lastRow > HANDBALL_VIDEO_MAX_ITEMS + 1 || lastColumn < 1 || lastColumn > 30) throw handballVideoError_('CONFIGURATION_ERROR');
-    result = handballVideoSheetConfig_(sheet.getRange(1, 1, lastRow, lastColumn).getDisplayValues(), homeId);
+    const readingSheet = spreadsheet.getSheetByName(HANDBALL_VIDEO_READING_SHEET_NAME);
+    let readingValues = null;
+    if (readingSheet) {
+      const readingRows = readingSheet.getLastRow(), readingColumns = readingSheet.getLastColumn();
+      if (readingRows >= 1 && readingRows <= HANDBALL_VIDEO_MAX_ITEMS + 1 && readingColumns >= 1 && readingColumns <= 10) {
+        readingValues = readingSheet.getRange(1, 1, readingRows, readingColumns).getDisplayValues();
+      }
+    }
+    result = handballVideoSheetConfig_(sheet.getRange(1, 1, lastRow, lastColumn).getDisplayValues(), homeId, readingValues);
   } catch (error) {
     if (error && error.code === 'CONFIGURATION_ERROR') throw error;
     throw handballVideoError_('SERVICE_UNAVAILABLE');
   }
-  return { revision: result.config.revision, items: handballVideoCatalog_(result.config, homeId), warnings: result.warnings };
+  return { revision: result.config.revision, items: handballVideoCatalog_(result.config, homeId), warnings: result.warnings,
+    opponentReadings: result.opponentReadings };
 }

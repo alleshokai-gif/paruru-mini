@@ -239,7 +239,7 @@ test('opponent mode groups across dates and tournaments, with all videos counted
   assert.deepEqual(texts(withClass(m.host, 'mv-modes')[0].children), ['時系列', '試合別', '対戦相手別']);
   m.buttons('対戦相手別')[0].dispatch('click');
   assert.deepEqual(withClass(m.host, 'mv-modes')[0].children.map(b => b.attrs['aria-pressed']), ['false', 'false', 'true']);
-  assert.ok(m.host.all(n => n.tagName === 'SELECT').every(n => n.parentNode.hidden));
+  assert.ok(m.host.all(n => n.tagName === 'SELECT' && n.name !== 'matchVideosOpponent').every(n => n.parentNode.hidden));
   assert.deepEqual(texts(withClass(m.host, 'mv-tournament-title')), ['架空A高校', '架空B高等学校', '紅白戦', '対戦相手不明']);
   assert.deepEqual(texts(withClass(m.host, 'mv-tournament-meta')), [
     '動画 4本 · 12/13・10/12 · 架空大会新・架空大会旧',
@@ -252,39 +252,55 @@ test('opponent mode groups across dates and tournaments, with all videos counted
   assert.equal(withClass(m.host, 'mv-status')[0].textContent, '動画 全8本');
 });
 
-test('opponent search matches case and width variants, restores all groups, and uses the loaded catalog', async () => {
-  const m = mount(opponentFixture());
+test('opponent dropdown: all first, read schools in reading order, unread after, specials last; selection newest first', async () => {
+  // Synthetic names and readings only. The reading order deliberately differs from the code-point order of the names.
+  const reading = { '架空A高校': 'んんん', '架空B高等学校': 'あああ' };
+  const items = opponentFixture().map(item => {
+    const key = (item.matchLabel || '').includes('架空A') ? '架空A高校' : (item.matchLabel || '').includes('架空B') ? '架空B高等学校' : null;
+    return { ...item, opponentReading: key ? reading[key] : null };
+  });
+  items.push({ ...items[7], id: 'fixture-unread', matchLabel: 'vs架空C高校', matchDate: '2026-12-01', opponentReading: null,
+    watchUrl: 'https://www.youtube.com/watch?v=fx000000099', thumbnailUrl: 'https://i.ytimg.com/vi/fx000000099/mqdefault.jpg' });
+  const m = mount(items);
   await m.view.open();
-  const search = m.host.all(n => n.type === 'search')[0];
-  assert.equal(search.parentNode.textContent, '学校名で検索');
-  assert.equal(search.parentNode.hidden, true);
+  const select = m.host.all(n => n.name === 'matchVideosOpponent')[0];
+  assert.equal(select.parentNode.children[0].textContent, '対戦相手');
+  assert.equal(select.parentNode.hidden, true);
+  assert.equal(m.host.all(n => n.type === 'search').length, 0, 'no free-text search');
   m.buttons('対戦相手別')[0].dispatch('click');
-  assert.equal(search.parentNode.hidden, false);
-  const searchFor = value => { search.value = value; search.dispatch('input'); };
+  assert.equal(select.parentNode.hidden, false);
+  assert.deepEqual(texts(select.options), ['すべての対戦相手（9本）', '架空B高等学校（1本）', '架空A高校（4本）', '架空C高校（1本）', '紅白戦（1本）', '対戦相手不明（2本）']);
   const headings = () => texts(withClass(m.host, 'mv-tournament-title'));
-  for (const query of ['　ａ　', 'a', 'Ａ 高校']) {
-    searchFor(query);
-    assert.deepEqual(headings(), ['架空A高校']);
-    assert.equal(m.anchors().length, 4);
-  }
-  searchFor('紅白');
+  assert.deepEqual(headings(), ['架空B高等学校', '架空A高校', '架空C高校', '紅白戦', '対戦相手不明']);
+  const choose = i => { select.value = select.options[i].value; select.dispatch('change'); };
+  choose(2);
+  assert.deepEqual(headings(), ['架空A高校']);
+  assert.deepEqual(m.anchors().map(a => a.href), [3, 2, 1, 0].map(i => items[i].watchUrl), 'newest match first');
+  choose(4);
   assert.deepEqual(headings(), ['紅白戦']);
-  searchFor('不明');
+  choose(5);
   assert.deepEqual(headings(), ['対戦相手不明']);
-  searchFor('存在しない架空名');
-  assert.deepEqual(headings(), []);
-  assert.equal(withClass(m.host, 'mv-state')[0].textContent, '該当なし');
-  assert.equal(withClass(m.host, 'mv-status')[0].textContent, '動画 全8本');
-  searchFor('');
-  assert.equal(headings().length, 4);
+  assert.equal(withClass(m.host, 'mv-status')[0].textContent, '動画 全9本');
+  choose(0);
+  assert.equal(headings().length, 5);
   m.io.fire(m.slots());
   m.buttons('試合別')[0].dispatch('click');
-  assert.equal(search.parentNode.hidden, true);
+  assert.equal(select.parentNode.hidden, true);
   m.buttons('時系列')[0].dispatch('click');
   m.buttons('対戦相手別')[0].dispatch('click');
-  assert.equal(m.anchors().length, 8);
+  assert.equal(m.anchors().length, 9);
   await tick();
   assert.deepEqual(m.calls, { read: 1, link: 0, thumb: 0 });
+});
+
+test('a school is ordered by reading only with one confirmed reading; invalid or conflicting readings are not guessed', () => {
+  const mk = (id, label, r, date) => row(id, { matchLabel: label, matchDate: date, opponentReading: r });
+  const items = [mk('f1', 'vs架空甲', 'こう', '2026-01-01'), mk('f2', 'vs架空乙', 'おつ', '2026-01-02'),
+    mk('f3', 'vs架空丙', 'へい', '2026-01-03'), mk('f4', 'vs架空丙', 'ひのえ', '2026-01-04'),
+    mk('f5', 'vs架空丁', 'テイ', '2026-01-05'), mk('f6', 'vs架空戊', 'ぼ', '2026-01-06'), mk('f7', 'vs架空戊', null, '2026-01-07')];
+  const order = [...ui.buildCatalog(ui.normalizePayload({ items }).items).opponents.map(o => o.title)];
+  assert.deepEqual(order.slice(0, 2), ['架空乙', '架空甲']);
+  assert.deepEqual(new Set(order.slice(2)), new Set(['架空丙', '架空丁', '架空戊']), 'conflict / non-hiragana / partially unread stay after');
 });
 
 test('pagination shows special group headings and keeps their videos reachable', async () => {

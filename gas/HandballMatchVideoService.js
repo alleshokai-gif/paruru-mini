@@ -38,12 +38,15 @@ function handballMatchVideos_(body) {
       // authenticated read. No per-card GAS, oEmbed or player preflight follows.
       if (input.offset === 0) data.linkCatalog = {
         format: 'family-links-1', catalogRevision: catalog.revision,
-        total: filtered.length, items: filtered.map(handballVideoDirectMetadata_),
+        total: filtered.length, items: filtered.map(function(row) { return handballVideoDirectMetadata_(row, catalog.opponentReadings); }),
         diagnostics: { actorMs: actorAt - startedAt, homeMs: homeAt - actorAt,
           catalogMs: Date.now() - homeAt, totalMs: Date.now() - startedAt,
           authenticatedReads: 1, catalogReads: 1, mediaProviderCalls: 0,
           sheetInvalidRows: catalog.warnings ? catalog.warnings.invalidRows : 0,
-          sheetDuplicateRows: catalog.warnings ? catalog.warnings.duplicateRows : 0 },
+          sheetDuplicateRows: catalog.warnings ? catalog.warnings.duplicateRows : 0,
+          readingInvalidRows: catalog.warnings ? catalog.warnings.readingInvalidRows : 0,
+          readingConflicts: catalog.warnings ? catalog.warnings.readingConflicts : 0,
+          opponentsWithoutReading: catalog.warnings ? catalog.warnings.opponentsWithoutReading : 0 },
       };
     } else {
       const row = rows.find(function(candidate) { return candidate.id === input.id; });
@@ -159,7 +162,7 @@ function handballVideoMetadata_(row) {
     thumbnail: { status: 'not_requested' } };
 }
 
-function handballVideoDirectMetadata_(row) {
+function handballVideoDirectMetadata_(row, opponentReadings) {
   const watchUrl = handballVideoUrl_(row.youtubeUrl);
   const videoId = /[?]v=([A-Za-z0-9_-]{11})$/.exec(watchUrl)[1];
   return Object.assign(handballVideoMetadata_(row), {
@@ -167,6 +170,8 @@ function handballVideoDirectMetadata_(row) {
     // The only approved direct image source: exact official host, matching ID,
     // fixed small image. This reference is returned only after family/Home auth.
     thumbnailUrl: 'https://i.ytimg.com/vi/' + videoId + '/mqdefault.jpg',
+    // Confirmed reading from the private Sheet's 対戦相手よみ tab, or null (never guessed).
+    opponentReading: opponentReadings && typeof opponentReadings[row.id] === 'string' ? opponentReadings[row.id] : null,
   });
 }
 
