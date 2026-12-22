@@ -1414,7 +1414,8 @@
           Promise.resolve().then(() => v3DashboardApi()),
           Promise.resolve().then(() => todayApi()),
         ]);
-        if (!current() || dashboard.status !== 'fulfilled') return;
+        if (!current()) return;
+        if (dashboard.status !== 'fulfilled') { summary.unknown('unavailable'); return; }
         const detached = document.createElement('div');
         const dailyPlan = plan.status === 'fulfilled' ? plan.value : null;
         const brief = createTodayActionBrief(detached, dashboard.value,
@@ -1503,7 +1504,12 @@
         let plannerHost = host;
         let briefHost = host;
         let actionHost = host;
-        globalThis.KazPersonalView.render(host, selection, data, Date.now(), options);
+        let listHost = host;
+        if (workList) {
+          listHost = document.createElement('div');
+          host.replaceChildren(listHost);
+        }
+        globalThis.KazPersonalView.render(listHost, selection, data, Date.now(), options);
         if (workList) {
           briefHost = document.createElement('div');
           briefHost.dataset.todayBrief = 'true';
@@ -1539,6 +1545,8 @@
             if (refreshedPlan.status === 'fulfilled'
                 && refreshedPlan.value?.schema_version === 'kaz-today-plan-v2') dailyPlan = refreshedPlan.value;
             brief?.refreshSources(snapshot, dailyPlan);
+            if (freshSnapshot.status === 'fulfilled') globalThis.KazPersonalView.render(listHost, selection,
+              globalThis.KazV3ComponentData.dashboard(snapshot, 'work', Date.now()), Date.now(), options);
             if (dailyPlan?.schema_version === 'kaz-today-plan-v2')
               globalThis.KazPersonalView.render(plannerHost, plannerSelection, dailyPlan, Date.now(), plannerOptions);
             return freshSnapshot.status === 'fulfilled'

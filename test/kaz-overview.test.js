@@ -191,6 +191,9 @@ test('zero candidate and loading leave next section absent; overview can arrive 
   const aiLoading = navigation({ai:pending});
   await tick();
   assert(!headings(aiLoading.host).includes('次にやること'));
+  const failed = navigation({dashboard:async () => { throw Error('synthetic'); }});
+  await tick();
+  assert.match(failed.host.textContent,/次にやること.*候補を確認できませんでした/s);
   const overviewLoading = navigation({read:pending});
   await tick();
   assert(headings(overviewLoading.host).includes('次にやること'));
@@ -212,14 +215,14 @@ test('late read cannot populate a navigated, locked or hidden view', async () =>
 test('night work before the scheduled start is quiet; once started unknown stays visible', async () => {
   const sandbox = setup();
   load(sandbox,'features/kaz-os/autonomous-work.js');
-  for (const [hour,status] of [['20','scheduled'],['23','unknown']]) {
+  for (const [hour,status,lost] of [['20','scheduled'],['23','unknown'],['20','scheduled',true]]) {
     const host = new Node('main');
     const view = {schema_version:'kaz-autonomous-view-v1',raw_payload_stored:false,status:'no_results',
       run:null,as_of:'2026-12-22T'+hour+':30:00+09:00',night_runs:[],partial_progress:[],
-      night_attempts:[],night_execution:{day:'2026-12-22',status,reason:null}};
+      night_attempts:[],night_execution:{day:'2026-12-22',status,reason:null},...(lost ? {partial_progress_unavailable:true} : {})};
     await sandbox.KazAutonomousWork.append(host,{read:async()=>view,current:()=>true});
     const brief = all(host).find(n => n.dataset.autonomousBrief);
-    if (status === 'scheduled') {
+    if (status === 'scheduled' && !lost) {
       assert.match(host.textContent,/開始前/);
       assert.doesNotMatch(host.textContent,/未確認/);
       assert.equal(brief.dataset.tone,undefined);

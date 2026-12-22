@@ -261,7 +261,7 @@
       text(latestBody,'p',`Codex利用量 ${amounts}${known.length<usage.length?'（一部未計測）':''} · 費用 未計測`,'kai-action-source');
     }
     const execution=view.night_execution?.day===todayNight?view.night_execution:null;
-    const beforeStart = (!execution || execution.status === 'scheduled')
+    const beforeStart = !view.partial_progress_unavailable && (!execution || execution.status === 'scheduled')
       && !execution?.pre_admission_failures?.length && !recentRuns.length && !recent.length && !attempts.length
       && now < Date.parse(todayNight + 'T23:00:00+09:00');
     const recentItems=recentRuns.flatMap(r=>r.items);

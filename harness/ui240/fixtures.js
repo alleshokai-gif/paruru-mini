@@ -29,7 +29,7 @@
       sources: Object.fromEntries(['audit','requests','operations','work','incidents','activity','executions']
         .map(key => [key, { at: scenario === 'missing' ? null : iso(scenario === 'stale' ? -180 : -3), limit_minutes: 60 }])),
       owner: { count: emptyOverview ? 0 : scenario === 'attention' ? 8 : 2, partial: false, checking: 0,
-        items: emptyOverview ? [] : [{title:'架空の確認事項',ask:'内容を確認する',url:null},
+        items: emptyOverview ? [] : [{title:'架空の確認事項：長い件名が1行に収まらず省略される場合の見本',ask:'届いた資料を開いて、内容が合っているか確認してください',url:'https://github.com/example/repo/pull/1'},
           {title:'架空の報告',ask:'次の方針を選ぶ',url:null}] },
       requests: Object.fromEntries(['unreceived','running','reported','stalled'].map((key,i) =>
         [key, {count: emptyOverview ? 0 : scenario === 'missing' ? null : [1,2,3,scenario === 'attention' ? 2 : 0][i],partial:false}])),

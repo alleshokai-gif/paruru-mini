@@ -352,11 +352,12 @@
 #kazOsView .overview-attention .overview-big {color:#C2410C}
 #kazOsView .overview-stale,#kazOsView a.overview-stale,#kazOsView .overview-attention .overview-stale {color:#6B6B72}
 #kazOsView .overview-row {display:block;padding:8px 0;border-top:1px solid #D8DCE3;overflow-wrap:anywhere}
-#kazOsView a.overview-row {min-height:44px;color:#1A1A1C;text-decoration:underline}
+#kazOsView a.overview-row {min-height:44px;color:#1A1A1C;text-decoration:none}
+#kazOsView a.overview-row .overview-line + .overview-line {text-decoration:underline}
 #kazOsView a.overview-row.overview-stale {color:#6B6B72}
 #kazOsView .panel-body > .overview-change:first-child {border-top:0;padding-top:0}
 #kazOsView .overview-change {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-#kazOsView .overview-clamp {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#kazOsView .overview-line {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #kazOsView .overview-request {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 8px;padding:4px 0}
 #kazOsView .overview-request + .overview-request {border-top:1px solid #D8DCE3}
 #kazOsView .overview-request-attention .overview-number {color:#C2410C}

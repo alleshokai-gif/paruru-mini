@@ -97,7 +97,8 @@
     for (const item of owner?.items || []) {
       const row = put(ownerBody, item.url ? 'a' : 'div', '', 'overview-row' + (ownerStale ? ' overview-stale' : ''));
       if (item.url) { row.href = item.url; row.target = '_blank'; row.rel = 'noopener noreferrer'; }
-      put(row, 'span', item.title + ' · ' + item.ask, 'overview-clamp');
+      put(row, 'span', item.title, 'overview-note overview-line');
+      put(row, 'span', item.ask, 'overview-line');
     }
     const ownerMore = owner?.count - (owner?.items.length || 0);
     if (ownerMore > 0) put(ownerBody, 'p', 'ほか ' + ownerMore + '件', 'overview-note');
@@ -124,7 +125,12 @@
     if (more > 0) put(changes, 'p', 'ほか ' + more + '件', 'overview-note');
   }
   function summaryCard(host, current) {
-    const unknown = () => { if (current()) host.replaceChildren(); };
+    // A failed read is not "no candidate": say so. Loading stays silent.
+    const unknown = state => {
+      if (!current()) return;
+      host.replaceChildren();
+      if (state === 'unavailable') put(panel(host, '次にやること'), 'p', '候補を確認できませんでした', 'overview-stale');
+    };
     return { node: host, unknown, show({ state, item, title, reason, reasonOrigin, step, stepOrigin, loading }) {
       if (!current()) return;
       host.replaceChildren();
