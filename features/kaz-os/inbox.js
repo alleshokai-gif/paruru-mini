@@ -5,7 +5,7 @@
   else root.KazInboxView=view;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
-  const TYPES={human_review:'HUMAN REVIEW',acceptance:'ACCEPTANCE',blocker_decision:'BLOCKER',idea_triage:'IDEA',context_candidate:'CONTEXT CANDIDATE',classification_required:'CLASSIFICATION',conflict_resolution:'CONFLICT',stale_state_confirmation:'STALE STATE',calendar_event_impact:'CALENDAR',today_focus:'TODAY',calendar_partial_window:'CALENDAR',daily_estimate:'ESTIMATE',generic_candidate_review:'CANDIDATE REVIEW'};
+  const TYPES={human_review:'本人確認',acceptance:'受入確認',blocker_decision:'停止理由',idea_triage:'構想',context_candidate:'記憶の候補',classification_required:'分類確認',conflict_resolution:'競合確認',stale_state_confirmation:'状態確認',calendar_event_impact:'予定',today_focus:'今日の方針',calendar_partial_window:'予定',daily_estimate:'所要時間',generic_candidate_review:'候補確認'};
   const ALIASES={blocked:'blocker_decision',idea:'idea_triage'};
   const OUTCOMES={human_review:{ACCEPTED:'妥当',REWORK_REQUIRED:'手直し依頼',REJECTED:'却下'},acceptance:{ACCEPTED:'終了条件を満たす',REWORK_REQUIRED:'不足あり'},blocker_decision:{unblock:'解除方針',defer:'保留'},idea_triage:{promote:'採用',incubate:'保留',reject:'却下'},context_candidate:{review:'既存Reviewへ',defer:'保留',reject:'却下'},classification_required:{hard_constraint:'拘束',soft_constraint:'調整可能',informational:'参考',none:'関係なし',unknown:'未確定'},conflict_resolution:{resolve:'解消方針',defer:'保留'},stale_state_confirmation:{complete:'完了',still_open:'まだ'},calendar_event_impact:{all:'全部拘束',partial:'一部拘束',none:'拘束なし',unknown:'不明'},today_focus:{today:'今日',this_week:'今週',later:'あとで'},calendar_partial_window:{time_range:'拘束時間を指定'},daily_estimate:{}};
   const INLINE_CHOICES={human_review:[['ACCEPTED','承認'],['REWORK_REQUIRED','差戻し']],acceptance:[['ACCEPTED','承認'],['REWORK_REQUIRED','差戻し']],idea_triage:[['promote','やる'],['incubate','保留'],['reject','捨てる']],context_candidate:[['review','候補にする'],['reject','不要']],classification_required:[['hard_constraint','はい'],['none','いいえ'],['unknown','わからん']]};
@@ -229,7 +229,7 @@
     return{...draft,answer_label:choice.label,question:summary.question,summary_confirmed:summary.review?true:null};
   }
   function dispose(host){const s=sessions.get(host);if(s){clearInterval(s.timer);sessions.delete(host);}}
-  function render(host,selection,data,now,{health,workDetail,tick=true,answerApi=null,projectsApi=null,skippedEstimateIds=null}={}){
+  function render(host,selection,data,now,{health,workDetail,tick=true,answerApi=null,projectsApi=null,skippedEstimateIds=null,workQuarantineMessage=''}={}){
     dispose(host);host.replaceChildren();
     const doc=host.ownerDocument, session={timer:null};sessions.set(host,session);
     const start=Date.now(),currentTime=()=>now+(tick?Date.now()-start:0);
@@ -240,8 +240,9 @@
     const sourceLabel=data?.fixture_only?'FIXTURE · 全件架空・実データではありません':data?.origin==='mock'?'MOCK · 検証用':['real','real_operational_sources'].includes(data?.origin)&&!data?.inbox_items?.some(i=>i.synthetic)?'REAL · 読取snapshot':'由来未確認 / MIXED';
     const head=add(host,'section','','ki-header');
     const model=derive(data,now,health),todayOnly=selection.id==='today',allItems=selection.id==='all',detailId=selection.id&&!todayOnly&&!allItems?selection.id:null;
-    add(head,'h2',detailId?'DECISION DETAIL':allItems?'INBOX':'ぱるるから質問','ki-heading');
+    add(head,'h2',detailId?'判断の詳細':allItems?'確認待ち':'ぱるるから質問','ki-heading');
     if(data)add(head,'p',sourceLabel,'kt-origin');
+    if(workQuarantineMessage)add(head,'p',workQuarantineMessage,'kp-notice');
     const notice=add(head,'p','','kp-notice ki-health');
     function healthText(status){return {ok:'',partial:'PARTIAL · 取得済み範囲のみ。総数・所要時間は未確定です。',stale:'STALE · 情報が古いため判断案を作れません。',failed:'FAILED · 取得できません。0件ではありません。',not_connected:'NOT CONNECTED · 実データsourceは未接続です。0件ではありません。'}[status]??'取得状態を確認してください';}
     notice.textContent=healthText(model.status);notice.hidden=!notice.textContent;
@@ -550,7 +551,7 @@
       return;
     }
     if(detailId){
-      link(head,'← INBOX','inbox');const item=model.items.find(i=>i.id===detailId);
+      link(head,'← 確認待ち','inbox');const item=model.items.find(i=>i.id===detailId);
       if(item)detail(item,host);else add(host,'p','この取得範囲に本人の未処理Decisionはありません。');
     }else{
       link(head,'← 今日の質問へ','inbox');
@@ -597,7 +598,7 @@
         function groups(){
           body.replaceChildren();
           const estimateIds=new Set(selectQuickQuestions(data,model,now).items.filter(i=>kind(i)==='daily_estimate').map(i=>i.id));
-          for(const [key,label,original] of [['today','TODAY',model.today],['later','LATER',model.later]]){
+          for(const [key,label,original] of [['today','今日',model.today],['later','あとで',model.later]]){
             if(todayOnly&&key==='later')continue;
             const items=original.filter(i=>(kind(i)!=='daily_estimate'||estimateIds.has(i.id))&&(filter.value==='all'||kind(i)===filter.value)),page=pages[key],limit=key==='later'&&page===0?PREVIEW:PAGE_SIZE;
             const offset=key==='later'&&page>0?PREVIEW+(page-1)*PAGE_SIZE:page*PAGE_SIZE;

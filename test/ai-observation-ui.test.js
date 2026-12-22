@@ -74,7 +74,7 @@ async function run(hourJst, slowShadow = false, claimed = false, targeted = fals
     addEventListener: (name, handler) => { handlers[name] = handler; },
   };
   const sandbox = { document, window: { addEventListener() {}, scrollTo() {} },
-    location: { hash: '#kaz-os/today' }, Date: DateAt, Intl, setTimeout, clearTimeout,
+    location: { hash: '#kaz-os/work' }, Date: DateAt, Intl, setTimeout, clearTimeout,
     crypto: webcrypto, TextEncoder };
   sandbox.globalThis = sandbox;
   sandbox.KazV3ComponentData = { dashboard: () => ({}) };
@@ -188,7 +188,7 @@ async function run(hourJst, slowShadow = false, claimed = false, targeted = fals
   if (persisted) {
     const brief = all.find(n => n.dataset.aiActionBrief === 'true');
     const detail = descendants(brief);
-    assert.equal(detail.some(n => n.textContent === 'NEXT · 今回の一手（AI提案・未確定）'), false);
+    assert.equal(detail.some(n => n.textContent === '次の候補 · 今回の一手（AI提案・未確定）'), false);
     assert.equal(detail.some(n => n.textContent === '次の作業'), false,
       'saved delay or unknown progress cannot remain an actionable candidate');
     assert.equal(sent.length, 0, 'reload only reads existing observations');
@@ -222,9 +222,9 @@ async function run(hourJst, slowShadow = false, claimed = false, targeted = fals
       assert.equal(all.some(node => node.textContent.includes('再計画を確認')), true);
       assert.equal(all.some(node => node.textContent.includes('対象Work: 架空の作業')), true);
     }
-    assert.equal(all.some(node => node.textContent.includes('NOW · 今やること')), true);
+    assert.equal(all.some(node => node.textContent.includes('今の候補 · 今やること')), true);
     if (targeted === 'generated' || targeted === 'company') {
-      assert.equal(all.some(node => node.textContent.includes('AI Planner（18:30 JST）は別のWorkを推薦しています。NOWは「架空の作業」です。')), true);
+      assert.equal(all.some(node => node.textContent.includes('AI Planner（18:30 JST）は別のWorkを推薦しています。今の候補は「架空の作業」です。')), true);
     }
     const progressButtons = all.filter(node => node.tag === 'button'
       && node.textContent === 'このWorkの進捗操作を開く');
@@ -233,10 +233,10 @@ async function run(hourJst, slowShadow = false, claimed = false, targeted = fals
     assert.equal(descendants(host).find(node => node.dataset.workItem
       === (targeted === 'generated' || targeted === 'company' ? 'work-3' : 'work-1')).open, true);
   }
-  assert.equal(all.some(node => node.textContent === `PlannerのWork候補（AI判断とは別） · ${emptyPlan ? 0 : 2}件`), true);
+  assert.equal(all.some(node => node.textContent === `計画の候補（AI判断とは別） · ${emptyPlan ? 0 : 2}件`), true);
   if (targeted && targeted !== 'invalid') {
     if (targeted === true)
-      assert.equal(all.some(node => node.textContent.includes('AI Plannerの対象はNOW候補と一致しています。')), true);
+      assert.equal(all.some(node => node.textContent.includes('AI Plannerの対象は今の候補と一致しています。')), true);
     else assert.equal(all.some(node => node.textContent.includes('AI判断が参照したWork')), true);
     if (targeted === 'generated') {
       assert.equal(all.some(node => node.textContent.includes(
@@ -349,7 +349,7 @@ async function run(hourJst, slowShadow = false, claimed = false, targeted = fals
   assert.equal(dashboardReads, 2, 'Work and TODAY candidate sources are read back after progress is saved');
   assert.equal(descendants(host).some(node => node.textContent.includes('今日の計画を読み直しました')), true);
   if (!emptyPlan && targeted !== 'generated' && targeted !== 'company')
-    assert.equal(descendants(host).some(node => node.textContent.includes('NEXT · 次に取り組む候補（Workの優先順）')), true);
+    assert.equal(descendants(host).some(node => node.textContent.includes('次の候補 · 次に取り組む候補（Workの優先順）')), true);
   if (planCalendarStatus !== 'ok')
     assert.equal(descendants(host).some(node => node.textContent.includes('利用できる時間は未確認です。')), true);
   if (night && actionChoice === '明日へ持ち越し') {

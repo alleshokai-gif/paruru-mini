@@ -5,9 +5,12 @@ function configured(){const f=fixture();f.setup();const receipt=f.api('health.me
 function read(f,actor='guardian'){const out=f.api('health.medication.get',{localDate:f.date},actor);assert.equal(out.success,true);return out.data;}
 function record(f,extra={}){return {clientRequestId:f.uuid(),localDate:f.date,slot:'evening',payload:{planId:f.planId,planRevision:1,expectedEventId:'',status:'completed',occurredAt:'2030-04-03T10:55:00Z',...(extra.expectedEventId?{correctionReason:'Synthetic correction'}:{}),...extra}};}
 
-test('unconfigured read writes nothing; explicit schema setup; no delivery',()=>{
+test('unconfigured read writes nothing; first valid caregiver save adds schema; no delivery',()=>{
   const f=fixture(),data=read(f);assert.equal(data.configured,false);assert.equal(data.notificationTransport,'not_connected');assert.equal(Object.keys(f.sheets).length,0);
-  const out=f.api('health.medication.plan.put',{clientRequestId:f.uuid(),payload:{planId:f.planId,expectedRevision:0,plan:f.plan}});assert.equal(out.error.code,'ROUTINE_NOT_CONFIGURED');
+  const put=(plan,actor)=>f.api('health.medication.plan.put',{clientRequestId:f.uuid(),payload:{planId:f.planId,expectedRevision:0,plan}},actor);
+  assert.equal(put({...f.plan,label:''}).error.code,'INVALID_INPUT');assert.equal(put(f.plan,'self').error.code,'FORBIDDEN');
+  assert.equal(f.api('health.medication.record',record(f)).error.code,'ROUTINE_NOT_CONFIGURED');assert.equal(Object.keys(f.sheets).length,0);
+  assert.equal(put(f.plan).success,true);assert.equal(Object.keys(f.sheets).length,2);assert.equal(read(f).plans.length,1);
 });
 test('server actor/Home and existing guardian/self/baseline boundaries are retained',()=>{
   const f=configured(),before=f.reached();

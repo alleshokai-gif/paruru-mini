@@ -304,6 +304,7 @@ function sanitizeKazOsInbox_(data) {
       || data.fixture_only !== false || data.fixture_fallback !== false) fail();
   const sources = {};
   ['inbox','projects','tasks','calendar','resolution'].forEach(function(key) { sources[key] = source(data.sources && data.sources[key]); });
+  Object.assign(sources.tasks, kazOsWorkQuarantineFields_(data.sources.tasks));
   let gardener = null;
   if (data.sources && data.sources.context_gardener != null) {
     const value = data.sources.context_gardener;

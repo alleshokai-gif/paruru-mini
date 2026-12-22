@@ -1,0 +1,34 @@
+#studySapuriView {min-width:0;}
+#studySapuriView > .view-header {flex-wrap:nowrap;gap:12px;}
+#studySapuriView > .view-header h1 {flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#studySapuriBack {flex:0 0 auto;width:auto;min-height:48px;padding:0 12px;white-space:nowrap;}
+#studySapuriPanel {margin:1rem 0;min-width:0;overflow-wrap:anywhere;}
+.study-sapuri-actions {display:flex;justify-content:flex-end;}
+#studySapuriReload {min-height:48px;font-size:16px;max-width:100%;}
+#studySapuriContent {display:grid;gap:12px;min-width:0;}
+#studySapuriContent * {box-sizing:border-box;min-width:0;}
+.study-sapuri-source {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;padding:12px;border:1px solid #d9deec;border-radius:12px;background:#f7f9fd;font-size:.9rem;}
+.study-sapuri-source dt {color:#5b6475;}
+.study-sapuri-source dd {margin:0;}
+.study-sapuri-rates {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.study-sapuri-rate {padding:12px;border:1px solid #d9deec;border-radius:12px;background:#fff;}
+.study-sapuri-rate h3 {margin:0;font-size:.9rem;font-weight:600;}
+.study-sapuri-rate p {margin:4px 0 0;font-size:.85rem;color:#5b6475;}
+.study-sapuri-rate .study-sapuri-rate-value {font-size:1.6rem;font-weight:700;color:#1f2a44;}
+.study-sapuri-rate .study-sapuri-rate-value[data-empty="true"] {color:#8a93a6;}
+.study-sapuri-section {padding:12px;border:1px solid #d9deec;border-radius:12px;background:#fff;}
+.study-sapuri-section h2 {margin:0 0 8px;font-size:1.05rem;}
+.study-sapuri-section p {margin:4px 0 0;line-height:1.6;font-size:.9rem;}
+.study-sapuri-section ul,.study-sapuri-section ol {margin:0;padding:0;list-style:none;}
+.study-sapuri-section li {padding:8px 0;border-top:1px solid #e0e5ed;}
+.study-sapuri-section li:first-child {border-top:0;}
+.study-sapuri-counts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:0;}
+.study-sapuri-counts dt {font-size:.8rem;color:#5b6475;}
+.study-sapuri-counts dd {margin:0;font-weight:700;}
+.study-sapuri-day-head {display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;}
+.study-sapuri-chip {display:inline-block;font-size:.8rem;border-radius:6px;padding:2px 8px;background:#edf2fc;}
+.study-sapuri-days li[data-status="studied"] .study-sapuri-chip {background:#e3f4e8;color:#1d5b33;}
+.study-sapuri-days li[data-status="none"] .study-sapuri-chip {background:#f3f4f6;color:#4b5563;}
+.study-sapuri-days li[data-status="pending"] .study-sapuri-chip,.study-sapuri-days li[data-status="unknown"] .study-sapuri-chip {background:#fff4dc;color:#7a5410;}
+.study-sapuri-pair {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;}
+@media(min-width:600px){.study-sapuri-rates{grid-template-columns:repeat(4,minmax(0,1fr));}.study-sapuri-pair{grid-template-columns:repeat(2,minmax(0,1fr));}.study-sapuri-counts{grid-template-columns:repeat(4,minmax(0,1fr));}}

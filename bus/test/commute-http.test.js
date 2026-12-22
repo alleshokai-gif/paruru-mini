@@ -6,12 +6,12 @@ const origins = 'https://alleshokai-gif.github.io';
 const env = { ALLOWED_ORIGINS: origins, ODPT_ACCESS_TOKEN: 'synthetic' };
 const service = { async evaluate(mode) { return { mode, routes: [], status: 'insufficient_data' }; } };
 const handler = createHttpHandler(() => ({ getArrivals: async () => ({}) }), {
-  kazuRouteServiceFactory: () => service
+  commuteRouteServiceFactory: () => service
 });
 const call = (query, method = 'GET', origin = origins) => handler.fetch(new Request(
   `https://bus.invalid/api/bus/commute-route${query}`, { method, headers: { Origin: origin } }), env);
 
-test('Kazu read-only endpoint accepts only fixed modes and approved origin', async () => {
+test('Commute read-only endpoint accepts only fixed modes and approved origin', async () => {
   for (const mode of ['hibiya', 'tamachi', 'pharmacy']) {
     const result = await call(`?mode=${mode}`);
     assert.equal(result.status, 200);

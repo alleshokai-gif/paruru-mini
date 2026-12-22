@@ -34,7 +34,7 @@ AIは修正対象以外を変更してはならない。修正範囲を広げる
 - 設計・計測なしに無制限のAgent Loop、Tool再投入、Responses APIループ、モデル／Tool呼出しを導入しない
 - Agent URL / Script Propertiesを勝手に変更しない
 - Apps Script Web Editorでコードを修正しない
-- Human専用操作はApps Script / GAS Web Appのdeployment作成・更新だけとする。CodexはGAS Web Appのdeployment作成・更新を実行しない。それ以外の開発・公開操作はCodexが担当する。これにはGitのbranch作成・stage・commit・push・必要なmain統合、`clasp push`によるApps Scriptソース反映、Cloud Run deploy、Cloudflare Worker deploy、PWA / GitHub Pages publish、smoke test、rollbackが含まれる。ユーザーへGit操作やCLI deployを委譲しない
+- 依頼で本番反映まで許可された通常リリースでは、エージェントが既存GAS Web App deploymentを照合済みの不変バージョンへ更新する。既存URL・deployment ID・実行者・アクセス範囲・認証・OAuthスコープは維持。新規deployment、公開範囲・権限・認証・実行者・スコープの変更や、保存版の永久削除は別承認。プラットフォームが本人操作を要求する場合は従う。通常のGit・非GAS配備・本番確認はエージェントが行う。
 - 実ブラウザ受入前に「完了」と報告しない
 - PWAだけ直してMiniとの契約を変更しない
 - 推測だけで実装修正しない
@@ -46,7 +46,7 @@ AIは修正対象以外を変更してはならない。修正範囲を広げる
 ↓
 テスト
 ↓
-deploy（GAS Web Appのdeployment作成・更新のみユーザー本人。それ以外はCodexが実行）
+deploy（許可された既存GAS更新と通常の配備はエージェントが実行）
 ↓
 実ブラウザ受入
 ↓
@@ -128,7 +128,7 @@ PALURUは設計が正本であり、AIは設計者ではなく実装者である
 2. 構文チェックPASS
 3. 既存テストPASS
 4. 変更対象に必要な回帰試験PASS。Repository全体テストに既知baseline failureがある場合は、今回差分との無関係を確認・記録できればそれだけを理由に停止しない
-5. デプロイ（GAS Web Appのdeployment作成・更新のみユーザー本人。それ以外はCodexが実施）
+5. デプロイ（許可された既存GAS更新と通常の配備はエージェントが実行）
 6. 接続済み実ブラウザ・実PWA・実デプロイでの確認
 7. 受入試験PASS
 
@@ -224,12 +224,12 @@ Phase 1は、Weather read → Calendar read → Home read → multi-tool → Hom
 
 ## Human操作最小化（Mandatory）
 
-- ユーザーに要求してよい通常作業は、GAS Web Appのdeployment作成・更新と、実ブラウザ・実PWAでの最終Acceptanceだけ。
+- エージェントが通常の配備と実ブラウザ受入を行う。本人に依頼するのは、承認が必要な操作や本人端末でしかできない確認に限る。
 - Gitのstage、commit分割、commit、push、branch作成・切替、merge、main反映、remote同期はCodexが行う。
 - PWA / GitHub Pages publish、Cloud Run、Cloudflare Worker等の非GAS deploy、`clasp push`、smoke、rollbackはCodexが行う。これらはPALURU開発タスクに対する恒久許可であり、タスクごとの追加許可文をユーザーへ要求しない。
-- release plan上必要なcanary flag・公開設定変更も、設計済みscope・rollback・Acceptance条件の範囲内ならCodexが実施する。
+- 許可済みのリリース計画内のcanary flagはエージェントが操作できる。公開範囲・認証・権限の変更は別承認を取る。
 - 「一部だけcommitして」「全部pushしないで」「このコマンドを貼って」「このタスクに限り許可すると宣言して」等、Codexが実行可能な操作をユーザーへ委譲しない。
-- GAS Web Appのdeployment作成・更新が必要な場合だけ、Humanが行う最小手順を提示する。
+- 既存GAS更新の前に本番版・編集HEAD・対象差分を照合し、候補は不変版として読み戻す。未公開の別作業は混ぜず、直前版を切り戻し用に保持する。切替後は対象版・同一URL・設定を再確認し、実際の入口でsmokeと受入を行う。不一致・権限拒否は迂回せず報告する。
 
 ## 8A. Git運用（全Repository共通・必須）
 

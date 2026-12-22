@@ -22,6 +22,7 @@ const context = {
   }
 };
 vm.createContext(context);
+vm.runInContext(fs.readFileSync('gas/AgentGateway.js', 'utf8'), context);
 vm.runInContext(fs.readFileSync('gas/NurseOkanCommentService.js', 'utf8'), context);
 
 const facts = {
@@ -76,6 +77,12 @@ const request = context.validateNurseOkanCommentRequest_({
 assert.deepStrictEqual(JSON.parse(JSON.stringify(request)), {
   clientRequestId: '11111111-1111-4111-8111-111111111111', auth: { provider: 'firebase', idToken: 'firebase-token' }, targetMemberUserId: 'second_son'
 });
+const boundActor = { ...actor, authBindingKey: 'b'.repeat(64), deviceId: 'untrusted-device' };
+const agentInput = context.buildNurseOkanCommentAgentInput_(request, boundActor, dto);
+assert.equal(agentInput.actor.deviceId, boundActor.authBindingKey);
+assert.equal(agentInput.actor.homeId, 'server-home');
+assert.equal(context.buildNurseOkanCommentAgentInput_(request, actor, dto).actor.deviceId, '');
+
 assert.throws(() => context.validateNurseOkanCommentOutput_('あ'.repeat(101)), (error) => error.code === 'AGENT_ERROR');
 assert.throws(() => context.validateNurseOkanCommentOutput_('一。二。三。四。'), (error) => error.code === 'AGENT_ERROR');
 

@@ -217,7 +217,7 @@
       if (!d) return;
       if (!d.configured) {
         L.appendChild(h('p', 'mr-note', '服薬ルーティンはまだ設定されていません。' +
-          (d.canConfigure ? '設定にはバックエンド側の準備が必要な場合があります。' : '')));
+          (d.canConfigure ? '下の設定から最初の予定を保存すると使えます。' : '')));
       }
       var any = false;
       var order = SLOTS.concat(d.occurrences.map(function (o) { return o.slot; }).filter(function (x) { return SLOTS.indexOf(x) < 0; }));
@@ -366,7 +366,7 @@
     /* ---------- settings ---------- */
     function renderSettings(v) {
       var d = s.data, S = v.settings;
-      if (!d || !d.canConfigure || !d.configured) { v.sig = ''; S.textContent = ''; S.hidden = true; return; }
+      if (!d || !d.canConfigure) { v.sig = ''; S.textContent = ''; S.hidden = true; return; }
       var ids = d.plans.map(function (p) { return p.planId; });
       if (s.selPlan !== '__new' && ids.indexOf(s.selPlan) < 0) s.selPlan = ids[0] || '__new';
       if (s.selPlan === '__new' && !s.newPlanId) s.newPlanId = uuid();
@@ -375,7 +375,7 @@
       v.sig = sig; S.textContent = ''; S.hidden = false;
       S.appendChild(h('h3', 'mr-slot-title', '設定'));
       S.appendChild(h('p', 'mr-note', '入力した内容がそのまま表示されます。服薬量・時刻は設定者が決めた値で、この画面は推奨を行いません。'));
-      if (!d.configured) S.appendChild(h('p', 'mr-note', 'バックエンドの設定が済んでいない場合、保存できないことがあります。'));
+      if (!d.configured) S.appendChild(h('p', 'mr-note', '最初の予定を保存すると、記録用の表が自動で作られます。'));
       var pid = 'mr-p' + (++uid), sel = h('select', 'mr-input', null, { id: pid });
       d.plans.forEach(function (p, i) {
         var o = h('option', '', p.label || ('設定' + (i + 1))); o.value = p.planId; sel.appendChild(o);

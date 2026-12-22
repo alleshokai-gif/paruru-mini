@@ -57,7 +57,10 @@ function medicationWrite_(body) {
   medicationAssert_(medicationUuid_(body.clientRequestId));
   const lock=LockService.getScriptLock();lock.waitLock(30000);
   try {
-    const tables=medicationTables_(),payload=body.payload||{},hash=healthRequestHash_(body,{payload:payload,localDate:body.localDate||'',slot:body.slot||''});
+    const payload=body.payload||{};
+    // Only an authorized caregiver's valid first plan may add the two append-only tables.
+    if(configure&&payload.expectedRevision===0){medicationPlan_(payload.plan);setupMedicationRoutineSchema();}
+    const tables=medicationTables_(),hash=healthRequestHash_(body,{payload:payload,localDate:body.localDate||'',slot:body.slot||''});
     // Recovery is before CAS/current-plan checks: a lost response must not write twice.
     const previous=[];
     ['plans','events'].forEach(function(kind){tables[kind].rows.forEach(function(row){if(row.clientRequestId===body.clientRequestId)previous.push({kind:kind,row:row});});});

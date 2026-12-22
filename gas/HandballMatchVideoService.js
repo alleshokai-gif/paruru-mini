@@ -38,10 +38,15 @@ function handballMatchVideos_(body) {
       // authenticated read. No per-card GAS, oEmbed or player preflight follows.
       if (input.offset === 0) data.linkCatalog = {
         format: 'family-links-1', catalogRevision: catalog.revision,
-        total: filtered.length, items: filtered.map(handballVideoDirectMetadata_),
+        total: filtered.length, items: filtered.map(function(row) { return handballVideoDirectMetadata_(row, catalog.opponentReadings); }),
         diagnostics: { actorMs: actorAt - startedAt, homeMs: homeAt - actorAt,
           catalogMs: Date.now() - homeAt, totalMs: Date.now() - startedAt,
-          authenticatedReads: 1, catalogReads: 1, mediaProviderCalls: 0 },
+          authenticatedReads: 1, catalogReads: 1, mediaProviderCalls: 0,
+          sheetInvalidRows: catalog.warnings ? catalog.warnings.invalidRows : 0,
+          sheetDuplicateRows: catalog.warnings ? catalog.warnings.duplicateRows : 0,
+          readingInvalidRows: catalog.warnings ? catalog.warnings.readingInvalidRows : 0,
+          readingConflicts: catalog.warnings ? catalog.warnings.readingConflicts : 0,
+          opponentsWithoutReading: catalog.warnings ? catalog.warnings.opponentsWithoutReading : 0 },
       };
     } else {
       const row = rows.find(function(candidate) { return candidate.id === input.id; });
@@ -157,7 +162,7 @@ function handballVideoMetadata_(row) {
     thumbnail: { status: 'not_requested' } };
 }
 
-function handballVideoDirectMetadata_(row) {
+function handballVideoDirectMetadata_(row, opponentReadings) {
   const watchUrl = handballVideoUrl_(row.youtubeUrl);
   const videoId = /[?]v=([A-Za-z0-9_-]{11})$/.exec(watchUrl)[1];
   return Object.assign(handballVideoMetadata_(row), {
@@ -165,6 +170,8 @@ function handballVideoDirectMetadata_(row) {
     // The only approved direct image source: exact official host, matching ID,
     // fixed small image. This reference is returned only after family/Home auth.
     thumbnailUrl: 'https://i.ytimg.com/vi/' + videoId + '/mqdefault.jpg',
+    // Confirmed reading from the private Sheet's 対戦相手よみ tab, or null (never guessed).
+    opponentReading: opponentReadings && typeof opponentReadings[row.id] === 'string' ? opponentReadings[row.id] : null,
   });
 }
 
@@ -178,21 +185,27 @@ function handballVideoLoadCatalog_(properties, homeId) {
   try { fileId = properties.getProperty('HANDBALL_VIDEO_CATALOG_FILE_ID'); }
   catch (_) { throw handballVideoError_('SERVICE_UNAVAILABLE'); }
   if (typeof fileId !== 'string' || fileId.length > 128 || /\s/.test(fileId) || !/^[A-Za-z0-9_-]{10,128}$/.test(fileId)) throw handballVideoError_('CONFIGURATION_ERROR');
-  let config;
+  let config, sheetId = null;
   try {
-    // No folder scan, file search, shortcut resolution, public URL or ACL writes.
+    // No Drive-wide search, shortcut resolution, public URL or ACL writes.
     const file = DriveApp.getFileById(fileId);
-    const size = file.getSize();
-    if (file.isTrashed() || file.getSharingAccess() !== DriveApp.Access.PRIVATE
-        || ['application/json', 'text/plain'].indexOf(file.getMimeType()) < 0
-        || !Number.isInteger(size) || size <= 0 || size > HANDBALL_VIDEO_MAX_CATALOG_BYTES) throw handballVideoError_('CONFIGURATION_ERROR');
-    const blob = file.getBlob();
-    if (blob.getBytes().length !== size || file.getSharingAccess() !== DriveApp.Access.PRIVATE) throw handballVideoError_('CONFIGURATION_ERROR');
-    config = JSON.parse(blob.getDataAsString('UTF-8'));
+    // kaz-context#540: once the private Sheet exists beside this file it is the only
+    // canonical source; this legacy JSON then stays a read-only backup, never written.
+    sheetId = handballVideoFindSheetId_(file);
+    if (!sheetId) {
+      const size = file.getSize();
+      if (file.isTrashed() || file.getSharingAccess() !== DriveApp.Access.PRIVATE
+          || ['application/json', 'text/plain'].indexOf(file.getMimeType()) < 0
+          || !Number.isInteger(size) || size <= 0 || size > HANDBALL_VIDEO_MAX_CATALOG_BYTES) throw handballVideoError_('CONFIGURATION_ERROR');
+      const blob = file.getBlob();
+      if (blob.getBytes().length !== size || file.getSharingAccess() !== DriveApp.Access.PRIVATE) throw handballVideoError_('CONFIGURATION_ERROR');
+      config = JSON.parse(blob.getDataAsString('UTF-8'));
+    }
   } catch (error) {
     if (error && error.code === 'CONFIGURATION_ERROR') throw error;
     throw handballVideoError_('SERVICE_UNAVAILABLE');
   }
+  if (sheetId) return handballVideoLoadSheetCatalog_(sheetId, homeId);
   return { revision: config && config.revision, items: handballVideoCatalog_(config, homeId) };
 }
 function handballVideoFilters_(rows) {

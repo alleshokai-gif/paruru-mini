@@ -255,6 +255,7 @@ function sanitizeKazOsTodayV2_(data) {
   if (!data.writes || data.writes.notion !== 0 || data.writes.calendar !== 0 || data.writes.context !== 0) fail();
 
   const workSource=health(data.sources && data.sources.work_items,'work_items');
+  Object.assign(workSource, kazOsWorkQuarantineFields_(data.sources.work_items));
   const calendarSource=health(data.sources && data.sources.calendar,'calendar');
   const workBusySource=data.sources && data.sources.work_busy;
   const workBusyStatus=workBusySource == null ? 'not_connected'
@@ -324,7 +325,8 @@ function sanitizeKazOsTodayV2_(data) {
       preference_count:count(data.today.preference_count),daily_estimate_count:count(data.today.daily_estimate_count),
       missing_estimate_count:count(data.today.missing_estimate_count),
       active_count:count(data.today.active_count),done_count:count(data.today.done_count),
-      cancelled_count:count(data.today.cancelled_count),needs_input:data.today.needs_input,limitations:limitations,...context},
+      cancelled_count:count(data.today.cancelled_count),...kazOsWorkQuarantineFields_({migrated_count:data.today.migrated_count}),
+      needs_input:data.today.needs_input,limitations:limitations,...context},
     writes:{notion:0,calendar:0,context:0}};
 }
 
@@ -396,6 +398,7 @@ function sanitizeKazOsTodayV1_(data) {
   if (!data.writes || data.writes.notion !== 0 || data.writes.calendar !== 0 || data.writes.context !== 0) fail();
 
   const workSource=health(data.sources && data.sources.work_items,'work_items');
+  Object.assign(workSource, kazOsWorkQuarantineFields_(data.sources.work_items));
   const calendarSource=health(data.sources && data.sources.calendar,'calendar');
   const now=selection(data.today && data.today.now),next=selection(data.today && data.today.next);
   const waiting=array(data.today && data.today.waiting,100,item);
@@ -423,7 +426,8 @@ function sanitizeKazOsTodayV1_(data) {
       unplaced_explicit_estimate_count:count(data.today.unplaced_explicit_estimate_count),
       missing_estimate_count:count(data.today.missing_estimate_count),
       active_count:count(data.today.active_count),done_count:count(data.today.done_count),
-      cancelled_count:count(data.today.cancelled_count),needs_choice:data.today.needs_choice,limitations:limitations},
+      cancelled_count:count(data.today.cancelled_count),...kazOsWorkQuarantineFields_({migrated_count:data.today.migrated_count}),
+      needs_choice:data.today.needs_choice,limitations:limitations},
     writes:{notion:0,calendar:0,context:0}};
 }
 

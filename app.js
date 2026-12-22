@@ -828,6 +828,7 @@ function showAuthenticationState(message, state = "locked") {
     try { globalThis.PALURUBus?.setActive(false); } catch { /* Bus lifecycle must not block authentication. */ }
     try { globalThis.PALURUBusHub?.setActive(false); } catch { /* Hub lifecycle must not block authentication. */ }
     try { globalThis.PALURUBusHomeRoute?.setActive(false); } catch { /* Route decision must not block authentication. */ }
+    globalThis.PALURUNotifications?.setSession(null);
     activeMembershipContext = null;
     pendingHomeShopping = null;
     homeShoppingDraft = null;
@@ -908,7 +909,8 @@ function handleFirebaseAuthenticationState_(value) {
     return;
   }
   if (state === "signed_out") {
-    showAuthenticationState("Googleで続けてください。", "signed_out");
+    showAuthenticationState(globalThis.PALURUNotifications?.isLaunchTarget()
+      ? "通知を見るにはログインしてください。" : "Googleで続けてください。", "signed_out");
     return;
   }
   if (state === "registration_required") {
@@ -1080,6 +1082,9 @@ const activateMembershipContext_ = function(membershipContext) {
   if (authAdminLinkingSection) authAdminLinkingSection.hidden = membershipContext.role !== "admin";
   applyAllowedViews_();
   applyMembershipCapabilityVisibility_();
+  globalThis.PALURUNotifications?.setSession(isViewAllowed_("notifications")
+    ? () => appAuthenticationState === "active_member" ? firebaseAuthService?.getAuthEnvelope(false) : null
+    : null);
   document.dispatchEvent(new CustomEvent("paruru:authenticated", {
     detail: {
       context: {
@@ -1106,6 +1111,7 @@ const activateMembershipContext_ = function(membershipContext) {
       kazOsAiEngineApi: callAuthenticatedKazOsAiEngine_,
       kazOsAiObservationApi: callAuthenticatedKazOsAiObservation_,
       kazOsAiProgressStatusApi: callAuthenticatedKazOsAiProgressStatus_,
+      kazOsOverviewApi: callAuthenticatedKazOsOverview_,
       kazOsAutonomousWorkApi: callAuthenticatedKazOsAutonomousWork_,
       kazOsAutonomousReviewApi: callAuthenticatedKazOsAutonomousReview_,
       kazOsInboxAnswerApi: callAuthenticatedKazOsInboxAnswer_,
@@ -1114,6 +1120,8 @@ const activateMembershipContext_ = function(membershipContext) {
       matchVideosApi: callAuthenticatedMatchVideos_,
       matchVideoLinkApi: callAuthenticatedMatchVideoLink_,
       matchVideoThumbnailApi: callAuthenticatedMatchVideoThumbnail_,
+      studySapuriApi: callAuthenticatedStudySapuri_,
+      familyHealthApi: callAuthenticatedFamilyHealth_,
       shoppingApi: callAuthenticatedShopping_,
       nurseOkanCommentApi: callNurseOkanComment_,
       petHealthApi: callAuthenticatedPetHealth_,
@@ -1127,8 +1135,11 @@ const activateMembershipContext_ = function(membershipContext) {
       || new URLSearchParams(globalThis.location?.search || "").get("familyScheduleSignage") === "1")
       && isViewAllowed_("family-schedules")) activeView = "family-schedules";
   if (globalThis.location?.hash === "#match-videos" && isViewAllowed_("match-videos")) activeView = "match-videos";
+  if (globalThis.location?.hash === "#study-sapuri" && isViewAllowed_("study-sapuri")) activeView = "study-sapuri";
+  if (globalThis.location?.hash === "#family-health" && isViewAllowed_("family-health")) activeView = "family-health";
   if (globalThis.location?.hash === "#shopping" && isViewAllowed_("shopping")) activeView = "shopping";
   if (globalThis.location?.hash === "#location-history" && isViewAllowed_("location-history")) activeView = "location-history";
+  if (globalThis.PALURUNotifications?.isLaunchTarget() && isViewAllowed_("notifications")) activeView = "notifications";
   const initialViewLoad = switchView(activeView);
   void scheduleAuthenticatedBackgroundReads_(membershipContext, initialViewLoad);
   return initialViewLoad;
@@ -1974,8 +1985,9 @@ async function switchView(viewName) {
   const resolvedView = normalizeAllowedView_(viewName);
   if (!resolvedView) return;
   activeView = resolvedView;
+  globalThis.PALURUNotifications?.setActive(resolvedView === "notifications");
   if (resolvedView !== "match-videos") document.dispatchEvent(new CustomEvent("match-videos:closed"));
-  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos"];
+  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "family-health", "notifications"];
   if (standaloneHashes.includes(resolvedView) || standaloneHashes.includes(globalThis.location?.hash?.slice(1))) {
     const hash = standaloneHashes.includes(resolvedView) ? "#" + resolvedView : "";
     globalThis.history?.replaceState?.(globalThis.history?.state ?? null, "", `${globalThis.location?.pathname || ""}${globalThis.location?.search || ""}${hash}`);
@@ -1998,6 +2010,10 @@ async function switchView(viewName) {
     : resolvedView);
   showMessage("", "");
 
+  if (resolvedView === "notifications") {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    return;
+  }
   if (resolvedView === "settings" && typeof CustomEvent === "function") {
     document.dispatchEvent(new CustomEvent("paruru:settings-opened"));
   }
@@ -2009,6 +2025,20 @@ async function switchView(viewName) {
   if (resolvedView === "match-videos") {
     const pending = [];
     document.dispatchEvent(new CustomEvent("match-videos:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
+    await Promise.allSettled(pending);
+    window.scrollTo({top:0,behavior:"instant"});
+    return;
+  }
+  if (resolvedView === "study-sapuri") {
+    const pending = [];
+    document.dispatchEvent(new CustomEvent("study-sapuri:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
+    await Promise.allSettled(pending);
+    window.scrollTo({top:0,behavior:"instant"});
+    return;
+  }
+  if (resolvedView === "family-health") {
+    const pending = [];
+    document.dispatchEvent(new CustomEvent("family-health:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
     await Promise.allSettled(pending);
     window.scrollTo({top:0,behavior:"instant"});
     return;
@@ -5587,11 +5617,14 @@ function saveUserProfileFromForm() {
 }
 
 function isViewAllowed_(viewName) {
+  if (viewName === "notifications") return isViewAllowed_("home");
   if (viewName === "location-history") return activeMembershipContext?.role === "admin" && isViewAllowed_("settings");
   // A read-only child of the existing Home permission, with the same API roles.
-  if (viewName === "family-schedules" || viewName === "shopping" || viewName === "match-videos") return isViewAllowed_("home")
+  if (viewName === "family-schedules" || viewName === "shopping" || viewName === "match-videos" || viewName === "family-health") return isViewAllowed_("home")
     && ["admin", "guardian", "self_record"].includes(activeMembershipContext?.role);
   if (viewName === "kaz-os" && activeMembershipContext?.role !== "admin") return false;
+  // Child study data: the server additionally requires the canonical Home.
+  if (viewName === "study-sapuri") return activeMembershipContext?.role === "admin" && isViewAllowed_("home");
   return appAuthenticationState === "active_member"
     && Array.isArray(activeMembershipContext?.allowedViews)
     && activeMembershipContext.allowedViews.includes(String(viewName || ""));
@@ -5690,6 +5723,7 @@ async function callDirectKazOsRead_(kind, requestId) {
   if (kind === "developmentMetrics") return client.developmentMetrics();
   if (kind === "context") return client.context();
   if (kind === "aiEngine") return client.aiEngine();
+  if (kind === "overview") return client.overview();
   if (kind === 'autonomousWork') return client.autonomousWork();
   throw createHomeControlError("DIRECT_READ_ROUTE_INVALID");
 }
@@ -5784,6 +5818,8 @@ function projectMatchVideoCatalog_(items, filters, total, direct) {
       const token = typeof item.watchUrl === "string" && /^https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})$/.exec(item.watchUrl);
       if (!token || item.thumbnailUrl !== "https://i.ytimg.com/vi/" + token[1] + "/mqdefault.jpg") invalid();
       row.watchUrl = item.watchUrl; row.thumbnailUrl = item.thumbnailUrl;
+      // Optional confirmed opponent reading from the private Sheet; anything else is dropped.
+      if (typeof item.opponentReading === "string" && /^[ぁ-ゖー]{1,40}$/.test(item.opponentReading)) row.opponentReading = item.opponentReading;
     }
     return row;
   });
@@ -5795,7 +5831,6 @@ function projectMatchVideoCatalog_(items, filters, total, direct) {
 
 async function callAuthenticatedMatchVideos_() {
   requireMatchVideoAccess_();
-  const membership = activeMembershipContext;
   const metrics = {generation:++matchVideoReadGeneration_,startedAt:Date.now(),httpRequests:0,attempts:0,completed:0,pages:[],stage:"FIRST_PAGE"};
   recordMatchVideoReadDiagnostic_(metrics);
   let first, failure = null;
@@ -5807,8 +5842,6 @@ async function callAuthenticatedMatchVideos_() {
     try {
       const data=await callMatchVideoRead_(request,{timeoutMs:Math.max(1,Math.min(30000,90000-(Date.now()-metrics.startedAt))),
         onRequestStart:()=>{metrics.httpRequests++;recordMatchVideoReadDiagnostic_(metrics);}});
-      requireMatchVideoAccess_();
-      if(activeMembershipContext!==membership)throw createHomeControlError("UNAUTHENTICATED");
       if(!Array.isArray(data?.items)||data.items.length>20||!Number.isInteger(data.total)||data.total<0||data.total>1000
           ||data.offset!==offset||data.limit!==20||typeof data.hasMore!=="boolean"||!/^hc_[a-f0-9]{32}$/.test(data.catalogRevision||"")
           ||data.items.length!==Math.min(20,Math.max(0,data.total-offset))||data.hasMore!==(offset+data.items.length<data.total))
@@ -5851,11 +5884,8 @@ async function callAuthenticatedMatchVideos_() {
 
 async function callAuthenticatedMatchVideoLink_(id) {
   requireMatchVideoAccess_();
-  const membership = activeMembershipContext;
   if (typeof id !== "string" || !id.trim() || id.length > 256 || /[\x00-\x1f]/.test(id)) throw createHomeControlError("MATCH_VIDEO_INVALID_ID");
   const data = await callMatchVideoRead_({action:"getHandballMatchVideoLink", id});
-  requireMatchVideoAccess_();
-  if (activeMembershipContext !== membership) throw createHomeControlError("UNAUTHENTICATED");
   if (data?.id !== id || typeof data.url !== "string"
       || !/^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(data.url))
     throw createHomeControlError("MATCH_VIDEOS_INVALID_RESPONSE");
@@ -5864,11 +5894,8 @@ async function callAuthenticatedMatchVideoLink_(id) {
 
 async function callAuthenticatedMatchVideoThumbnail_(id) {
   requireMatchVideoAccess_();
-  const membership = activeMembershipContext;
   if (typeof id !== "string" || !id.trim() || id.length > 256 || /[\x00-\x1f]/.test(id)) throw createHomeControlError("MATCH_VIDEO_INVALID_ID");
   const data = await callMatchVideoRead_({action:"getHandballMatchVideoThumbnail", id});
-  requireMatchVideoAccess_();
-  if (activeMembershipContext !== membership) throw createHomeControlError("UNAUTHENTICATED");
   return globalThis.PaluruMatchVideoMedia.decode(data,id);
 }
 
@@ -5882,6 +5909,37 @@ async function callMatchVideoRead_(payload, options = {}) {
   try { return await Promise.race([callHomeControlApi(payload, {signal:controller.signal,onRequestStart:options.onRequestStart}),deadline]); }
   catch(error){if(controller.signal.aborted)throw createHomeControlError("MATCH_VIDEOS_TIMEOUT");throw error;}
   finally { clearTimeout(timer);controller.signal.removeEventListener("abort",onAbort); }
+}
+
+// One authenticated Mini POST; no client spreadsheet, member or Home fields.
+async function callAuthenticatedStudySapuri_() {
+  if (appAuthenticationState !== "active_member") throw createHomeControlError("UNAUTHENTICATED");
+  if (!isViewAllowed_("study-sapuri")) throw createHomeControlError("FORBIDDEN");
+  const membership = activeMembershipContext;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const data = await callHomeControlApi({ action: "studySapuriLearning.get" }, { signal: controller.signal });
+    if (appAuthenticationState !== "active_member" || activeMembershipContext !== membership) throw createHomeControlError("UNAUTHENTICATED");
+    return data;
+  } catch (error) {
+    if (controller.signal.aborted) throw createHomeControlError("STUDY_SAPURI_TIMEOUT");
+    throw error;
+  } finally { clearTimeout(timer); }
+}
+
+// One authenticated Mini POST for the whole family; no client person, sheet or Home fields.
+async function callAuthenticatedFamilyHealth_() {
+  if (appAuthenticationState !== "active_member") throw createHomeControlError("UNAUTHENTICATED");
+  if (!isViewAllowed_("family-health")) throw createHomeControlError("FORBIDDEN");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45000);
+  try {
+    return await callHomeControlApi({ action: "familyHealth.get" }, { signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted) throw createHomeControlError("FAMILY_HEALTH_TIMEOUT");
+    throw error;
+  } finally { clearTimeout(timer); }
 }
 
 async function callAuthenticatedFamilySchedule_(payload) {
@@ -5983,6 +6041,11 @@ async function callAuthenticatedKazOsAiProgressStatus_(payload) {
   return client.aiProgressStatus(payload);
 }
 
+async function callAuthenticatedKazOsOverview_() {
+  if(!isViewAllowed_('kaz-os')||activeMembershipContext?.role!=='admin'
+    ||selectedKazOsReadTransport_('overview')!=='DIRECT_V2')throw createHomeControlError('FORBIDDEN');
+  return callDirectKazOsRead_('overview');
+}
 async function callAuthenticatedKazOsAutonomousWork_() {
   if(!isViewAllowed_('kaz-os')||activeMembershipContext?.role!=='admin'
     ||selectedKazOsReadTransport_('autonomousWork')!=='DIRECT_V2')throw createHomeControlError('FORBIDDEN');

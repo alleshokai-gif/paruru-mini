@@ -53,8 +53,9 @@ external asset, real identity or notification. Stop the fixture process afterwar
    or rendered verifier belongs in Git or an issue.
 3. The existing GAS Web App version updates are owner-only under AGENTS. The
    explicit setup function `setupMedicationRoutineSchema` adds only the two new
-   header-based tables in the existing private Health spreadsheet. Neither it nor
-   deployment is invoked by reads, tests or the client. Preserve all old tables.
+   header-based tables in the existing private Health spreadsheet. It runs only
+   when an authorized caregiver saves a valid first plan (revision 0), never on
+   reads or records. Preserve all old tables.
 4. Publish the compatible UI only after backend readiness is demonstrated. Use
    synthetic acceptance first; do not register a real family's regimen as a test.
    Keep the previous Mini/Health versions and Pages commit as rollback points.

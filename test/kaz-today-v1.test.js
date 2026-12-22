@@ -114,6 +114,22 @@ const h=createHarness({
 const call=(device='admin-local',extra={})=>h.call(h.body(device,{action:'kazOs.today.get',...extra}));
 function test(name,fn){fn();checks++;}
 
+test('both TODAY versions preserve optional Work metadata and healthy plan rows',()=>{
+  for(const fixture of [snapshot,snapshotV2]){
+    const value=fixture();
+    const clean=h.ctx.sanitizeKazOsToday_(value);
+    assert(!Object.hasOwn(clean.today,'migrated_count'));
+    value.sources.work_items.quarantined=[{work_id:'WI-438',code:'STATUS_MAPPING_REQUIRED',page_id:'PRIVATE'}];
+    value.sources.work_items.migrated_count=1;
+    value.today.migrated_count=2;
+    const r=h.ctx.sanitizeKazOsToday_(value);
+    assert.deepEqual(r.today.now,clean.today.now);
+    assert.deepEqual(JSON.parse(JSON.stringify(r.sources.work_items.quarantined)),[{work_id:'WI-438',code:'STATUS_MAPPING_REQUIRED'}]);
+    assert.equal(r.sources.work_items.migrated_count,1);
+    assert.equal(r.today.migrated_count,2);
+  }
+});
+
 test('owner receives Dynamic Daily Planning and no invented score or energy',()=>{
   data=snapshot();data.raw_private='PRIVATE';data.today.now.items[0].raw_instruction='PRIVATE';
   const r=call();
@@ -275,9 +291,9 @@ test('PWA exposes Dynamic TODAY time context without UI score',()=>{
   assert(personal.includes('Dynamic Daily Planning v1の判定範囲'));
   assert(personal.includes('Dynamic Daily Planning v2の判定範囲'));
   assert(personal.includes("const t = data.today, v2 = data.schema_version === 'kaz-today-plan-v2'"));
-  for(const lane of ["part('NOW')","part('NEXT')","part('SCHEDULED')","part('WAITING')","part('NOT FIT TODAY')"])assert(personal.includes(lane));
+  for(const lane of ["part('今の候補')","part('次の候補')","part('配置案')","part('待ち')","part('今日の枠に入らない候補')"])assert(personal.includes(lane));
   assert(personal.includes('今日の3つ'));
-  assert(personal.includes('INBOXで分数を答えると配置できます'));
+  assert(personal.includes('確認待ちで分数を答えると配置できます'));
   assert(personal.includes('Human preference'));
   assert(personal.includes('Daily Estimate'));
   assert(!personal.includes('UI scoreはまだ使っていません'));

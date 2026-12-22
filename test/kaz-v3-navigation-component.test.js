@@ -59,7 +59,7 @@ async function main() {
     kazOsV3PreviewLink: { hidden: true },
   };
   const context = vm.createContext({
-    location: { hash: '#kaz-os/v3' },
+    location: { hash: '#kaz-os/v3/work' },
     document: { hidden: false, getElementById: id => elements[id] || null,
       createElement: tag => ({ tag, textContent: '', className: '', children: [], dataset: {}, open: false,
         appendChild(node) { this.children.push(node); aiSections.push(node); },
@@ -85,6 +85,7 @@ async function main() {
     },
       render(_host, selection, data, _now, options) { rendered.push({ selection, data, options }); } },
   });
+  vm.runInContext(fs.readFileSync('features/kaz-os/overview.js', 'utf8'), context);
   vm.runInContext(fs.readFileSync('features/kaz-os/navigation.js', 'utf8'), context);
   emit('paruru:authenticated', {
     context: { role: 'admin', allowedViews: ['kaz-os'] },
@@ -117,10 +118,15 @@ async function main() {
   assert.equal(calls.dashboard, 2); // Authentication render plus opened render.
   assert.equal(rendered.at(-1).selection.page, 'today');
   assert.equal(typeof rendered.at(-1).options.answerApi, 'function');
-  assert(aiSections.some(section => section.className === 'kp-card kai-action-brief'
+  assert(aiSections.some(section => section.className === 'kp-card kai-action-brief panel'
     && JSON.stringify(section).includes('今、何をする？')));
   assert.deepEqual(rendered.at(-1).data, pair.dashboard.component_data.today,
     'TODAY uses the existing deterministic daily-plan projection rather than re-deriving it in the UI');
+  pair.dashboard.sources.work.quarantined = [{ work_id: 'WI-438', code: 'PROJECT_RELATION_MISSING' }];
+  assert.equal(rendered.at(-1).options.readWorkQuarantineSources()[0], pair.dashboard.sources.work,
+    'the live TODAY plan renderer receives Work quarantine from the dashboard snapshot');
+  assert(rendered.at(-1).options.readWorkQuarantineSources().includes(pair.dashboard.component_data.work.sources.work_items),
+    'older snapshots may place quarantine only in the component DTO');
   assert.deepEqual(anchors.filter(anchor => !anchor.hidden).map(anchor => anchor.dataset.kazPage),
     ['today', 'work', 'projects', 'capa', 'context']);
   for (const page of ['work', 'projects', 'capa', 'context']) {
@@ -128,7 +134,13 @@ async function main() {
     const reads = [];
     emit('kaz-os:opened', { waitUntil: promise => reads.push(promise) });
     await Promise.all(reads);
-    assert.equal(rendered.at(-1).selection.page, page);
+    if (page === 'today') {
+      assert(host.children.some(node => node.children?.some(child => child.children?.[0]?.textContent === '判断待ち')));
+    } else if (page === 'work') {
+      assert.equal(rendered.at(-2).selection.page, 'work');
+      assert.equal(rendered.at(-1).selection.page, 'today');
+      assert.equal(rendered.at(-1).data.schema_version, pair.dashboard.component_data.today.schema_version);
+    } else assert.equal(rendered.at(-1).selection.page, page);
   }
   assert.equal(calls.context, 1);
   for (const page of ['today', 'work', 'projects', 'capa', 'context']) {
@@ -136,10 +148,16 @@ async function main() {
     const normalReads = [];
     emit('kaz-os:opened', { waitUntil: promise => normalReads.push(promise) });
     await Promise.all(normalReads);
-    assert.equal(rendered.at(-1).selection.page, page);
+    if (page === 'today') {
+      assert(host.children.some(node => node.children?.some(child => child.children?.[0]?.textContent === '判断待ち')));
+    } else if (page === 'work') {
+      assert.equal(rendered.at(-2).selection.page, 'work');
+      assert.equal(rendered.at(-1).selection.page, 'today');
+      assert.equal(rendered.at(-1).data.schema_version, pair.dashboard.component_data.today.schema_version);
+    } else assert.equal(rendered.at(-1).selection.page, page);
   }
-  assert.equal(rendered.at(-5).data.schema_version, pair.dashboard.component_data.today.schema_version,
-    'normal TODAY route keeps the daily planning contract after navigation');
+  assert.equal(rendered.at(-4).data.schema_version, pair.dashboard.component_data.today.schema_version,
+    'normal work list keeps the daily planning contract after navigation');
   assert.deepEqual(anchors.filter(anchor => !anchor.hidden).map(anchor => anchor.dataset.kazPage),
     ['today', 'work', 'projects', 'capa', 'context']);
   assert.deepEqual(anchors.filter(anchor => !anchor.hidden).map(anchor => anchor.href),
