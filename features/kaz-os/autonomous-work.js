@@ -219,7 +219,7 @@
       if(current())text(host,'p','AIの作業結果を読み戻せません。予定と進捗の表示は続けます。','kp-notice');return;
     }
     if(!current())return;
-    const section=document.createElement('section');section.className='kp-card kai-autonomous-work';
+    const section=document.createElement('section');section.className='kp-card kai-autonomous-work panel';
     const asOf=Date.parse(view.as_of);
     const now=Number.isFinite(asOf)?asOf:Date.now();
     const todayNight=nightDay(now);
@@ -232,7 +232,8 @@
       .filter(r=>r.night_day===todayNight&&!r.manual_general_once);
     const attempts=(view.night_attempts||[]).filter(r=>nightDay(r.started_at,true)===todayNight&&Date.parse(r.started_at)<=now);
     const pastRun=view.run&&!recentRuns.some(r=>r.run_id===view.run.run_id)?view.run:null;
-    text(section,'h2','AIが進めた仕事');
+    text(section,'h2','AIが進めた仕事','panel-head');
+    const body=text(section,'div','','panel-body');
     // Issue #240 brief: 今日の判断 → 理由・影響 → 対応証拠 → 次担当.
     const brief=document.createElement('dl');
     brief.className='kp-brief';brief.dataset.autonomousBrief='true';
@@ -260,6 +261,9 @@
       text(latestBody,'p',`Codex利用量 ${amounts}${known.length<usage.length?'（一部未計測）':''} · 費用 未計測`,'kai-action-source');
     }
     const execution=view.night_execution?.day===todayNight?view.night_execution:null;
+    const beforeStart = !view.partial_progress_unavailable && (!execution || execution.status === 'scheduled')
+      && !execution?.pre_admission_failures?.length && !recentRuns.length && !recent.length && !attempts.length
+      && now < Date.parse(todayNight + 'T23:00:00+09:00');
     const recentItems=recentRuns.flatMap(r=>r.items);
     const failedItems=recentItems.filter(i=>i.status==='failed').length;
     const unconfirmedCount=attempts.filter(a=>['unconfirmed','unknown'].includes(a.status)).length
@@ -267,6 +271,14 @@
     // "AI実行中" only with a real run ID from a validated run record.
     const liveRun=recentRuns.find(r=>r.items.some(i=>i.status==='running'));
     const updateSummary=()=>{
+      if (beforeStart) {
+        decisionCell.textContent='開始前';
+        reasonCell.textContent='今夜の作業は開始前です。';
+        summary.textContent='開始予定 23:00';
+        ownerCell.textContent='なし';
+        delete brief.dataset.tone;
+        return;
+      }
       const pending=recent.filter(i=>i.decision_required).length+recentRuns.flatMap(r=>r.items).filter(i=>ready(i)&&!i.review).length;
       const completed=view.partial_progress_unavailable?'集計できません（未観測）':completedRecent+'件';
       const finishedWorks=recentRuns.flatMap(r=>r.items).filter(i=>i.work_done===true&&i.status==='complete').length;
@@ -289,7 +301,7 @@
       if(failed)brief.dataset.tone='stop';else if(pending||unobserved)brief.dataset.tone='warn';else delete brief.dataset.tone;
     };
     updateSummary();
-    renderNightStatus(latestBody,view.night_execution,todayNight,Boolean(completedRecent||recentRuns.length));
+    if (!beforeStart) renderNightStatus(latestBody,view.night_execution,todayNight,Boolean(completedRecent||recentRuns.length));
     for(const attempt of attempts){
       if(attempt.status==='artifact_verified'&&recent.some(row=>row.work_label===attempt.work_label&&row.started_at===attempt.started_at))continue;
       const card=document.createElement('article');card.className='kai-entry';
@@ -305,7 +317,7 @@
       if(attempt.status==='no_output')text(card,'p','本人判断の依頼はありません。次回は未処理の一手を候補から探します。','kai-action-source');
       latestBody.appendChild(card);
     }
-    section.appendChild(report);
+    body.appendChild(report);
     function renderPartial(parent,item){
       const card=document.createElement('article');card.dataset.autonomousPartial=item.work_label;
       card.className='kai-entry';

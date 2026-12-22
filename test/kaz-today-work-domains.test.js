@@ -64,7 +64,7 @@ personal.render(sundayHost,{page:'today',id:null},sunday.dashboard.component_dat
 assert.match(sundayHost.textContent,/今日は勤務対象曜日ではありません/);
 assert.doesNotMatch(sundayHost.textContent,/勤務時間が設定されていない/);
 assert.match(sundayHost.textContent,/月〜金 09:00–11:45、12:30–17:30/);
-assert.match(sundayHost.textContent,/NEXT/);
+assert.match(sundayHost.textContent,/次の候補/);
 assert.match(sundayHost.textContent,/現行画面を比較/);
 assert.match(sundayHost.textContent,/予定・BUSY確認前/);
 assert.match(sundayHost.textContent,/Work 66件 · 優先候補 16件 · 今日配置 0件/);

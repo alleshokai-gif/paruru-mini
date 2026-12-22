@@ -23,6 +23,21 @@
     const current = (extra = {}) => ({ status: 'current', updated_at: iso(-10), valid_until: iso(180),
       revision: 'fixture-rev-1', ...extra });
 
+    const emptyOverview = scenario === 'empty';
+    const overview = {
+      schema_version: 'kaz-paluru-overview-v1', generated_at: iso(0), raw_payload_stored: false,
+      sources: Object.fromEntries(['audit','requests','operations','work','incidents','activity','executions']
+        .map(key => [key, { at: scenario === 'missing' ? null : iso(scenario === 'stale' ? -180 : -3), limit_minutes: 60 }])),
+      owner: { count: emptyOverview ? 0 : scenario === 'attention' ? 8 : 2, partial: false, checking: 0,
+        items: emptyOverview ? [] : [{title:'架空の確認事項：長い件名が1行に収まらず省略される場合の見本',ask:'届いた資料を開いて、内容が合っているか確認してください',url:'https://github.com/example/repo/pull/1'},
+          {title:'架空の報告',ask:'次の方針を選ぶ',url:null}] },
+      requests: Object.fromEntries(['unreceived','running','reported','stalled'].map((key,i) =>
+        [key, {count: emptyOverview ? 0 : scenario === 'missing' ? null : [1,2,3,scenario === 'attention' ? 2 : 0][i],partial:false}])),
+      changes: { total: emptyOverview ? 0 : 1, items: emptyOverview ? [] :
+        [{title:'架空の作業',summary:'確認用資料を更新',at:iso(-5)}] }
+    };
+    if (scenario === 'missing') { overview.owner.count = null; overview.owner.items = []; overview.changes = {total:null,items:[]}; }
+
     // ---------- Work / Projects / CAPA (fictional) ----------
     const projects = [
       { id: 'proj-a', title: '架空Project A：家計の見える化', status: 'ACTIVE', area: 'PALURU',
@@ -257,10 +272,10 @@
 
     const failure = code => ({ __error: code });
     if (scenario === 'failed') {
-      return { snapshot: failure('KAZ_READ_FAILED'), plan: failure('DIRECT_READ_FAILED'), autonomous: failure('AUTONOMOUS_READ_FAILED'),
+      return { overview: failure('OVERVIEW_UNAVAILABLE'), snapshot: failure('KAZ_READ_FAILED'), plan: failure('DIRECT_READ_FAILED'), autonomous: failure('AUTONOMOUS_READ_FAILED'),
         context: failure('KAZ_READ_FAILED'), metrics: failure('DEVELOPMENT_METRICS_UNAVAILABLE'), progress: failure('KAZ_READ_FAILED') };
     }
-    return { snapshot, plan: degraded ? failure('DIRECT_READ_FAILED') : plan, autonomous, context, metrics, progress };
+    return { overview: scenario === 'overview-failed' ? failure('OVERVIEW_UNAVAILABLE') : overview, snapshot, plan: degraded ? failure('DIRECT_READ_FAILED') : plan, autonomous, context, metrics, progress };
   }
-  root.KazUi240Fixtures = Object.freeze({ build, nightDayOf, scenarios: ['normal', 'degraded', 'empty', 'failed', 'loading'] });
+  root.KazUi240Fixtures = Object.freeze({ build, nightDayOf, scenarios: ['normal', 'attention', 'degraded', 'empty', 'stale', 'missing', 'overview-failed', 'failed', 'loading'] });
 })(globalThis);

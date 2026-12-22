@@ -291,9 +291,9 @@ test('PWA exposes Dynamic TODAY time context without UI score',()=>{
   assert(personal.includes('Dynamic Daily Planning v1の判定範囲'));
   assert(personal.includes('Dynamic Daily Planning v2の判定範囲'));
   assert(personal.includes("const t = data.today, v2 = data.schema_version === 'kaz-today-plan-v2'"));
-  for(const lane of ["part('NOW')","part('NEXT')","part('SCHEDULED')","part('WAITING')","part('NOT FIT TODAY')"])assert(personal.includes(lane));
+  for(const lane of ["part('今の候補')","part('次の候補')","part('配置案')","part('待ち')","part('今日の枠に入らない候補')"])assert(personal.includes(lane));
   assert(personal.includes('今日の3つ'));
-  assert(personal.includes('INBOXで分数を答えると配置できます'));
+  assert(personal.includes('確認待ちで分数を答えると配置できます'));
   assert(personal.includes('Human preference'));
   assert(personal.includes('Daily Estimate'));
   assert(!personal.includes('UI scoreはまだ使っていません'));

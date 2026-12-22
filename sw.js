@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261222-family-health-v1");
+importScripts("./build.js?v=v20261222-kaz-os-mobile-v1");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
@@ -50,6 +50,7 @@ const APP_SHELL_RUNTIME_ASSETS = [
   versioned("features/kaz-os/personal.css"),
   versioned("features/kaz-os/navigation.js"),
   versioned("features/kaz-os/autonomous-work.js"),
+  versioned("features/kaz-os/overview.js"),
   versioned("features/kaz-os/time-fit.js"),
   versioned("features/kaz-os/v3-component-data.js"),
   "manifest.json",
