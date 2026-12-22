@@ -60,7 +60,7 @@ const snapshot = create().dashboard;
   assert.equal(today.sources.work_items.snapshot_status, 'current');
   const fallbackHost = fakeHost();
   personal.render(fallbackHost, { page: 'today', id: null }, today, observed);
-  assert.match(fallbackHost.textContent, /一部のWorkを隔離中（1件）.*TODAY未確定/);
+  assert.match(fallbackHost.textContent, /一部のWorkを隔離中（1件）.*今日の計画は未確定/);
   assert.match(fallbackHost.textContent, /表示契約を確認/);
   assert.doesNotMatch(fallbackHost.textContent, /Work 正常/);
 

@@ -43,6 +43,7 @@
 
   document.dispatchEvent(new CustomEvent('paruru:authenticated', { detail: {
     context: { role: 'admin', allowedViews: ['kaz-os'] },
+    kazOsOverviewApi: read('overview'),
     kazOsV3DashboardApi: read('snapshot'),
     kazOsTodayApi: read('plan'),
     kazOsContextApi: read('context'),
@@ -93,6 +94,11 @@
     const aiActiveWithoutRun = [...content.querySelectorAll('*')].filter(n => n.children.length === 0
       && /AI対応中|AI実行中/.test(n.textContent) && !/Run [0-9a-f]{6,}|AI対応中とは扱|AI対応中とは扱いません/.test(n.textContent)).length;
     const nav = document.getElementById('harnessBottomNav').getBoundingClientRect();
+    const tabs = document.getElementById('kazOsNav');
+    const panelHeadInset = [...content.querySelectorAll('.panel > .panel-head')].filter(head => {
+      const panel = head.parentElement.getBoundingClientRect(), band = head.getBoundingClientRect();
+      return Math.max(band.top - panel.top, band.left - panel.left, panel.right - band.right) > 1;
+    }).length;
     const fixedTall = [...content.querySelectorAll('*')].filter(n => {
       const s = getComputedStyle(n);
       return /px$/.test(s.height) && n.style.height && parseFloat(s.height) > 200;
@@ -101,6 +107,8 @@
       scenario, view, route: location.hash, viewport: width, buildId: globalThis.BUILD_ID || null,
       documentScrollWidth: document.documentElement.scrollWidth,
       horizontalOverflow: document.documentElement.scrollWidth > width + 1,
+      tabOverflow: view === 'kaz' && tabs.scrollWidth > tabs.clientWidth + 1,
+      panelHeadInset,
       offenders: offenders.slice(0, 8), offenderCount: offenders.length,
       briefCount: briefs.length,
       briefOrderOk: briefs.every(dts => dts.every((dt, i) => dt === order.filter(o => dts.includes(o))[i])),

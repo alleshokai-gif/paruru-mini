@@ -1107,6 +1107,7 @@ const activateMembershipContext_ = function(membershipContext) {
       kazOsAiEngineApi: callAuthenticatedKazOsAiEngine_,
       kazOsAiObservationApi: callAuthenticatedKazOsAiObservation_,
       kazOsAiProgressStatusApi: callAuthenticatedKazOsAiProgressStatus_,
+      kazOsOverviewApi: callAuthenticatedKazOsOverview_,
       kazOsAutonomousWorkApi: callAuthenticatedKazOsAutonomousWork_,
       kazOsAutonomousReviewApi: callAuthenticatedKazOsAutonomousReview_,
       kazOsInboxAnswerApi: callAuthenticatedKazOsInboxAnswer_,
@@ -5718,6 +5719,7 @@ async function callDirectKazOsRead_(kind, requestId) {
   if (kind === "developmentMetrics") return client.developmentMetrics();
   if (kind === "context") return client.context();
   if (kind === "aiEngine") return client.aiEngine();
+  if (kind === "overview") return client.overview();
   if (kind === 'autonomousWork') return client.autonomousWork();
   throw createHomeControlError("DIRECT_READ_ROUTE_INVALID");
 }
@@ -6035,6 +6037,11 @@ async function callAuthenticatedKazOsAiProgressStatus_(payload) {
   return client.aiProgressStatus(payload);
 }
 
+async function callAuthenticatedKazOsOverview_() {
+  if(!isViewAllowed_('kaz-os')||activeMembershipContext?.role!=='admin'
+    ||selectedKazOsReadTransport_('overview')!=='DIRECT_V2')throw createHomeControlError('FORBIDDEN');
+  return callDirectKazOsRead_('overview');
+}
 async function callAuthenticatedKazOsAutonomousWork_() {
   if(!isViewAllowed_('kaz-os')||activeMembershipContext?.role!=='admin'
     ||selectedKazOsReadTransport_('autonomousWork')!=='DIRECT_V2')throw createHomeControlError('FORBIDDEN');

@@ -46,24 +46,24 @@ function degrade(result, message) {
   assert(result.headings.includes('TODAY'),message);
   assert(result.headings.some(h=>h.startsWith('Work情報（最終保存値')),message);
   assert(result.headings.some(h=>h.startsWith('Projects情報（最終保存値')),message);
-  assert(!result.headings.includes('NOW')&&!result.headings.includes('NEXT'),message);
+  assert(!result.headings.includes('今の候補')&&!result.headings.includes('次の候補'),message);
   assert(!result.headings.some(h=>h.includes('空き時間')),message);
   assert(!result.headings.includes('SCHEDULED'),message);
   assert(!result.headings.includes('確認'),message);
-  assert.match(result.host.textContent,/TODAY未確定/);
+  assert.match(result.host.textContent,/今日の計画は未確定/);
   assert.doesNotMatch(result.host.textContent,/16:00–17:00/);
   assert.match(result.host.textContent,/現在とは限りません/);
 }
 function estimated(result, status) {
   assert(result.headings.some(h=>h.includes('空き時間')));
-  assert(result.headings.includes('NOW') && result.headings.includes('NEXT'));
+  assert(result.headings.includes('今の候補') && result.headings.includes('次の候補'));
   assert(!result.headings.some(h=>h.startsWith('Work情報（最終保存値')));
   assert.match(result.host.textContent,new RegExp('WorkBusy '+status+' · 会社のBUSYは最終取得'));
   assert.match(result.host.textContent,/空き時間は予定上の目安/);
 }
 const base=create().dashboard;
 const normal=render(base);
-assert(normal.headings.includes('NOW') && normal.headings.includes('NEXT'));
+assert(normal.headings.includes('今の候補') && normal.headings.includes('次の候補'));
 assert(normal.headings.some(h=>h.includes('空き時間')),'valid current snapshot retains live plan');
 assert(!normal.headings.some(h=>h.startsWith('Work情報（最終保存値')));
 assert.equal(personal.health(normal.data.sources.today,at),'ok');
@@ -165,8 +165,8 @@ for (const entry of Object.values(morning.sources)) {
   entry.valid_until = '2026-10-15T06:30:00+09:00';
 }
 const verifiedMorning = render(morning, morningAt);
-assert(verifiedMorning.headings.includes('NOW'));
-assert(verifiedMorning.headings.includes('NEXT'));
+assert(verifiedMorning.headings.includes('今の候補'));
+assert(verifiedMorning.headings.includes('次の候補'));
 assert(verifiedMorning.headings.some(h => h.includes('空き時間')));
 const afterMorningPublish = structuredClone(morning);
 afterMorningPublish.generated_at = '2026-10-15T07:00:33+09:00';
@@ -177,7 +177,7 @@ for (const entry of Object.values(afterMorningPublish.sources)) {
 }
 const at0701 = render(afterMorningPublish,Date.parse('2026-10-15T07:01:00+09:00'));
 assert(at0701.headings.some(h=>h.includes('空き時間')));
-assert(at0701.headings.includes('NOW')&&at0701.headings.includes('NEXT'));
+assert(at0701.headings.includes('今の候補')&&at0701.headings.includes('次の候補'));
 assert(!at0701.headings.some(h=>h.startsWith('Work情報（最終保存値')));
 
 const missingBusy = structuredClone(morning);
