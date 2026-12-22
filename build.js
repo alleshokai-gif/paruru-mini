@@ -1,2 +1,2 @@
-// PALURU family health page (kaz-context#633).
-globalThis.BUILD_ID = "v20261222-kaz-os-mobile-v1";
+// PALURU auth config cache (paruru-mini#263).
+globalThis.BUILD_ID = "v20261222-auth-config-cache-v1";
