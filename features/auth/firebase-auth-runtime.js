@@ -42,7 +42,11 @@
         resolveActor: function(auth) { return resolveActor_(gasWebAppUrl, auth); },
         registerUser: function(auth, profile) { return registerUser_(gasWebAppUrl, auth, profile); },
         invalidateSession: function(auth) { return invalidateSession_(gasWebAppUrl, auth); },
-        onState: settings.onState,
+        onState: function(value) {
+          // Sign-in errors may come from outdated identifiers; refetch on the next start.
+          if (value && value.state === 'error' && value.safeCode !== 'TRANSPORT_FAILURE') clearCachedPublicConfig_();
+          if (typeof settings.onState === 'function') settings.onState(value);
+        },
       });
       await service.initialize();
     } catch (_) {

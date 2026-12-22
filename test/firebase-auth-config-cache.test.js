@@ -74,6 +74,12 @@ function harness({ fetchImpl, store = new Map(), initialize = async () => {}, st
     await assert.rejects(h.create(), error => error.code === 'AUTH_INITIALIZE_FAILED');
     assert(!h.store.has(KEY), 'failed initialization drops the saved config');
   }
+  for (const [safeCode, kept] of [['TRANSPORT_FAILURE', true], ['AUTH_INVALID_CREDENTIAL', false]]) {
+    const h = harness({ store: new Map(store), fetchImpl: () => new Promise(() => {}) });
+    await h.create();
+    h.seen[0].onState({ state: 'error', safeCode });
+    assert.equal(h.store.has(KEY), kept, safeCode + ' cache handling');
+  }
   for (const [name, mutate, url] of [
     ['other endpoint', entry => entry, 'https://example.invalid/other'],
     ['expired', entry => Object.assign(entry, { savedAt: Date.now() - 31 * 864e5 })],
