@@ -19,6 +19,7 @@
     { id: "infection", label: "感染症ウォッチ", note: "川崎市の感染症情報", icon: "🦠", href: infectionWatchUrl.toString(), external: true, home: true, menu: true, section: "地域の情報" },
     { id: "bus", label: "バス", note: "バスの情報", icon: "🚌", view: "bus", home: true, menu: true, section: "地域の情報" },
     { id: "nurse", label: "ナースおかん", note: "健康記録", icon: "🌿", view: "nurse-okan", home: true, menu: true, section: "暮らし" },
+    { id: "family-health", label: "健康", note: "家族の薬・検査の記録", icon: "💊", view: "family-health", home: true, menu: true, section: "暮らし" },
     { id: "popio", label: "ぽぴお", note: "ペットの健康", icon: "🐶", view: "popio-health", home: true, menu: true, section: "暮らし" },
     { id: "ecocute", label: "エコキュート", icon: "♨️", href: ecoCuteMonitorUrl, external: true, menu: true, section: "暮らし" },
     { id: "cashflow", label: "キャッシュフロー", icon: "💰", href: cashflowDashboardUrl, external: true, menu: true, section: "暮らし" },

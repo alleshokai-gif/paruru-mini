@@ -80,6 +80,11 @@ function doPost(e) {
       return studySapuriLearning_(body);
     }
 
+    // kaz-context#633: family medicines and lab results. Authenticated POST only.
+    if (action === 'familyHealth.get') {
+      return familyHealth_(body);
+    }
+
     if (action === 'auth.config.get') {
       recordCodeTransport_(transportTrace, 'CONFIG_READ_START', { outcome: 'progress' });
       const config = getFirebasePublicAuthConfig_();
