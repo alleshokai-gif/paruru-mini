@@ -112,6 +112,8 @@ function familyHealthReadSheet_() {
 function familyHealthText_(value, maxLength) {
   const text = String(value === undefined || value === null ? '' : value)
     .replace(/[\x00-\x1f\x7f\u00a0\u202a-\u202e\u2066-\u2069]+/g, ' ').trim();
+  // A spreadsheet error cell is never a name or a result.
+  if (/^#(?:ERROR!|REF!|N\/A|NAME\?|VALUE!|DIV\/0!|NUM!|NULL!)$/.test(text)) return '';
   const chars = Array.from(text);
   return chars.length > maxLength ? chars.slice(0, maxLength).join('') : text;
 }
@@ -151,7 +153,7 @@ function familyHealthRows_(values, tab) {
     columns.forEach(function(column) { row[column.name] = column.index < 0 ? '' : cells[column.index]; });
     return row;
   }).filter(function(row) {
-    return columns.some(function(column) { return familyHealthText_(row[column.name], 10) !== ''; });
+    return columns.some(function(column) { return String(row[column.name] === undefined || row[column.name] === null ? '' : row[column.name]).trim() !== ''; });
   });
 }
 
@@ -196,14 +198,14 @@ function familyHealthBuild_(tabs) {
   // labs row: [item, date, value, number, facility]
   familyHealthRows_(tabs.labs, FAMILY_HEALTH_TABS.labs).forEach(function(row) {
     const key = familyHealthText_(row.item, 80), date = familyHealthDate_(row.date), value = familyHealthText_(row.value, 200);
-    // A spreadsheet error cell (#ERROR!, #REF! ...) is not a result.
-    const owner = key && date && value && !/^#[A-Z\/0]+[!?]?$/.test(value) ? person(row['対象者名']) : null;
+    const owner = key && date && value ? person(row['対象者名']) : null;
     if (!owner) { skipped.labs++; return; }
     if (itemIndex[key] === undefined) {
       itemIndex[key] = items.length;
       items.push({ key: key, name: key, category: '', unit: '', lower: null, upper: null, qualitative: false });
     }
-    owner.labs.push([itemIndex[key], date, value, familyHealthNumber_(row.value_num), facility(row.facility)]);
+    const number = familyHealthNumber_(row.value_num);
+    owner.labs.push([itemIndex[key], date, value, number === null ? familyHealthNumber_(value) : number, facility(row.facility)]);
   });
   // Stable sorts: medicines newest month first, labs oldest first (chart order).
   persons.forEach(function(entry) {

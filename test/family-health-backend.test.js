@@ -19,7 +19,8 @@ const tabs = () => ({
     ['架空一', '2025/12/1', '架空値mg', 'GT 100', '', ''],
     ['架空一', '2026/2/30', '架空値mg', '5', '5', ''],
     ['架空一', '2026/3/9', '架空定性', '#ERROR!', '', ''],
-    ['架空三', '2026/3/9', '未登録項目', '-', '', '架空病院']],
+    ['架空三', '2026/3/9', '未登録項目', '-', '', '架空病院'],
+    ['架空三', '2026/3/10', '未登録項目', '7.5', '', '架空病院'], ['#ERROR!', '2026/3/9', '未登録項目', '1', '1', '']],
   '項目マスタ': [ITEM, ['架空値mg', '架空値\u00a0', '血糖', 'mg', '1', '10', '数値', ''], ['架空定性', '架空定性', '尿', '', '', '', '定性', '']],
 });
 function fixture(options = {}) {
@@ -56,12 +57,13 @@ test('every family role gets every person; months, numbers and dates are normali
     assert.deepEqual(data.persons[1].meds[0], ['2026-02', -1, '架空錠C', null, '', null, null], 'blank is null, not zero');
     assert.deepEqual(data.persons[0].labs.map(l => l.slice(1, 4)), [['2025-12-01', 'GT 100', null], ['2026-03-09', '12', 12]]);
     assert.equal(data.items[0].name, '架空値');
+    assert.equal(data.persons[2].labs[1][3], 7.5, 'a plain number is used even without value_num');
     assert.equal(data.items.at(-1).key, '未登録項目');
     assert.equal(data.sourceUpdatedAt, '2026-03-10T00:00:00.000Z');
   }
 });
 test('unreadable rows are counted: bad month, impossible date and spreadsheet error cells', () => {
-  assert.deepEqual(fixture().call().data.skipped, {meds: 1, labs: 2, items: 0});
+  assert.deepEqual(fixture().call().data.skipped, {meds: 1, labs: 3, items: 0});
 });
 test('columns are found by header name, in any order and with extras', () => {
   const t = tabs(); t['薬RAW'] = t['薬RAW'].map(r => ['余分', ...r].reverse());

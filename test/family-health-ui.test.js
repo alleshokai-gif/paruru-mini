@@ -18,7 +18,7 @@ test('shared family name is dropped from buttons, never to empty', () => {
 });
 test('months are grouped with distinct kinds and totals', () => {
   const months = plain(api.medsByMonth([['2026-03', 0, 'A', 100, '', null, 30], ['2026-03', 0, 'A', 50, '', null, null], ['2026-01', 0, 'B', null, '', null, null]]));
-  assert.deepEqual(months.map(m => [m.month, m.kinds, m.cost, m.saving]), [['2026-03', 1, 150, 30], ['2026-01', 1, 0, 0]]);
+  assert.deepEqual(months.map(m => [m.month, m.kinds, m.cost, m.saving]), [['2026-03', 1, 150, 30], ['2026-01', 1, null, 0]], 'a month without any price is unknown, not 0');
 });
 test('latest value is judged inclusively; old results need no attention', () => {
   assert.equal(view({}, [row('2026-05-01', '20')]).latest.judged, 'in');
@@ -76,4 +76,25 @@ test('all family roles may open it; the request carries no person or sheet field
   c.appAuthenticationState = 'signed_out';
   await assert.rejects(c.callAuthenticatedFamilyHealth_(), {code: 'UNAUTHENTICATED'});
   assert.equal(calls.length, 3);
+});
+test('screen lifecycle: refresh keeps data, losing the role or signing out clears it, transport failure is not a login error', async () => {
+  const listeners = {}, nodes = {};
+  const element = () => ({children: [], dataset: {}, attributes: {}, style: {}, append(...n) { this.children.push(...n); }, replaceChildren(...n) { this.children = n; },
+    setAttribute(k, v) { this.attributes[k] = v; }, addEventListener(n, f) { this['on' + n] = f; }, querySelector: () => null, textContent: ''});
+  for (const id of ['Panel', 'Status', 'Content', 'Reload', 'Back']) nodes['familyHealth' + id] = element();
+  const c = {document: {getElementById: id => nodes[id], createElement: element, createElementNS: element, addEventListener: (n, f) => { listeners[n] = f; }, dispatchEvent() {}}, CustomEvent: class {}};
+  c.globalThis = c; vm.runInNewContext(read('features/family-health/page.js'), c);
+  const data = {persons: [{name: '架空', meds: [['2026-01', -1, 'A', 1, '', null, null]], labs: []}], items: [], facilities: [], sourceUpdatedAt: '2026-01-01T00:00:00Z'};
+  let respond = async () => data;
+  const signIn = role => listeners['paruru:authenticated']({detail: {context: {role}, familyHealthApi: () => respond()}});
+  const open = () => { let p; listeners['family-health:opened']({detail: {waitUntil: x => { p = x; }}}); return p; };
+  const shown = () => nodes.familyHealthContent.children.length > 0;
+  signIn('guardian'); await open(); assert(shown());
+  signIn('guardian'); assert(shown(), 'token refresh keeps the screen');
+  respond = async () => { throw Object.assign(new Error('x'), {code: 'HOME_CONTROL_UNAVAILABLE'}); };
+  nodes.familyHealthReload.onclick(); await new Promise(r => setImmediate(r));
+  assert(shown()); assert.match(nodes.familyHealthStatus.textContent, /通信できませんでした.*前に読み込んだ/);
+  signIn('viewer'); assert(!shown(), 'role lost');
+  respond = async () => data; signIn('admin'); await open(); assert(shown());
+  listeners['kaz-os:locked'](); assert(!shown());
 });

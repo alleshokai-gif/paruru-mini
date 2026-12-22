@@ -68,7 +68,8 @@
     }
     for (const entry of months) {
       entry.kinds = new Set(entry.rows.map(r => r[2])).size;
-      entry.cost = sum(entry.rows, 3);
+      entry.unpriced = entry.rows.filter(r => r[3] === null).length;
+      entry.cost = entry.unpriced === entry.rows.length ? null : sum(entry.rows, 3);
       entry.saving = sum(entry.rows, 6);
     }
     return months;
@@ -365,7 +366,7 @@
       const lag = make('p', 'fh-sub', `医療費のお知らせが2〜3か月遅れて届くため、いちばん新しい記録は${monthLabel(latest.month)}分です。`);
       const rows = [lag];
       if (stale) rows.unshift(make('p', 'fh-stale', `未更新：家族全員の薬が${monthLabel(newest)}分で止まっています。`));
-      rows.push(medTable(data, latest.rows), make('p', 'fh-total', `合計 ${yen(latest.cost)}（自己負担分）`));
+      rows.push(medTable(data, latest.rows), make('p', 'fh-total', `合計 ${yen(latest.cost)}（自己負担分${latest.unpriced ? `・金額の記載がない${latest.unpriced}件を除く` : ''}）`));
       nodes.push(panel(`直近の薬（${monthLabel(latest.month)}分）`, ...rows));
     } else nodes.push(panel('直近の薬', make('p', 'fh-empty', 'まだデータなし')));
 
@@ -437,7 +438,8 @@
   // A token refresh re-sends this event: keep what is already on screen.
   document.addEventListener('paruru:authenticated', event => {
     const detail = event.detail || {};
-    read = detail.context && typeof detail.familyHealthApi === 'function' ? detail.familyHealthApi : null;
+    // Same family roles as the server; losing the role also clears the screen.
+    read = ['admin', 'guardian', 'self_record'].includes(detail.context?.role) && typeof detail.familyHealthApi === 'function' ? detail.familyHealthApi : null;
     if (!read) reset();
   });
   document.addEventListener('family-health:opened', event => { const pending = load(false); event.detail?.waitUntil?.(pending); });
