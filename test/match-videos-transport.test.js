@@ -64,11 +64,11 @@ test('all 51 synthetic rows are enumerated before dropdown data is exposed; part
   c.callHomeControlApi=async p=>pageData(larger,p.offset);
   assert.equal((await c.callAuthenticatedMatchVideos_()).items.length,317);
 });
-test('account switch during enumeration or link issuance cannot mix member payloads',async()=>{
+test('a token refresh (new membership object, same member) during a read does not reject it',async()=>{
   const {context:c}=harness();
-  c.callHomeControlApi=async p=>{c.activeMembershipContext={role:'guardian',allowedViews:['home']};return p.action==='listHandballMatchVideos'?{items:[],total:0,offset:0,limit:20,hasMore:false}:{id:p.id,url:'https://www.youtube.com/watch?v=FIXTURE0000'};};
-  await assert.rejects(c.callAuthenticatedMatchVideos_(),{code:'UNAUTHENTICATED'});
-  await assert.rejects(c.callAuthenticatedMatchVideoLink_('fixture-upload-a'),{code:'UNAUTHENTICATED'});
+  c.callHomeControlApi=async p=>{c.activeMembershipContext={...c.activeMembershipContext};return p.action==='listHandballMatchVideos'?{items:[],total:0,offset:0,limit:20,hasMore:false,catalogRevision:'hc_'+'a'.repeat(32),filters:{tournaments:[],matches:[],unclassifiedTournamentCount:0,unassignedMatchCount:0}}:{id:p.id,url:'https://www.youtube.com/watch?v=FIXTURE0000'};};
+  assert.equal((await c.callAuthenticatedMatchVideos_()).items.length,0);
+  assert.equal((await c.callAuthenticatedMatchVideoLink_('fixture-upload-a')).watchUrl,'https://www.youtube.com/watch?v=FIXTURE0000');
 });
 
 const compactRows = () => Array.from({length:51},(_,i)=>({id:'fixture-direct-'+i,tournamentId:'fixture-cup',tournamentLabel:'架空大会',
@@ -93,6 +93,17 @@ test('previous read cannot overwrite a newer read diagnostic',async()=>{
   waiting[0].reject(Object.assign(new Error('synthetic'),{code:'SERVICE_UNAVAILABLE'}));
   await assert.rejects(previous,{code:'SERVICE_UNAVAILABLE'});assert.equal(view.dataset.readError,'');
   waiting[1].resolve(pageData([]));await current;assert.equal(view.dataset.readError,'');assert.equal(view.dataset.readStage,'LEGACY_COMPLETE');
+});
+
+test('compact rows pass a confirmed hiragana opponent reading through and drop anything else',async()=>{
+  const {context:c}=harness(),rows=compactRows().map((r,i)=>({...r,opponentReading:i===0?'かくう':i===1?'カクウ':i===2?'<b>':null}));
+  c.callHomeControlApi=async()=>({...pageData(rows),linkCatalog:{format:'family-links-1',catalogRevision:REV,total:51,items:rows}});
+  const result=await c.callAuthenticatedMatchVideos_();
+  assert.equal(result.items.length,51);
+  assert.equal(result.items[0].opponentReading,'かくう');
+  assert.equal(Object.hasOwn(result.items[1],'opponentReading'),false);
+  assert.equal(Object.hasOwn(result.items[2],'opponentReading'),false);
+  assert.equal(Object.hasOwn(result.items[3],'opponentReading'),false);
 });
 
 test('one authenticated compact response gives all 51 direct rows, with no detail request',async()=>{

@@ -3,9 +3,9 @@
   'use strict';
   const byId = id => document.getElementById(id);
   let context = null, projectsApi = null, workApi = null, capaApi = null, todayApi = null, inboxApi = null, contextApi = null, developmentMetricsApi = null, inboxAnswerApi = null, aiEngineApi = null, aiObservationApi = null, aiProgressStatusApi = null;
-  let v3DashboardApi = null, v3InboxApi = null, previewEpoch = 0, todayClockTimer = null;
+  let v3DashboardApi = null, v3InboxApi = null, previewEpoch = 0, todayClockTimer = null, overviewClockTimer = null;
   let lastKazRoute = '#kaz-os/today';
-  let autonomousWorkApi=null,autonomousReviewApi=null;
+  let autonomousWorkApi=null,autonomousReviewApi=null,overviewApi=null;
   let projectEpoch = 0, workEpoch = 0, capaEpoch = 0, todayEpoch = 0, inboxEpoch = 0, contextEpoch = 0, projectExpiry = null, workExpiry = null, capaExpiry = null, todayExpiry = null, inboxExpiry = null;
   let targetViewHashChangePending = false;
   const allowed = () => context?.role === 'admin' && context.allowedViews?.includes('kaz-os');
@@ -34,14 +34,14 @@
   const aiFeatureLabels = Object.freeze({
     daily_planner: '今日の提案', check_in: '今日の進み具合',
     night_review: '明日への持ち越し', gardener: '記憶の整理',
-    feedback: 'Feedback', capa: 'CAPA',
+    feedback: '振り返り', capa: '再発防止',
   });
   const aiJudgmentLabels = Object.freeze({
     FOCUS_REVIEW: '今日の集中対象を確認', BLOCKER_REVIEW: '障害を確認',
     REPLAN_REVIEW: '再計画を確認', PROGRESS_REVIEW: '進捗を確認',
     CARRY_FORWARD_REVIEW: '翌日への繰越を確認', LESSON_REVIEW: '振り返りを確認',
     DUPLICATE_REVIEW: '重複候補を確認', CONFLICT_REVIEW: '文脈の衝突を確認',
-    CONTEXT_GAP_REVIEW: 'Contextの不足を確認', WORKFLOW_REVIEW: '手順の改善を確認',
+    CONTEXT_GAP_REVIEW: '記憶の不足を確認', WORKFLOW_REVIEW: '手順の改善を確認',
     RECURRENCE_REVIEW: '再発傾向を確認', EFFECTIVENESS_REVIEW: '対策の効果を確認',
     NO_ADVICE: '追加提案なし', NEEDS_INPUT: '必要なときだけ進み具合を選択',
   });
@@ -144,15 +144,20 @@
   }
 
   function createTodayActionBrief(host, snapshot, plan, current, controlsHost = host, summaryCard = null) {
-    const section = document.createElement('section');
-    section.className = 'kp-card kai-action-brief';
-    section.dataset.aiActionBrief = 'true';
-    host.prepend(section);
+    const card = document.createElement('section');
+    card.className = 'kp-card kai-action-brief panel';
+    card.dataset.aiActionBrief = 'true';
+    const title = document.createElement('h2');
+    title.className = 'panel-head'; title.textContent = '今、何をする？';
+    const section = document.createElement('div');
+    section.className = 'panel-body';
+    card.append(title, section);
+    host.prepend(card);
     // The summary is a separate sibling card that always stays ahead of the brief;
     // the autonomous night section inserts itself directly after it.
     const topSummary = summaryCard || todaySummaryCard();
-    if (!summaryCard) topSummary.unknown('loading', '未確認', 'NOWを確認しています…');
-    host.prepend(topSummary.node);
+    if (!summaryCard) topSummary.unknown('loading', '未確認', '今の候補を確認しています…');
+    if (!summaryCard) host.prepend(topSummary.node);
     let rows = [], renderEpoch = 0, aiState = 'loading', aiError = '';
     let dashboard = snapshot, dailyPlan = plan;
     const progress = new Map();
@@ -385,7 +390,6 @@
         });
       if (!current()) return;
       section.replaceChildren();
-      addText(section, 'h2', '今、何をする？');
       if (!valid) {
         addText(section, 'p', '今日の予定またはWorkを確認できません。最新のAI判断と空き時間は未確認です。', 'kp-notice');
         topSummary.unknown('unavailable', '未確認（今日の予定またはWorkを確認できません）');
@@ -412,11 +416,11 @@
       const dailyRow = latest.get('daily_planner');
       const dailyMatch = resolved.get('daily_planner');
       if (dailyMatch?.item && /^[a-f0-9]{64}$/.test(dailyRow?.judgment_id || '')) {
-        section.dataset.plannerJudgmentId = dailyRow.judgment_id;
-        section.dataset.plannerWorkId = dailyMatch.item.id;
+        card.dataset.plannerJudgmentId = dailyRow.judgment_id;
+        card.dataset.plannerWorkId = dailyMatch.item.id;
       } else {
-        delete section.dataset.plannerJudgmentId;
-        delete section.dataset.plannerWorkId;
+        delete card.dataset.plannerJudgmentId;
+        delete card.dataset.plannerWorkId;
       }
       const dailyTarget = dailyMatch?.item && !progress.has(dailyMatch.item.id)
         && !unresolvedProgress.has(dailyMatch.item.id)
@@ -438,30 +442,30 @@
           step = typeof recommendation.first_step === 'string' && recommendation.first_step.trim()
             ? recommendation.first_step : '未確認';
           stepOrigin = recommendation.step_kind === 'substep' ? '元Workの分割提案'
-            : recommendation.action_origin === 'work_record' ? 'Work記録' : 'AI具体化・未確定';
+            : recommendation.action_origin === 'work_record' ? '記録済みの次の一手' : 'AI具体化・未確定';
         } else {
           const fullAction = typeof nowCandidate.next_action === 'string' ? nowCandidate.next_action.trim() : '';
           const firstSentence = fullAction.split(/[。\n]/, 1)[0];
           const excerpt = Array.from(firstSentence).slice(0, 110).join('');
           const shortened = Array.from(firstSentence).length > 110 || firstSentence.length < fullAction.length;
           step = fullAction ? `${excerpt}${shortened ? '…' : ''}` : '未記録（Workの詳細を確認）';
-          stepOrigin = fullAction ? 'Work記録' : '';
+          stepOrigin = fullAction ? '記録済みの次の一手' : '';
         }
         const aiReason = typeof recommendation?.reason === 'string' ? recommendation.reason.trim() : '';
-        topSummary.show({ state: 'selected', item: nowCandidate,
+        topSummary.show({ state: 'selected', item: nowCandidate, loading: aiState === 'loading',
           title: `${titleExcerpt}${titleExcerpt.length < fullTitle.length ? '…' : ''}`,
           reason: recommendation ? aiReason || '未確認' : nowReason,
-          reasonOrigin: recommendation ? 'AI提案・未確定' : '決定的Planner',
+          reasonOrigin: recommendation ? 'AI提案・未確定' : '優先順の自動計算',
           step, stepOrigin,
-          note: aiState === 'loading' ? 'AI Plannerの判断を確認中です。確定後にNOWが変わる場合があります。' : '' });
+          note: aiState === 'loading' ? 'AI Plannerの判断を確認中です。確定後に今の候補が変わる場合があります。' : '' });
       } else if (unresolvedProgress.size) {
         topSummary.unknown('unavailable', '未確認（進捗の読み戻しが不完全です）',
           '着手候補は保留中です。候補なしとは扱いません。');
       } else {
         topSummary.show({ state: 'none', title: '候補なし（現在時刻に実行可能と確認できたWorkはありません）',
           reason: '候補なし', step: '候補なし',
-          note: aiState === 'loading' ? 'AI Plannerの判断を確認中です。NEXT候補はNOWに繰り上げていません。'
-            : 'NEXT候補はNOWに繰り上げていません。下の「今、何をする？」で確認できます。' });
+          note: aiState === 'loading' ? 'AI Plannerの判断を確認中です。次の候補は今の候補に繰り上げていません。'
+            : '次の候補は今の候補に繰り上げていません。下の「今、何をする？」で確認できます。' });
       }
       const renderStep = (target, recommendation, fit) => {
         const origin = {work_record:'Work正本',daily_estimate:'本人の日次見積り',ai_estimated:'AI推定・未確定',unknown:'未推定'};
@@ -477,10 +481,10 @@
           }
           const clock=value=>new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
           addText(section,'p',`${fit.domain==='company'?'会社':'家庭・個人'}の確認済み空き枠に適合: ${clock(fit.start)}–${clock(fit.end)} JST（実行提案・予定への保存なし）`,'kai-action-fit');
-        }else addText(section,'p','今の空き枠に収まることは確認できていません。NEXTの一手として保持します。','kai-action-source');
+        }else addText(section,'p','今の空き枠に収まることは確認できていません。次の候補の一手として保持します。','kai-action-source');
         addText(section,'p','一手の実施は元Work全体の完了ではありません。途中の進捗は「継続中」とメモで記録できます。','kai-action-source');
       };
-      addText(section, 'h3', 'NOW · 今やること（確認済み情報から選定）');
+      addText(section, 'h3', '今の候補 · 今やること（確認済み情報から選定）');
       if (nowCandidate) {
         addWork(section, nowCandidate, useStepNow?'時間枠に収まる一手のAI提案 · 元Workの見積りは変更していません':'決定的Plannerの現在候補 · Calendar・Work状態を反映', { prominentAction: !useStepNow });
         if(useStepNow)renderStep(dailyTarget,dailyRow.recommendation,stepFit);
@@ -493,7 +497,7 @@
         addText(section, 'p', '現在時刻に実行可能と確認できたWorkはありません。', 'kai-action-source');
       }
       if(dailyTarget && Object.hasOwn(dailyRow?.recommendation||{},'estimate_origin') && !useStepNow){
-        addText(section,'h3','NEXT · 今回の一手（AI提案・未確定）');
+        addText(section,'h3','次の候補 · 今回の一手（AI提案・未確定）');
         addWork(section,dailyTarget,'元Workに紐づく提案 · 優先順と現在の実行枠は別に確認',{prominentAction:false});
         renderStep(dailyTarget,dailyRow.recommendation,null);
         addProgressButton(section,dailyTarget);
@@ -537,13 +541,13 @@
             && Object.hasOwn(recommendation || {}, 'estimate_origin');
           const sameAsNow = nowCandidate?.id === target.id;
           if (sameAsNow) {
-            addText(section, 'p', 'AI Plannerの対象はNOW候補と一致しています。', 'kai-action-source');
+            addText(section, 'p', 'AI Plannerの対象は今の候補と一致しています。', 'kai-action-source');
           } else {
             const nowTitle = nowCandidate?.title || '現在候補なし';
             const timestamp = Number.isFinite(asOf)
               ? new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' }).format(new Date(asOf)) + ' JST'
               : '時点不明';
-            addText(section, 'p', `AI Planner（${timestamp}）は別のWorkを推薦しています。NOWは「${nowTitle}」です。推薦は生成時点の判断で、現在の実行順を上書きしません。`, 'kp-notice');
+            addText(section, 'p', `AI Planner（${timestamp}）は別のWorkを推薦しています。今の候補は「${nowTitle}」です。推薦は生成時点の判断で、現在の実行順を上書きしません。`, 'kp-notice');
           }
           if (recommendation?.first_step && !Object.hasOwn(recommendation,'estimate_origin')) {
             const source = recommendation.action_origin === 'work_record'
@@ -552,7 +556,7 @@
               'kai-action-first-step');
           }
           if (!sameAsNow && !stepAlreadyShown) addWork(section, target,
-            `AI判断が参照したWork · ${row.feature === 'daily_planner' ? 'Daily Planner' : 'Check-in'}（NOWとは別）`,
+            `AI判断が参照したWork · ${row.feature === 'daily_planner' ? 'Daily Planner' : 'Check-in'}（今の候補とは別）`,
             { prominentAction: !recommendation });
           const fitShown = stepAlreadyShown || timeFit(section, target, now);
           if (!Object.hasOwn(recommendation||{},'estimate_origin') && planningDomain(target) === 'personal' && !fitShown
@@ -577,7 +581,7 @@
         }
       }
       if (!target && nextCandidate) {
-        addText(section, 'h3', 'NEXT · 次に取り組む候補（Workの優先順）', 'kai-action-next-heading');
+        addText(section, 'h3', '次の候補 · 次に取り組む候補（Workの優先順）', 'kai-action-next-heading');
         addWork(section, nextCandidate, '決定的Plannerの候補 · 新しいAI判断ではありません', { prominentAction: true });
         addText(section,'p',`候補の理由: ${globalThis.KazWorkTimeFit?.reason?.(nextCandidate) || '確認済みのWork順から選定'}`,'kai-action-reason');
         timeFit(section, nextCandidate, now);
@@ -587,9 +591,9 @@
       const fallback = document.createElement('details');
       fallback.className = 'kai-work-candidates';
       const fallbackSummary = document.createElement('summary');
-      fallbackSummary.textContent = `PlannerのWork候補（AI判断とは別） · ${candidates.length}件`;
+      fallbackSummary.textContent = `計画の候補（AI判断とは別） · ${candidates.length}件`;
       fallback.appendChild(fallbackSummary);
-      candidates.slice(0, 3).forEach(item => addWork(fallback, item, 'TODAY Plannerの優先候補 · AI判断ではありません'));
+      candidates.slice(0, 3).forEach(item => addWork(fallback, item, '今日の計画の優先候補 · AI判断ではありません'));
       if (!candidates.length) addText(fallback, 'p', 'Work候補はありません。');
       section.appendChild(fallback);
     }
@@ -605,7 +609,7 @@
       localProgress.add(itemId);
       unresolvedProgress.delete(itemId);
       progress.set(itemId, action);
-      if (current()) topSummary.unknown('loading', '未確認', '記録した進捗を反映してNOWを再確認しています…');
+      if (current()) topSummary.unknown('loading', '未確認', '記録した進捗を反映して今の候補を再確認しています…');
       void update(rows, aiState, aiError);
     }, unavailable(error) {
       const code = typeof error === 'string' && /^[A-Z0-9_]{1,80}$/.test(error) ? error : '';
@@ -726,13 +730,23 @@
     return source.year === now.year && source.month === now.month && source.day === now.day;
   }
 
+  function dailySourcesExpired(snapshot, dailyPlan) {
+    const todayJst = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo',
+      year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    return Boolean(dailyPlan?.planning_date && dailyPlan.planning_date !== todayJst)
+      || [dailyPlan?.sources?.work_items, dailyPlan?.sources?.calendar,
+        snapshot?.sources?.work, snapshot?.sources?.today, snapshot?.sources?.calendar]
+        .some(source => Number.isFinite(Date.parse(source?.valid_until))
+          && Date.parse(source.valid_until) <= Date.now());
+  }
+
   function appendAiObservationControls(host, snapshot, current, onProgress = null) {
     if (!current()) return;
     const work = observationCandidates(snapshot);
     const section = document.createElement('section');
-    section.className = 'kp-card kai-observation';
+    section.className = 'kp-card kai-observation panel';
     section.dataset.aiObservationFeature = 'check_in';
-    const title = document.createElement('h2'); title.textContent = '今日の進み具合';
+    const title = document.createElement('h2'); title.className = 'panel-head'; title.textContent = '今日の進み具合';
     const review = document.createElement('details');
     review.className = 'kai-observation-review';
     const reviewSummary = document.createElement('summary');
@@ -741,7 +755,8 @@
     const guidance = document.createElement('p');
     guidance.textContent = '項目ごとに開いて、状態が変わったものだけ記録してください。未操作のWorkは変更されません。';
     review.appendChild(guidance);
-    section.append(title, review);
+    const body = document.createElement('div'); body.className = 'panel-body';
+    body.appendChild(review); section.append(title, body);
     if (!aiObservationApi || snapshot?.status !== 'CURRENT'
         || !sameJstDay(snapshot.generated_at)
         || ['work', 'today'].some(key => snapshot.sources?.[key]?.status !== 'current')) {
@@ -938,7 +953,7 @@
       const pickerSummary = document.createElement('summary');
       pickerSummary.textContent = 'ほかのWorkの進み具合を記録';
       const pickerHelp = document.createElement('p');
-      pickerHelp.textContent = 'NOWや今日の計画に選ばれていないWorkも、正本にある未完了項目なら進捗だけ記録できます。状態そのものは変わりません。';
+      pickerHelp.textContent = '今の候補や今日の計画に選ばれていないWorkも、正本にある未完了項目なら進捗だけ記録できます。状態そのものは変わりません。';
       const field = document.createElement('label'); field.className = 'kai-observation-field';
       field.textContent = 'Workを選択';
       const select = document.createElement('select'); select.setAttribute('aria-label', 'Workを選択');
@@ -982,12 +997,13 @@
     const overview = host.querySelector('[data-today-overview]');
     if (overview) overview.after(section); else host.append(section);
     if (Number(jstParts().hour) < 20) return;
-    const night = document.createElement('section'); night.className = 'kp-card kai-observation kai-night-review';
+    const night = document.createElement('section'); night.className = 'kp-card kai-observation kai-night-review panel';
     night.dataset.aiObservationFeature = 'night_review';
-    const nightTitle = document.createElement('h2'); nightTitle.textContent = '明日への持ち越し';
+    const nightTitle = document.createElement('h2'); nightTitle.className = 'panel-head'; nightTitle.textContent = '明日への持ち越し';
     const nightText = document.createElement('p');
     nightText.textContent = '未完了の項目だけ表示しています。明日も続けるものだけ選んでください。';
-    night.append(nightTitle, nightText);
+    const nightBody = document.createElement('div'); nightBody.className = 'panel-body';
+    nightBody.appendChild(nightText); night.append(nightTitle, nightBody);
     for (const item of work.filter(candidate => ['READY', 'SCHEDULED', 'DOING', 'BLOCKED', 'WAITING'].includes(candidate.state))) {
       const row = document.createElement('details'); row.className = 'kai-observation-work';
       const name = document.createElement('summary'); name.textContent = item.title || '名称未設定のWork';
@@ -1000,7 +1016,7 @@
       button.addEventListener('click', () => void submit('night_review', item,
         'carry_forward', '明日への持ち越し', output, [button]));
       allButtons.get(item.id)?.push(button);
-      row.append(name, button, output); night.appendChild(row);
+      row.append(name, button, output); nightBody.appendChild(row);
     }
     host.appendChild(night);
   }
@@ -1042,7 +1058,9 @@
     clearTimeout(todayExpiry);
     clearTimeout(inboxExpiry);
     clearTimeout(todayClockTimer);
+    clearTimeout(overviewClockTimer);
     todayClockTimer = null;
+    overviewClockTimer = null;
     projectExpiry = null;
     workExpiry = null;
     capaExpiry = null;
@@ -1352,7 +1370,7 @@
     const previewEnabled = Boolean(globalThis.PALURU_KAZ_OS_V3_PREVIEW_ENABLED);
     const preview = (previewEnabled || metricsOnly)
       && /^#kaz-os\/v3(?:\/(today|work|projects|capa|context|metrics)(?:\/([^/]+))?)?$/.exec(location.hash);
-    const cutover = /^#kaz-os\/(today|work|projects|capa|context)(?:\/([^/]+))?$/.exec(location.hash);
+    const cutover = /^#kaz-os\/(today|work|projects|capa|context)(?:\/([^/]+))?$/.exec(location.hash === '#kaz-os' ? '#kaz-os/today' : location.hash);
     if (preview || cutover) {
       const legacyNav = byId('kazOsNav');
       if (legacyNav) legacyNav.hidden = false;
@@ -1362,20 +1380,63 @@
       configureKazNav(Boolean(preview && selection.page !== 'metrics'), selection.page);
       try { if ((preview || cutover)[2]) selection.id = decodeURIComponent((preview || cutover)[2]); } catch { /* Invalid ID is not selected. */ }
       const requestEpoch = previewEpoch;
-      const current = () => requestEpoch === previewEpoch && allowed() && active() && !document.hidden;
-      const pageLabel = { today: '今日の予定', work: 'やること', projects: 'プロジェクト', capa: 'CAPA', context: 'Context Observatory', metrics: '開発実績', inbox: '確認待ち' }[selection.page];
+      const requestHash = location.hash;
+      const current = () => requestHash === location.hash && requestEpoch === previewEpoch && allowed() && active() && !document.hidden;
+      const pageLabel = { today: '今日の予定', work: 'やること', projects: 'プロジェクト', capa: '再発防止', context: '記憶', metrics: '開発実績', inbox: '確認待ち' }[selection.page];
       byId('kazOsView')?.setAttribute('aria-label', pageLabel);
       const host = byId('kazPersonalContent');
       if (!host) return;
       host.textContent = `${pageLabel}を確認中…`;
-      // WI-54: show the TODAY summary immediately as 未確認 while existing reads run.
-      const todaySummary = selection.page === 'today' ? todaySummaryCard() : null;
-      if (todaySummary) {
-        todaySummary.unknown('loading', '未確認', '今日の予定とWorkを確認しています…');
-        host.prepend(todaySummary.node);
+      const workList = selection.page === 'work' && !selection.id;
+      const plannerSelection = { page: 'today', id: null };
+      if (selection.page === 'today') {
+        host.replaceChildren();
+        const overviewHost = document.createElement('div');
+        const nextHost = document.createElement('div');
+        host.append(overviewHost, nextHost);
+        const summary = globalThis.KazOverview.summaryCard(nextHost, current);
+        globalThis.KazOverview.render(overviewHost, null);
+        void (async () => {
+          let value = null, failed = false;
+          try { value = globalThis.KazOverview.validate(await overviewApi()); }
+          catch (_) { failed = true; }
+          const update = () => {
+            if (!current()) return;
+            globalThis.KazOverview.render(overviewHost, value, Date.now(), failed);
+            if (value) {
+              overviewClockTimer = setTimeout(update, 60000);
+              overviewClockTimer?.unref?.();
+            }
+          };
+          update();
+        })();
+        const [dashboard, plan] = await Promise.allSettled([
+          Promise.resolve().then(() => v3DashboardApi()),
+          Promise.resolve().then(() => todayApi()),
+        ]);
+        if (!current()) return;
+        if (dashboard.status !== 'fulfilled') { summary.unknown('unavailable'); return; }
+        const detached = document.createElement('div');
+        const dailyPlan = plan.status === 'fulfilled' ? plan.value : null;
+        const brief = createTodayActionBrief(detached, dashboard.value,
+          dailyPlan, current, detached, summary);
+        void appendAiJudgments(detached, 'today', current, dashboard.value, brief);
+        const updateCandidate = () => {
+          if (!current()) return;
+          if (dailySourcesExpired(dashboard.value, dailyPlan)) {
+            void render();
+            return;
+          }
+          brief.update();
+          todayClockTimer = setTimeout(updateCandidate, 60000);
+          todayClockTimer?.unref?.();
+        };
+        todayClockTimer = setTimeout(updateCandidate, 60000);
+        todayClockTimer?.unref?.();
+        return;
       }
       const appendAutonomous = (target, snapshot) => {
-        if (selection.page === 'today' && globalThis.KazAutonomousWork)
+        if (workList && globalThis.KazAutonomousWork)
           void globalThis.KazAutonomousWork.append(target,{read:autonomousWorkApi,
             review:autonomousReviewApi,snapshot,current});
       };
@@ -1397,27 +1458,23 @@
         }
         const [snapshotResult, planResult] = await Promise.allSettled([
           selection.page === 'inbox' ? v3InboxApi() : v3DashboardApi(),
-          selection.page === 'today' && typeof todayApi === 'function' ? todayApi() : Promise.resolve(null),
+          workList && typeof todayApi === 'function' ? todayApi() : Promise.resolve(null),
         ]);
-        const validTodayPlan = selection.page === 'today' && planResult.status === 'fulfilled'
+        const validTodayPlan = workList && planResult.status === 'fulfilled'
           && planResult.value?.schema_version === 'kaz-today-plan-v2' && planResult.value?.today;
+        if (!current()) return;
         if (snapshotResult.status !== 'fulfilled' && validTodayPlan) {
           host.replaceChildren();
           const notice = document.createElement('p');
           notice.className = 'kp-notice';
           notice.setAttribute('role', 'status');
-          notice.textContent = 'NOW・NEXTと会社／家庭の計画を表示中。進捗情報を取得できないため、進捗操作は一時的に利用できません。';
+          notice.textContent = '今と次の候補と会社／家庭の計画を表示中。進捗情報を取得できないため、進捗操作は一時的に利用できません。';
           const planHost = document.createElement('div');
           planHost.dataset.dailyPlanning = 'v2-partial';
           host.append(notice, planHost);
           todayFailureStage = 'TODAY_RENDER';
-          globalThis.KazPersonalView.render(planHost, selection, planResult.value);
+          globalThis.KazPersonalView.render(planHost, plannerSelection, planResult.value);
           recordTodayDiagnostic('TODAY_PLAN_PARTIAL_DISPLAY', 'success', 'none', 'DASHBOARD_SNAPSHOT_UNAVAILABLE');
-          if (todaySummary) {
-            todaySummary.unknown('unavailable', '未確認（進捗情報を取得できません）',
-              '確認済みのNOWを選べないため要約は未確認です。下の計画表示を確認してください。');
-            host.prepend(todaySummary.node);
-          }
           appendAutonomous(host, null);
           return;
         }
@@ -1431,22 +1488,29 @@
         todayFailureStage = 'COMPONENT_CONTRACT';
         const data = selection.page === 'inbox'
           ? globalThis.KazV3ComponentData.inbox(snapshot)
-          : selection.page === 'today' && dailyPlan?.schema_version === 'kaz-today-plan-v2'
-            ? dailyPlan : globalThis.KazV3ComponentData.dashboard(snapshot, selection.page, Date.now());
+          : globalThis.KazV3ComponentData.dashboard(snapshot, selection.page, Date.now());
         const options = selection.page === 'inbox' ? {
           answerApi: controlledInbox(data) ? inboxAnswerApi : null,
           projectsApi: async () => globalThis.KazV3ComponentData.dashboard(await v3DashboardApi(), 'projects'),
-        } : selection.page === 'today' ? {
-          answerApi: typeof inboxAnswerApi === 'function' ? inboxAnswerApi : null,
         } : selection.page === 'work' && typeof autonomousWorkApi === 'function' && globalThis.KazAutonomousWork?.workHistory ? {
           readWorkHistory: async () => globalThis.KazAutonomousWork.workHistory(await autonomousWorkApi()),
           current,
         } : {};
+        const plannerOptions = {
+          answerApi: typeof inboxAnswerApi === 'function' ? inboxAnswerApi : null,
+          readWorkQuarantineSources: () => [snapshot.sources?.work, snapshot.sources?.today,
+            snapshot.component_data?.work?.sources?.work_items, snapshot.component_data?.today?.sources?.work_items],
+        };
         let plannerHost = host;
         let briefHost = host;
         let actionHost = host;
-        if (selection.page === 'today' && dailyPlan?.schema_version === 'kaz-today-plan-v2') {
-          host.replaceChildren();
+        let listHost = host;
+        if (workList) {
+          listHost = document.createElement('div');
+          host.replaceChildren(listHost);
+        }
+        globalThis.KazPersonalView.render(listHost, selection, data, Date.now(), options);
+        if (workList) {
           briefHost = document.createElement('div');
           briefHost.dataset.todayBrief = 'true';
           plannerHost = document.createElement('div');
@@ -1456,17 +1520,19 @@
           host.append(briefHost, plannerHost, actionHost);
         }
         todayFailureStage = 'TODAY_RENDER';
-        globalThis.KazPersonalView.render(plannerHost, selection, data, Date.now(), options);
-        if (selection.page === 'today') recordTodayDiagnostic('TODAY_RENDER_COMPLETE', 'success');
-        if (selection.page === 'today' && dailyPlan?.schema_version !== 'kaz-today-plan-v2') {
+        const plannerData = () => dailyPlan?.schema_version === 'kaz-today-plan-v2'
+          ? dailyPlan : globalThis.KazV3ComponentData.dashboard(snapshot, 'today', Date.now());
+        if (workList) globalThis.KazPersonalView.render(plannerHost, plannerSelection, plannerData(), Date.now(), plannerOptions);
+        if (workList) recordTodayDiagnostic('TODAY_RENDER_COMPLETE', 'success');
+        if (workList && dailyPlan?.schema_version !== 'kaz-today-plan-v2') {
           const notice = document.createElement('p');
           notice.className = 'kp-notice';
           notice.textContent = '今日の時間枠付き計画を更新できません。表示中のWork順は確認済みの範囲で見ています。';
-          host.prepend(notice);
+          plannerHost.prepend(notice);
         }
         let brief = null;
-        if (selection.page === 'today') {
-          brief = createTodayActionBrief(briefHost, snapshot, dailyPlan, current, actionHost, todaySummary);
+        if (workList) {
+          brief = createTodayActionBrief(briefHost, snapshot, dailyPlan, current, actionHost, { node: document.createElement('div'), show() {}, unknown() {} });
           appendAiObservationControls(actionHost, snapshot, current, async (id, action) => {
             brief?.onProgress(id, action);
             const [freshSnapshot, refreshedPlan] = await Promise.allSettled([
@@ -1479,8 +1545,10 @@
             if (refreshedPlan.status === 'fulfilled'
                 && refreshedPlan.value?.schema_version === 'kaz-today-plan-v2') dailyPlan = refreshedPlan.value;
             brief?.refreshSources(snapshot, dailyPlan);
+            if (freshSnapshot.status === 'fulfilled') globalThis.KazPersonalView.render(listHost, selection,
+              globalThis.KazV3ComponentData.dashboard(snapshot, 'work', Date.now()), Date.now(), options);
             if (dailyPlan?.schema_version === 'kaz-today-plan-v2')
-              globalThis.KazPersonalView.render(plannerHost, selection, dailyPlan, Date.now(), options);
+              globalThis.KazPersonalView.render(plannerHost, plannerSelection, dailyPlan, Date.now(), plannerOptions);
             return freshSnapshot.status === 'fulfilled'
               && refreshedPlan.status === 'fulfilled'
               && snapshot?.schema_version === 'kaz-os-dashboard-v3'
@@ -1488,17 +1556,11 @@
           });
           const updateClock = () => {
             if (!current()) return;
-            const todayJst = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo',
-              year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-            const expiredSource = [dailyPlan?.sources?.work_items, dailyPlan?.sources?.calendar,
-              snapshot?.sources?.work, snapshot?.sources?.today, snapshot?.sources?.calendar]
-              .some(source => Number.isFinite(Date.parse(source?.valid_until))
-                && Date.parse(source.valid_until) <= Date.now());
-            if (dailyPlan?.planning_date && dailyPlan.planning_date !== todayJst || expiredSource) {
+            if (dailySourcesExpired(snapshot, dailyPlan)) {
               void render();
               return;
             }
-            globalThis.KazPersonalView.render(plannerHost, selection, dailyPlan, Date.now(), options);
+            globalThis.KazPersonalView.render(plannerHost, plannerSelection, plannerData(), Date.now(), plannerOptions);
             brief?.update();
             todayClockTimer = setTimeout(updateClock, 60000);
             todayClockTimer?.unref?.();
@@ -1506,7 +1568,7 @@
           todayClockTimer = setTimeout(updateClock, 60000);
           todayClockTimer?.unref?.();
         }
-        void appendAiJudgments(actionHost, selection.page, current, snapshot, brief);
+        void appendAiJudgments(actionHost, workList ? 'today' : selection.page, current, snapshot, brief);
         appendAutonomous(briefHost, snapshot);
       } catch (error) {
         if (!current()) return;
@@ -1518,7 +1580,7 @@
           host.append(unavailable);
           return;
         }
-        if (selection.page === 'today') recordTodayDiagnostic(todayFailureStage,
+        if (workList) recordTodayDiagnostic(todayFailureStage,
           'unresolved', error?.transportClassification || (error?.httpStatus ? 'http' : 'unknown'), todaySafeError(error));
         const sourceName = { today: 'work_items', work: 'work_items', projects: 'projects', capa: 'capa', inbox: 'inbox', context: 'context_observatory' }[selection.page];
         const safeCode = typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(error.code)
@@ -1527,13 +1589,6 @@
           status: 'failed', complete: false, snapshot_error_code: safeCode,
           failure_stage: todayFailureStage,
         } } });
-        if (todaySummary) {
-          // A fresh card: a brief created before the failure must not overwrite this state.
-          todaySummary.node.remove?.();
-          const failedSummary = todaySummaryCard();
-          failedSummary.unknown('unavailable', '未確認（今日の情報を読み込めません）');
-          host.prepend(failedSummary.node);
-        }
         appendAutonomous(host, null);
       }
       return;
@@ -1542,7 +1597,7 @@
     if (legacyNav) legacyNav.hidden = false;
     const selection = globalThis.KazPersonalView.route(location.hash);
     configureKazNav(false, selection.page);
-    const pageLabel = { today: '今日の予定', work: 'やること', projects: 'プロジェクト', capa: 'CAPA', context: 'Context Observatory', inbox: '確認待ち' }[selection.page] || 'やること・確認';
+    const pageLabel = { today: '今日の予定', work: 'やること', projects: 'プロジェクト', capa: '再発防止', context: '記憶', inbox: '確認待ち' }[selection.page] || 'やること・確認';
     byId('kazOsView')?.setAttribute('aria-label', pageLabel);
     document.querySelectorAll('[data-kaz-page-launch]').forEach(item => {
       if (item.dataset.kazPage === selection.page) item.setAttribute('aria-current', 'page');
@@ -1783,9 +1838,9 @@
       ? lastKazRoute : '#kaz-os/today';
     const route = returnLink.href.slice(returnLink.href.indexOf('#'));
     returnLink.textContent = '← ' + ({
-      '#kaz-os/today': 'TODAYへ戻る', '#kaz-os/work': 'WORKへ戻る',
-      '#kaz-os/projects': 'PROJECTSへ戻る', '#kaz-os/capa': 'CAPAへ戻る',
-      '#kaz-os/context': 'CONTEXTへ戻る',
+      '#kaz-os/today': '今日へ戻る', '#kaz-os/work': 'やることへ戻る',
+      '#kaz-os/projects': 'プロジェクトへ戻る', '#kaz-os/capa': '再発防止へ戻る',
+      '#kaz-os/context': '記憶へ戻る',
     }[route] || '元の画面へ戻る');
     host.append(returnLink);
     const heading = document.createElement('h2');
@@ -2026,6 +2081,7 @@
     aiEngineApi = event.detail?.kazOsAiEngineApi || null;
     aiObservationApi = event.detail?.kazOsAiObservationApi || null;
     aiProgressStatusApi = event.detail?.kazOsAiProgressStatusApi || null;
+    overviewApi=event.detail?.kazOsOverviewApi||null;
     autonomousWorkApi=event.detail?.kazOsAutonomousWorkApi||null;
     autonomousReviewApi=event.detail?.kazOsAutonomousReviewApi||null;
     inboxAnswerApi = event.detail?.kazOsInboxAnswerApi || null;
@@ -2054,7 +2110,7 @@
     aiEngineApi = null;
     aiObservationApi = null;
     aiProgressStatusApi = null;
-    autonomousWorkApi=null;autonomousReviewApi=null;
+    autonomousWorkApi=null;autonomousReviewApi=null;overviewApi=null;
     inboxAnswerApi = null;
     v3DashboardApi = null;
     v3InboxApi = null;

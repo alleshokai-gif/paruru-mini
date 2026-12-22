@@ -1,2 +1,2 @@
-// Family Inbox school print release.
-globalThis.BUILD_ID = "v20261202-study-sapuri-v1";
+// PALURU family health page (kaz-context#633).
+globalThis.BUILD_ID = "v20261222-kaz-os-mobile-v1";

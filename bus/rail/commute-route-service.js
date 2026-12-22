@@ -1,4 +1,4 @@
-import { KAZU_MODES, minutes, validateKazuStatic } from './kazu-commute.js';
+import { COMMUTE_MODES, minutes, validateCommuteStatic } from './commute-schedule.js';
 
 const JST = 9 * 3600;
 const LABELS = Object.freeze({
@@ -43,7 +43,7 @@ const MODES = Object.freeze({
   tamachi: ['tamachi_oimachi'], pharmacy: ['chiyoda_odakyu']
 });
 // Conservative, explicit station access and transfer estimates; editable without changing rail data.
-export const KAZU_TRANSFER_MINUTES = Object.freeze({ access: 5,
+export const COMMUTE_TRANSFER_MINUTES = Object.freeze({ access: 5,
   yoyogiuehara: 4, seijogakuenmae: 3, jimbocho: 4, shibuya: 4,
   meguro: 4, ookayama: 4, oimachi: 6, noborito: 8,
   noborito_tamagawa: 11, mizonokuchi: 6 });
@@ -78,7 +78,7 @@ function throughChiyodaTrain(states, leg, artifact, departureAt) {
 function findRailPath(artifact, calendarType, day, now, corridor) {
   const paths = [];
   for (const sequence of corridor.paths) {
-    let states = [{ at: now + KAZU_TRANSFER_MINUTES.access * 60, steps: [], trainId: null }];
+    let states = [{ at: now + COMMUTE_TRANSFER_MINUTES.access * 60, steps: [], trainId: null }];
     for (const segmentId of sequence) {
       const config = SEGMENT[segmentId];
       const candidates = artifact.legs.filter((leg) => leg.segment === segmentId
@@ -92,7 +92,7 @@ function findRailPath(artifact, calendarType, day, now, corridor) {
         const through = throughChiyodaTrain(states, leg, artifact, departureAt);
         const previous = through || states.find((state) => departureAt >= state.at
           + (state.steps.length && state.trainId !== leg.trainId
-            ? (KAZU_TRANSFER_MINUTES[config.from] ?? 4) * 60 : 0));
+            ? (COMMUTE_TRANSFER_MINUTES[config.from] ?? 4) * 60 : 0));
         if (!previous) continue;
         const change = previous.steps.length && previous.trainId !== leg.trainId && !through;
         const transfer = change ? { type: 'transfer', station: LABELS[config.from],
@@ -120,14 +120,14 @@ function findRailPath(artifact, calendarType, day, now, corridor) {
   return paths.sort((a, b) => a.at - b.at);
 }
 
-export function createKazuRouteService({ artifact, loadBuses, clock = () => Date.now() / 1000 } = {}) {
-  validateKazuStatic(artifact);
+export function createCommuteRouteService({ artifact, loadBuses, clock = () => Date.now() / 1000 } = {}) {
+  validateCommuteStatic(artifact);
   if (typeof loadBuses !== 'function' || typeof clock !== 'function')
-    throw Error('KAZU_RUNTIME_INVALID');
+    throw Error('COMMUTE_RUNTIME_INVALID');
   return Object.freeze({ async evaluate(mode) {
-    if (!KAZU_MODES.includes(mode)) throw Error('KAZU_MODE_INVALID');
+    if (!COMMUTE_MODES.includes(mode)) throw Error('COMMUTE_MODE_INVALID');
     const now = clock();
-    if (!Number.isFinite(now)) throw Error('KAZU_CLOCK_INVALID');
+    if (!Number.isFinite(now)) throw Error('COMMUTE_CLOCK_INVALID');
     const serviceDate = localDate(now);
     const calendarType = artifact.calendarOverrides?.[serviceDate]
       || ([0, 6].includes(new Date(`${serviceDate}T00:00:00Z`).getUTCDay())
@@ -143,14 +143,14 @@ export function createKazuRouteService({ artifact, loadBuses, clock = () => Date
         station: LABELS[terminal], stationTimeAt: rail.at, steps: rail.steps,
         homeArrivalAt: null, durationMinutes: null, quality: 'rail_static' };
       if (mode === 'pharmacy') return { ...result, durationMinutes: Math.ceil((rail.at - now) / 60) };
-      const boardingAt = Math.max(now, rail.at) + KAZU_TRANSFER_MINUTES[terminal] * 60;
+      const boardingAt = Math.max(now, rail.at) + COMMUTE_TRANSFER_MINUTES[terminal] * 60;
       let buses;
       try { buses = await loadBuses({ terminal, boardingAt, now }); }
       catch { return { ...result, status: 'partial', reason: 'BUS_SOURCE_UNAVAILABLE' }; }
       const choices = [];
       for (const path of railPaths) for (const bus of Array.isArray(buses) ? buses : []) {
         const transferMinutes = bus.queryId === 'noborito_tamagawa_to_kibukihoncho'
-          ? KAZU_TRANSFER_MINUTES.noborito_tamagawa : KAZU_TRANSFER_MINUTES[terminal];
+          ? COMMUTE_TRANSFER_MINUTES.noborito_tamagawa : COMMUTE_TRANSFER_MINUTES[terminal];
         if (bus?.recommendable !== true || !Number.isFinite(bus.estimatedArrival)
           || !Number.isFinite(bus.departureAt)
           || bus.departureAt < path.at + transferMinutes * 60) continue;

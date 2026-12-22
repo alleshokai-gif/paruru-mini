@@ -129,6 +129,7 @@ function createHarness(options = {}) {
   };
 
   vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(root,'features/kaz-os/overview.js'),'utf8'), context);
   vm.runInContext(source, context, { filename: 'features/kaz-os/navigation.js' });
 
   context.document.addEventListener('paruru:view-request', event => {
@@ -212,7 +213,7 @@ function createHarness(options = {}) {
     dashboardApi: async () => { throw Object.assign(new Error('redacted'), { code: 'DIRECT_READ_FAILED' }); } });
   dashboardUnavailable.authenticate();
   dashboardUnavailable.setActive(true);
-  dashboardUnavailable.context.location.hash = '#kaz-os/today';
+  dashboardUnavailable.context.location.hash = '#kaz-os/work';
   dashboardUnavailable.emitHashChange();
   await dashboardUnavailable.settle();
   assert.deepEqual(dashboardUnavailable.calls(), { dashboard: 1, today: 1 });
@@ -221,8 +222,8 @@ function createHarness(options = {}) {
   assert.equal(dashboardUnavailable.rendered.at(-1).data.today.now.items[0].id, 'confirmed-now');
   assert(dashboardUnavailable.context.document.getElementById('kazPersonalContent').children
     .some(node => node.textContent?.includes('進捗情報を取得できない')), 'the unavailable progress-data portion must be stated explicitly');
-  assert.equal(dashboardUnavailable.context.document.getElementById('kazPersonalContent').children[0].dataset.summaryState,
-    'unavailable', 'unread progress keeps the new leading summary unconfirmed while the healthy plan remains visible');
+  assert(!dashboardUnavailable.context.document.getElementById('kazPersonalContent').children.some(node => node.dataset?.todaySummary),
+    'the moved planner does not duplicate the Today summary');
   assert(dashboardUnavailable.diagnosticRecords.some(item => item.backendStage === 'TODAY_PLAN_PARTIAL_DISPLAY'
     && item.outcome === 'success' && item.errorCode === 'DASHBOARD_SNAPSHOT_UNAVAILABLE'));
 

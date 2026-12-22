@@ -227,7 +227,7 @@ test('home route selects the related normal Bus location only from an exact stat
   assert.equal(ui.hubForJourney('high_school', { fastest: null }), null);
 });
 
-test('Kazu commute cards prioritize first action, transfer train and home arrival', () => {
+test('Commute commute cards prioritize first action, transfer train and home arrival', () => {
   const doc = fakeDocument(), mount = doc.createElement('div');
   ui.renderCommute(doc, mount, { mode: 'hibiya', firstAction: '千代田線へ', routes: [
     { id: 'chiyoda_odakyu', rank: 1, firstAction: '千代田線へ', durationMinutes: 58,
@@ -253,7 +253,7 @@ test('Kazu commute cards prioritize first action, transfer train and home arriva
   assert.match(css, /bus-home-route-commute-choice[^}]*min-height: 48px/s);
 });
 
-test('Kazu through service is clearly distinct from a platform transfer', () => {
+test('Commute through service is clearly distinct from a platform transfer', () => {
   const doc = fakeDocument(), mount = doc.createElement('div');
   ui.renderCommute(doc, mount, { mode: 'pharmacy', firstAction: '千代田線へ', routes: [{
     rank: 1, firstAction: '千代田線へ', durationMinutes: 44, steps: [

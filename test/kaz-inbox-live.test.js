@@ -27,6 +27,16 @@ const call=(device='admin-local',extra={})=>h.call(h.body(device,{action:'kazOs.
 function test(name,fn){fn();checks++;}
 
 test('owner receives only live read-only Secretary Questions',()=>{value.private_payload='SECRET';const r=call();assert(r.success);assert.equal(r.data.mode,'read_only_display');assert.equal(r.data.inbox_items.length,1);assert.equal(r.data.inbox_items[0].write_allowed,false);assert(!Object.hasOwn(r,'diagnostics'));assert(!JSON.stringify(r).includes('SECRET'));});
+test('Task quarantine preserves the Inbox questions',()=>{
+  value=snapshot();
+  value.sources.tasks.quarantined=[{work_id:'WI-438',code:'STATUS_MAPPING_REQUIRED',page_id:'PRIVATE'}];
+  value.sources.tasks.migrated_count=1;
+  const r=call();assert(r.success);assert.equal(r.data.inbox_items.length,1);
+  assert.deepEqual(r.data.sources.tasks.quarantined,[{work_id:'WI-438',code:'STATUS_MAPPING_REQUIRED'}]);
+  assert.equal(r.data.sources.tasks.migrated_count,1);
+  assert(!JSON.stringify(r).includes('PRIVATE'));
+  value=snapshot();
+});
 test('Secretary queue remains bounded at 20 even after Gardener support',()=>{
   value=snapshot();
   const base=value.inbox_items[0];

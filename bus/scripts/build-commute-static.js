@@ -2,9 +2,9 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { extractOdptLegs, extractOfficialStops, officialLeg, minutes,
-  validateKazuStatic } from '../rail/kazu-commute.js';
+  validateCommuteStatic } from '../rail/commute-schedule.js';
 
-const OUTPUT = fileURLToPath(new URL('../release-static/kazu-commute-static.json', import.meta.url));
+const OUTPUT = fileURLToPath(new URL('../release-static/commute-static.json', import.meta.url));
 const WEB_BASE = 'https://transfer.navitime.biz';
 const DATES = Object.freeze({ weekday: '2026-09-30', weekend: '2026-10-04' });
 const ODPT = Object.freeze([
@@ -29,7 +29,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function read(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(20000),
     headers: { 'User-Agent': 'PALURU family timetable static updater' } });
-  if (!response.ok) throw Error(`KAZU_SOURCE_HTTP_${response.status}`);
+  if (!response.ok) throw Error(`COMMUTE_SOURCE_HTTP_${response.status}`);
   return response;
 }
 async function bounded(items, worker) {
@@ -46,7 +46,7 @@ async function bounded(items, worker) {
 }
 function detailUrl(raw, prefix) {
   const url = new URL(raw.replaceAll('&amp;', '&'), WEB_BASE);
-  if (url.origin !== WEB_BASE || !url.pathname.startsWith(prefix)) throw Error('KAZU_SOURCE_URL_INVALID');
+  if (url.origin !== WEB_BASE || !url.pathname.startsWith(prefix)) throw Error('COMMUTE_SOURCE_URL_INVALID');
   return url;
 }
 async function odptLegs() {
@@ -58,7 +58,7 @@ async function odptLegs() {
       const rows = [];
       for (const calendar of ['Weekday', 'SaturdayHoliday']) {
         const token = config.challenge ? process.env.ODPT_CHALLENGE_ACCESS_TOKEN : process.env.ODPT_ACCESS_TOKEN;
-        if (!token || /\s/.test(token)) throw Error('KAZU_CREDENTIAL_UNAVAILABLE');
+        if (!token || /\s/.test(token)) throw Error('COMMUTE_CREDENTIAL_UNAVAILABLE');
         const url = new URL(config.challenge
           ? 'https://api-challenge.odpt.org/api/v4/odpt:TrainTimetable'
           : 'https://api.odpt.org/api/v4/odpt:TrainTimetable');
@@ -67,7 +67,7 @@ async function odptLegs() {
         url.searchParams.set('odpt:calendar', `odpt.Calendar:${calendar}`);
         url.searchParams.set('acl:consumerKey', token);
         const data = await (await read(url)).json();
-        if (!Array.isArray(data) || !data.length) throw Error('KAZU_ODPT_EMPTY');
+        if (!Array.isArray(data) || !data.length) throw Error('COMMUTE_ODPT_EMPTY');
         rows.push(...data);
       }
       groups.set(key, rows);
@@ -92,7 +92,7 @@ async function tokyuLegs() {
         && item.searchParams.get('day') === date.slice(8, 10)
         && item.searchParams.get('stCd') === config.code);
     const unique = [...new Map(links.map((item) => [item.href, item])).values()];
-    if (!unique.length || unique.length > 400) throw Error('KAZU_TOKYU_LINKS_INVALID');
+    if (!unique.length || unique.length > 400) throw Error('COMMUTE_TOKYU_LINKS_INVALID');
     const found = await bounded(unique, async (item) => {
       const stops = extractOfficialStops(await (await read(item)).text());
       const trainId = `tokyu-${config.route}-${item.searchParams.get('trCd')}`;
@@ -123,7 +123,7 @@ async function odakyuLegs() {
     .map((match) => detailUrl(match[1], '/odakyu-transit/smart/diagram/StopListDiagram'))
     .filter((item) => Object.values(DATES).includes(item.searchParams.get('datetime')?.slice(0, 10)));
     const unique = [...new Map(links.map((item) => [item.href, item])).values()];
-  if (!unique.length || unique.length > 1000) throw Error('KAZU_ODAKYU_LINKS_INVALID');
+  if (!unique.length || unique.length > 1000) throw Error('COMMUTE_ODAKYU_LINKS_INVALID');
   return bounded(unique, async (item) => {
     const stops = extractOfficialStops(await (await read(item)).text());
     const calendarType = item.searchParams.get('datetime').slice(0, 10) === DATES.weekday
@@ -151,10 +151,10 @@ const invalidTimes = legs.filter((leg) => {
   const travel = (minutes(leg.stationTime) - minutes(leg.departure) + 1440) % 1440;
   return travel === 0 || travel > 120;
 });
-if (invalidTimes.length) throw Error(`KAZU_STATIC_TIME_INVALID:${JSON.stringify(invalidTimes.slice(0, 8)
+if (invalidTimes.length) throw Error(`COMMUTE_STATIC_TIME_INVALID:${JSON.stringify(invalidTimes.slice(0, 8)
   .map((leg) => ({ segment: leg.segment, calendarType: leg.calendarType,
     departure: leg.departure, stationTime: leg.stationTime })))}`);
-const artifact = validateKazuStatic({ schemaVersion: 1, timezone: 'Asia/Tokyo', sample: false,
+const artifact = validateCommuteStatic({ schemaVersion: 1, timezone: 'Asia/Tokyo', sample: false,
   sourceCheckedAt: new Date().toISOString(), sourceDates: DATES,
   sources: ['ODPT TrainTimetable', 'Tokyu official train detail', 'Odakyu official train detail'], legs });
 const missing = Object.keys(DATES).flatMap((calendarType) =>
@@ -162,15 +162,15 @@ const missing = Object.keys(DATES).flatMap((calendarType) =>
     ['odakyu_uehara_noborito', 'odakyu_uehara_seijo', 'odakyu_seijo_noborito']))]
     .filter((segment) => !legs.some((leg) => leg.segment === segment && leg.calendarType === calendarType))
     .map((segment) => `${segment}:${calendarType}`));
-if (missing.length) throw Error(`KAZU_STATIC_COVERAGE_MISSING:${missing.join(',')}`);
+if (missing.length) throw Error(`COMMUTE_STATIC_COVERAGE_MISSING:${missing.join(',')}`);
 let prior = null;
 try { prior = JSON.parse(await readFile(OUTPUT, 'utf8')); } catch { /* first build */ }
 const content = `${JSON.stringify(artifact, null, 2)}\n`;
 if (prior && JSON.stringify(prior.legs) === JSON.stringify(artifact.legs)) {
-  console.log(JSON.stringify({ status: 'KAZU_STATIC_UNCHANGED', count: legs.length }));
+  console.log(JSON.stringify({ status: 'COMMUTE_STATIC_UNCHANGED', count: legs.length }));
 } else {
   await writeFile(OUTPUT, content, { mode: 0o600 });
-  console.log(JSON.stringify({ status: 'KAZU_STATIC_BUILT', count: legs.length,
+  console.log(JSON.stringify({ status: 'COMMUTE_STATIC_BUILT', count: legs.length,
     coverage: Object.fromEntries([...new Set(legs.map((leg) => leg.segment))].map((segment) =>
       [segment, Object.fromEntries(Object.keys(DATES).map((day) =>
         [day, legs.filter((leg) => leg.segment === segment && leg.calendarType === day).length]))])) }));
