@@ -43,10 +43,10 @@ function staleOnly(snapshot,key){
   return value;
 }
 function degrade(result, message) {
-  assert(result.headings.includes('TODAY'),message);
+  assert(result.headings.includes('今日の時間計画'),message);
   assert(result.headings.some(h=>h.startsWith('Work情報（最終保存値')),message);
   assert(result.headings.some(h=>h.startsWith('Projects情報（最終保存値')),message);
-  assert(!result.headings.includes('今の候補')&&!result.headings.includes('次の候補'),message);
+  assert(!result.headings.includes('🏢 会社の空き時間')&&!result.headings.includes('🏠 家庭・個人の作業候補時間'),message);
   assert(!result.headings.some(h=>h.includes('空き時間')),message);
   assert(!result.headings.includes('SCHEDULED'),message);
   assert(!result.headings.includes('確認'),message);
@@ -56,14 +56,14 @@ function degrade(result, message) {
 }
 function estimated(result, status) {
   assert(result.headings.some(h=>h.includes('空き時間')));
-  assert(result.headings.includes('今の候補') && result.headings.includes('次の候補'));
+  assert(result.headings.includes('🏢 会社の空き時間') && result.headings.includes('🏠 家庭・個人の作業候補時間'));
   assert(!result.headings.some(h=>h.startsWith('Work情報（最終保存値')));
-  assert.match(result.host.textContent,new RegExp('WorkBusy '+status+' · 会社のBUSYは最終取得'));
+  assert.match(result.host.textContent,new RegExp('WorkBusy .+（'+status.replace('_',' ')+'） · 会社のBUSYは最終取得'));
   assert.match(result.host.textContent,/空き時間は予定上の目安/);
 }
 const base=create().dashboard;
 const normal=render(base);
-assert(normal.headings.includes('今の候補') && normal.headings.includes('次の候補'));
+assert(normal.headings.includes('🏢 会社の空き時間') && normal.headings.includes('🏠 家庭・個人の作業候補時間'));
 assert(normal.headings.some(h=>h.includes('空き時間')),'valid current snapshot retains live plan');
 assert(!normal.headings.some(h=>h.startsWith('Work情報（最終保存値')));
 assert.equal(personal.health(normal.data.sources.today,at),'ok');
@@ -79,7 +79,7 @@ assert.equal(personal.health(staleToday.data.sources.work_items,at),'ok',
 assert.equal(personal.health(staleToday.data.sources.today,at),'stale');
 degrade(staleToday,'stale projection');
 assert.match(staleToday.host.textContent,/表示契約を確認/,'historical Work remains visible');
-assert.match(staleToday.host.textContent,/TODAY STALE · Work OK/);
+assert.match(staleToday.host.textContent,/今日の時間計画 期限切れ\s+Work 正常/);
 
 for(const name of ['work','calendar']) {
   degrade(render(staleOnly(base,name)),name+' source stale');
@@ -165,8 +165,8 @@ for (const entry of Object.values(morning.sources)) {
   entry.valid_until = '2026-10-15T06:30:00+09:00';
 }
 const verifiedMorning = render(morning, morningAt);
-assert(verifiedMorning.headings.includes('今の候補'));
-assert(verifiedMorning.headings.includes('次の候補'));
+assert(verifiedMorning.headings.includes('🏢 会社の空き時間'));
+assert(verifiedMorning.headings.includes('🏠 家庭・個人の作業候補時間'));
 assert(verifiedMorning.headings.some(h => h.includes('空き時間')));
 const afterMorningPublish = structuredClone(morning);
 afterMorningPublish.generated_at = '2026-10-15T07:00:33+09:00';
@@ -177,7 +177,7 @@ for (const entry of Object.values(afterMorningPublish.sources)) {
 }
 const at0701 = render(afterMorningPublish,Date.parse('2026-10-15T07:01:00+09:00'));
 assert(at0701.headings.some(h=>h.includes('空き時間')));
-assert(at0701.headings.includes('今の候補')&&at0701.headings.includes('次の候補'));
+assert(at0701.headings.includes('🏢 会社の空き時間')&&at0701.headings.includes('🏠 家庭・個人の作業候補時間'));
 assert(!at0701.headings.some(h=>h.startsWith('Work情報（最終保存値')));
 
 const missingBusy = structuredClone(morning);
