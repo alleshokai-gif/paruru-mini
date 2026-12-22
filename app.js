@@ -1116,6 +1116,7 @@ const activateMembershipContext_ = function(membershipContext) {
       matchVideoLinkApi: callAuthenticatedMatchVideoLink_,
       matchVideoThumbnailApi: callAuthenticatedMatchVideoThumbnail_,
       studySapuriApi: callAuthenticatedStudySapuri_,
+      familyHealthApi: callAuthenticatedFamilyHealth_,
       shoppingApi: callAuthenticatedShopping_,
       nurseOkanCommentApi: callNurseOkanComment_,
       petHealthApi: callAuthenticatedPetHealth_,
@@ -1130,6 +1131,7 @@ const activateMembershipContext_ = function(membershipContext) {
       && isViewAllowed_("family-schedules")) activeView = "family-schedules";
   if (globalThis.location?.hash === "#match-videos" && isViewAllowed_("match-videos")) activeView = "match-videos";
   if (globalThis.location?.hash === "#study-sapuri" && isViewAllowed_("study-sapuri")) activeView = "study-sapuri";
+  if (globalThis.location?.hash === "#family-health" && isViewAllowed_("family-health")) activeView = "family-health";
   if (globalThis.location?.hash === "#shopping" && isViewAllowed_("shopping")) activeView = "shopping";
   if (globalThis.location?.hash === "#location-history" && isViewAllowed_("location-history")) activeView = "location-history";
   if (globalThis.PALURUNotifications?.isLaunchTarget() && isViewAllowed_("notifications")) activeView = "notifications";
@@ -1980,7 +1982,7 @@ async function switchView(viewName) {
   activeView = resolvedView;
   globalThis.PALURUNotifications?.setActive(resolvedView === "notifications");
   if (resolvedView !== "match-videos") document.dispatchEvent(new CustomEvent("match-videos:closed"));
-  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "notifications"];
+  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "family-health", "notifications"];
   if (standaloneHashes.includes(resolvedView) || standaloneHashes.includes(globalThis.location?.hash?.slice(1))) {
     const hash = standaloneHashes.includes(resolvedView) ? "#" + resolvedView : "";
     globalThis.history?.replaceState?.(globalThis.history?.state ?? null, "", `${globalThis.location?.pathname || ""}${globalThis.location?.search || ""}${hash}`);
@@ -2025,6 +2027,13 @@ async function switchView(viewName) {
   if (resolvedView === "study-sapuri") {
     const pending = [];
     document.dispatchEvent(new CustomEvent("study-sapuri:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
+    await Promise.allSettled(pending);
+    window.scrollTo({top:0,behavior:"instant"});
+    return;
+  }
+  if (resolvedView === "family-health") {
+    const pending = [];
+    document.dispatchEvent(new CustomEvent("family-health:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
     await Promise.allSettled(pending);
     window.scrollTo({top:0,behavior:"instant"});
     return;
@@ -5606,7 +5615,7 @@ function isViewAllowed_(viewName) {
   if (viewName === "notifications") return isViewAllowed_("home");
   if (viewName === "location-history") return activeMembershipContext?.role === "admin" && isViewAllowed_("settings");
   // A read-only child of the existing Home permission, with the same API roles.
-  if (viewName === "family-schedules" || viewName === "shopping" || viewName === "match-videos") return isViewAllowed_("home")
+  if (viewName === "family-schedules" || viewName === "shopping" || viewName === "match-videos" || viewName === "family-health") return isViewAllowed_("home")
     && ["admin", "guardian", "self_record"].includes(activeMembershipContext?.role);
   if (viewName === "kaz-os" && activeMembershipContext?.role !== "admin") return false;
   // Child study data: the server additionally requires the canonical Home.
@@ -5909,6 +5918,20 @@ async function callAuthenticatedStudySapuri_() {
     return data;
   } catch (error) {
     if (controller.signal.aborted) throw createHomeControlError("STUDY_SAPURI_TIMEOUT");
+    throw error;
+  } finally { clearTimeout(timer); }
+}
+
+// One authenticated Mini POST for the whole family; no client person, sheet or Home fields.
+async function callAuthenticatedFamilyHealth_() {
+  if (appAuthenticationState !== "active_member") throw createHomeControlError("UNAUTHENTICATED");
+  if (!isViewAllowed_("family-health")) throw createHomeControlError("FORBIDDEN");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45000);
+  try {
+    return await callHomeControlApi({ action: "familyHealth.get" }, { signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted) throw createHomeControlError("FAMILY_HEALTH_TIMEOUT");
     throw error;
   } finally { clearTimeout(timer); }
 }
