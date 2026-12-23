@@ -1118,6 +1118,7 @@ const activateMembershipContext_ = function(membershipContext) {
       matchVideoThumbnailApi: callAuthenticatedMatchVideoThumbnail_,
       studySapuriApi: callAuthenticatedStudySapuri_,
       familyHealthApi: callAuthenticatedFamilyHealth_,
+      dailyStudyApi: callAuthenticatedDailyStudy_,
       shoppingApi: callAuthenticatedShopping_,
       nurseOkanCommentApi: callNurseOkanComment_,
       petHealthApi: callAuthenticatedPetHealth_,
@@ -1133,6 +1134,7 @@ const activateMembershipContext_ = function(membershipContext) {
   if (globalThis.location?.hash === "#match-videos" && isViewAllowed_("match-videos")) activeView = "match-videos";
   if (globalThis.location?.hash === "#study-sapuri" && isViewAllowed_("study-sapuri")) activeView = "study-sapuri";
   if (globalThis.location?.hash === "#family-health" && isViewAllowed_("family-health")) activeView = "family-health";
+  if (globalThis.location?.hash === "#daily-study" && isViewAllowed_("daily-study")) activeView = "daily-study";
   if (globalThis.location?.hash === "#shopping" && isViewAllowed_("shopping")) activeView = "shopping";
   if (globalThis.location?.hash === "#location-history" && isViewAllowed_("location-history")) activeView = "location-history";
   if (globalThis.PALURUNotifications?.isLaunchTarget() && isViewAllowed_("notifications")) activeView = "notifications";
@@ -1983,7 +1985,7 @@ async function switchView(viewName) {
   activeView = resolvedView;
   globalThis.PALURUNotifications?.setActive(resolvedView === "notifications");
   if (resolvedView !== "match-videos") document.dispatchEvent(new CustomEvent("match-videos:closed"));
-  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "family-health", "notifications"];
+  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "family-health", "daily-study", "notifications"];
   if (standaloneHashes.includes(resolvedView) || standaloneHashes.includes(globalThis.location?.hash?.slice(1))) {
     const hash = standaloneHashes.includes(resolvedView) ? "#" + resolvedView : "";
     globalThis.history?.replaceState?.(globalThis.history?.state ?? null, "", `${globalThis.location?.pathname || ""}${globalThis.location?.search || ""}${hash}`);
@@ -2028,6 +2030,13 @@ async function switchView(viewName) {
   if (resolvedView === "study-sapuri") {
     const pending = [];
     document.dispatchEvent(new CustomEvent("study-sapuri:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
+    await Promise.allSettled(pending);
+    window.scrollTo({top:0,behavior:"instant"});
+    return;
+  }
+  if (resolvedView === "daily-study") {
+    const pending = [];
+    document.dispatchEvent(new CustomEvent("daily-study:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
     await Promise.allSettled(pending);
     window.scrollTo({top:0,behavior:"instant"});
     return;
@@ -5619,6 +5628,9 @@ function isViewAllowed_(viewName) {
   if (viewName === "family-schedules" || viewName === "shopping" || viewName === "match-videos" || viewName === "family-health") return isViewAllowed_("home")
     && ["admin", "guardian", "self_record"].includes(activeMembershipContext?.role);
   if (viewName === "kaz-os" && activeMembershipContext?.role !== "admin") return false;
+  // One learner and the administrator; the server decides again on every request.
+  if (viewName === "daily-study") return isViewAllowed_("home") && (activeMembershipContext?.role === "admin"
+    || (activeMembershipContext?.role === "self_record" && activeMembershipContext?.memberUserId === "second_son"));
   // Child study data: the server additionally requires the canonical Home.
   if (viewName === "study-sapuri") return activeMembershipContext?.role === "admin" && isViewAllowed_("home");
   return appAuthenticationState === "active_member"
@@ -5934,6 +5946,27 @@ async function callAuthenticatedFamilyHealth_() {
     return await callHomeControlApi({ action: "familyHealth.get" }, { signal: controller.signal });
   } catch (error) {
     if (controller.signal.aborted) throw createHomeControlError("FAMILY_HEALTH_TIMEOUT");
+    throw error;
+  } finally { clearTimeout(timer); }
+}
+
+async function callAuthenticatedDailyStudy_(payload) {
+  if (!isViewAllowed_("daily-study") || !firebaseAuthService) throw createHomeControlError("FORBIDDEN");
+  const auth = await firebaseAuthService.getAuthEnvelope(false);
+  if (!auth?.idToken || !isViewAllowed_("daily-study")) throw createHomeControlError("UNAUTHENTICATED");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25000);
+  try {
+    const response = await fetch(globalThis.PALURU_READ_TRANSPORT_V2_CONFIG.v3BaseUrl + "/v2/family/study", {
+      method: "POST", cache: "no-store", redirect: "error", signal: controller.signal,
+      headers: { Authorization: "Bearer " + auth.idToken, "Content-Type": "application/json", "X-Paluru-Request-Id": crypto.randomUUID() },
+      body: JSON.stringify(payload),
+    });
+    const body = await response.json();
+    if (!response.ok) throw createHomeControlError(body?.error?.code || "STUDY_UNAVAILABLE");
+    return body;
+  } catch (error) {
+    if (controller.signal.aborted) throw createHomeControlError("DAILY_STUDY_TIMEOUT");
     throw error;
   } finally { clearTimeout(timer); }
 }
