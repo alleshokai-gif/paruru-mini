@@ -6,7 +6,9 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'gas', 'KazOsV3Rebuild.js'), 'utf8');
-const context = { JSON, Object, String, Error, RegExp };
+// The bearer comes from the Secret Manager helper, not from Script Properties.
+const context = { JSON, Object, String, Error, RegExp,
+  getKazOsProgressReadToken_: () => 'x'.repeat(40) };
 vm.createContext(context);
 new vm.Script(source, { filename: 'KazOsV3Rebuild.js' }).runInContext(context);
 
@@ -14,7 +16,6 @@ test('internal hook sends only safe source-event fields with existing bearer', (
   const calls = [];
   const result = context.requestKazOsV3Rebuild_(
     'WORK_DONE', 'work', 'mutation-12345678', {
-      properties: { getProperty: key => key === 'KAZ_OS_PROGRESS_READ_TOKEN' ? 'x'.repeat(40) : '' },
       fetch(url, options) {
         calls.push({ url, options });
         return { getResponseCode: () => 202,
@@ -33,8 +34,7 @@ test('internal hook sends only safe source-event fields with existing bearer', (
 
 test('PWA open and source mismatch cannot request a rebuild', () => {
   let calls = 0;
-  const dependencies = { properties: { getProperty: () => 'x'.repeat(40) },
-    fetch() { calls++; throw Error('SHOULD_NOT_FETCH'); } };
+  const dependencies = { fetch() { calls++; throw Error('SHOULD_NOT_FETCH'); } };
   for (const [reason, source] of [['PWA_OPEN', 'work'], ['WORK_DONE', 'calendar']]) {
     assert.throws(() => context.requestKazOsV3Rebuild_(reason, source, 'opaque-12345678', dependencies),
       error => error.code === 'REBUILD_REQUEST_INVALID');

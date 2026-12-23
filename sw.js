@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261222-kaz-os-mobile-v1");
+importScripts("./build.js?v=v20261224-memo-menu-v1");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;

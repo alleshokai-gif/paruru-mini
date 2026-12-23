@@ -44,7 +44,7 @@
     if (item.anchor) button.dataset.homeAnchor = item.anchor;
     if (item.openMemo) {
       button.dataset.openHomeMemo = "true";
-      button.setAttribute("aria-controls", "homeMemoDetails");
+      button.setAttribute("aria-controls", "homeMemoQuick");
     }
     if (item.page) {
       button.dataset.kazPage = item.page;

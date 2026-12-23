@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { mock } = require('node:test');
 const { createHarness } = require('./fixtures/kaz-progress-harness');
 
 const root = path.resolve(__dirname, '..');
@@ -53,6 +54,8 @@ function ledgerRow() {
 }
 
 const calendar = vector.calendar;
+// The vector is a fixed day and an ended event has no follow-up, so run the clock at its fetch time.
+mock.timers.enable({ apis: ['Date'], now: Date.parse(calendar.fetched_at) });
 const event = calendar.event;
 const startMs = Date.parse(event.start);
 const endMs = Date.parse(event.end);

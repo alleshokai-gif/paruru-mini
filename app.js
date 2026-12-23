@@ -420,7 +420,7 @@ const todayParuru = document.querySelector("#todayParuru");
 const todayParuruLine = document.querySelector("#todayParuruLine");
 const todayParuruList = document.querySelector("#todayParuruList");
 const todayParuruAllButton = document.querySelector("#todayParuruAllButton");
-const homeMemoDetails = document.querySelector("#homeMemoDetails");
+const homeMemoSection = document.querySelector("#homeMemoQuick");
 const refreshNotificationsButton = document.querySelector("#refreshNotificationsButton");
 const homeAgentCard = document.querySelector("#homeAgentCard");
 const homeAgentContent = document.querySelector("#homeAgentContent");
@@ -1610,12 +1610,9 @@ if (typeof document.addEventListener === "function") {
     await switchView(viewName);
     const detail = event?.detail || {};
     if (detail.navigationId) setCurrentNavigation_(detail.navigationId);
-    if (detail.openMemo) {
-      if (homeMemoDetails) homeMemoDetails.open = true;
-      memoInput?.focus({ preventScroll: true });
-    }
+    if (detail.openMemo) memoInput?.focus({ preventScroll: true });
     if (detail.openMemo || detail.anchorId) {
-      const target = detail.openMemo ? document.querySelector("#homeMemoDetails") : document.getElementById(detail.anchorId);
+      const target = detail.openMemo ? homeMemoSection : document.getElementById(detail.anchorId);
       if (target && typeof target.scrollIntoView === "function") target.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   });
