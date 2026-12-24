@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const build = 'v20261224-study-game-v6';
+const build = 'v20261225-study-game-v7';
 const context = {}; context.globalThis = context;
 vm.runInNewContext(read('features/daily-study/page.js'), context);
 vm.runInNewContext(read('features/daily-study/guardians.js'), context);
@@ -44,7 +44,7 @@ test('only the learner and the administrator see it', () => {
   assert(!allowed('self_record', 'x')); assert(!allowed('guardian', 'second_son')); assert(!allowed('viewer', 'second_son'));
 });
 
-function screen() {
+function screen(guardianOverrides) {
   const listeners = {}, nodes = {}, timers = new Map();
   const images = [];
   let now = Date.parse('2026-12-31T12:00:00Z'), timerId = 0;
@@ -109,6 +109,7 @@ function screen() {
   c.globalThis = c;
   vm.runInNewContext(read('features/daily-study/page.js'), c);
   vm.runInNewContext(read('features/daily-study/guardians.js'), c);
+  if (guardianOverrides) c.PALURUStudyGuardians = {...c.PALURUStudyGuardians, ...guardianOverrides};
   vm.runInNewContext(read('features/daily-study/game.js'), c);
   const dialog = c.document.body.children[0];
   const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -634,32 +635,85 @@ test('an unmapped subject uses the tower and rune in the quest, judgement and re
   assert.equal(v.images.filter(img => img.src.includes('/tower-sides.webp')).length, 1);
 });
 
-test('all nine new catalogue subjects render their named, accented guardian with no pictures', async () => {
+function webpSize(name) {
+  const file = path.join(__dirname, '..', 'features/daily-study/art', `${name}.webp`);
+  const header = Buffer.alloc(30);
+  const fd = fs.openSync(file, 'r');
+  try {
+    assert.equal(fs.readSync(fd, header), header.length, name);
+  } finally {
+    fs.closeSync(fd);
+  }
+  assert.equal(header.toString('ascii', 0, 4), 'RIFF', name);
+  assert.equal(header.toString('ascii', 8, 12), 'WEBP', name);
+  const chunk = header.toString('ascii', 12, 16);
+  if (chunk === 'VP8X') return [header.readUIntLE(24, 3) + 1, header.readUIntLE(27, 3) + 1];
+  assert.equal(chunk, 'VP8 ', name);
+  assert.equal(header.readUIntLE(23, 3), 0x2a019d, name);
+  return [header.readUInt16LE(26) & 0x3fff, header.readUInt16LE(28) & 0x3fff];
+}
+
+test('all twelve catalogue subjects use their own guardian, room and stage icon', async () => {
   const expected = [
-    ['論理・表現I', 'logic-expression', '言葉の番鳥 ロゴスオウル', '#8FB8FF'],
-    ['数学I', 'math1', '三角の番人 トライゴン', '#7FE0D0'],
-    ['数学A', 'math-a', '賽の道化 ダイスジョーカー', '#FF9FC0'],
-    ['言語文化', 'classics', '墨の妖狐 スミギツネ', '#E0B0FF'],
-    ['現代の国語', 'japanese', '本の怪 ブックミミック', '#FFB98A'],
-    ['英語コミュニケーションI', 'english', '文の飛竜 レタードレイク', '#8AD8FF'],
-    ['歴史総合', 'history', '時の騎士 クロノナイト', '#E8CC80'],
-    ['保健', 'health', '薬草の鹿 ハーブディア', '#A8E08A'],
-    ['情報I', 'informatics', '水晶の蜘蛛 バグスパイダー', '#9CC8FF'],
+    ['化学', 'chemistry', 'フラスコスライム', '#a6ebd7', 'flask-slime', [887, 900], 'alchemy-workshop', .68],
+    ['科学', 'science', 'ギアゴーレム', '#ffd194', 'gear-golem', [845, 900], 'gear-chamber', .62],
+    ['公共', 'civics', '天秤のグリフォン', '#e6caff', 'scale-griffin', [895, 900], 'justice-hall', .625],
+    ['論理・表現I', 'logic-expression', '言葉の番鳥 ロゴスオウル', '#8FB8FF', 'logos-owl', [753, 900], 'magic-library', .655],
+    ['数学I', 'math1', '三角の番人 トライゴン', '#7FE0D0', 'trigon', [881, 900], 'star-observatory', .63],
+    ['数学A', 'math-a', '賽の道化 ダイスジョーカー', '#FF9FC0', 'dice-joker', [790, 900], 'dice-hall', .655],
+    ['言語文化', 'classics', '墨の妖狐 スミギツネ', '#E0B0FF', 'sumi-fox', [900, 864], 'moonlit-study', .645],
+    ['現代の国語', 'japanese', '本の怪 ブックミミック', '#FFB98A', 'book-mimic', [879, 900], 'book-maze', .64],
+    ['英語コミュニケーションI', 'english', '文の飛竜 レタードレイク', '#8AD8FF', 'letter-drake', [900, 821], 'harbor-tower', .61],
+    ['歴史総合', 'history', '時の騎士 クロノナイト', '#E8CC80', 'chrono-knight', [640, 900], 'clockwork-ruins', .65],
+    ['保健', 'health', '薬草の鹿 ハーブディア', '#A8E08A', 'herb-deer', [748, 900], 'herbal-greenhouse', .63],
+    ['情報I', 'informatics', '水晶の蜘蛛 バグスパイダー', '#9CC8FF', 'bug-spider', [900, 835], 'crystal-circuit-cave', .65],
   ];
-  for (const [subject, id, name, accent] of expected) {
+  const artUrl = file => `./features/daily-study/art/${file}.webp?v=${build}`;
+  assert.deepEqual(new Set(Object.keys(context.PALURUStudyGuardians)), new Set(expected.map(([subject]) => subject)));
+  for (const [subject, id, name, accent, figure, figureSize, room, floorY] of expected) {
     const entry = context.PALURUStudyGuardians[subject];
-    assert.deepEqual([entry.id, entry.figure, entry.room, entry.icon], [id, null, null, null]);
+    const icon = `${figure}-icon`;
+    assert.deepEqual([entry.id, entry.figure, entry.room, entry.floorY, entry.icon], [id, figure, room, floorY, icon], subject);
+    assert.deepEqual([...entry.figureSize], figureSize, figure);
+    assert.deepEqual(webpSize(figure), figureSize, figure);
+    assert.deepEqual(webpSize(room), [941, 1672], room);
+    assert.deepEqual(webpSize(icon), [112, 112], icon);
+
     const v = screen();
-    grade(v, [question(1, {subject, kind: 'number'})]);
+    grade(v, [question(1, {subject})]);
     v.signIn('self_record'); await v.open();
-    assert.equal(v.select('.dsg-stage-initial').textContent, subject[0]);
+    assert.equal(v.stage(), 'home');
+    assert.equal(v.select('.dsg-stage-icon').src, artUrl(icon));
+    assert.equal(v.select('.dsg-stage-initial'), undefined);
+    assert.deepEqual(paintingNames(v.images), ['tower-night', 'tower-sides', 'climber', icon]);
     await v.press('冒険に出る');
+    assert.equal(v.stage(), 'ready');
     assert.equal(v.select('.dsg-nameplate').textContent, name);
     assert.equal(v.select('.dsg-fighter-space').style.values['--dsg-element'], accent);
-    assert.match(v.select('.dsg-character').className, /dsg-rune/);
-    assert.match(v.select('.dsg-room').className, /dsg-neutral-room/);
-    assert.deepEqual(paintingNames(v.images), ['tower-night', 'tower-sides', 'climber']);
+    assert.equal(v.select('.dsg-fighter-space').style.values['--dsg-floor-y'], String(floorY));
+    assert.equal(v.select('.dsg-character').src, artUrl(figure));
+    assert.equal(v.select('.dsg-room').src, artUrl(room));
+    assert.deepEqual(v.calls.map(p => p.action), ['today']);
   }
+});
+
+test('a catalogue entry with null artwork uses the initial, dark tower and rune', async () => {
+  const subject = '試験科目';
+  const name = '試験の守護者';
+  const accent = '#8FB8FF';
+  const v = screen({[subject]: {
+    id: 'test-subject', name, short: '試験', accent, figure: null, figureSize: null, room: null, floorY: .76, icon: null,
+  }});
+  grade(v, [question(1, {subject, kind: 'number'})]);
+  v.signIn('self_record'); await v.open();
+  assert.equal(v.select('.dsg-stage-initial').textContent, subject[0]);
+  await v.press('冒険に出る');
+  assert.equal(v.select('.dsg-nameplate').textContent, name);
+  assert.equal(v.select('.dsg-fighter-space').style.values['--dsg-element'], accent);
+  assert.match(v.select('.dsg-character').className, /dsg-rune/);
+  assert.match(v.select('.dsg-room').className, /dsg-neutral-room/);
+  assert.match(v.select('.dsg-room').src, /tower-night\.webp/);
+  assert.deepEqual(paintingNames(v.images), ['tower-night', 'tower-sides', 'climber']);
 });
 
 test('four and five stages use compact labels with the full room, subject and state announced', async () => {
