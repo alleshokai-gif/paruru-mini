@@ -72,7 +72,8 @@ apply('self_record', ['home', 'inbox', 'bus', 'nurse-okan', 'popio-health', 'kaz
 assert(navigation('kaz-os').length === 1 && navigation('kaz-os')[0].hidden, 'non-admin saw Kaz OS');
 assert(kazSection.hidden && kazSection.previousElementSibling.hidden, 'empty Kaz category remained visible');
 assert(navigation('infection').length === 2 && navigation('infection').every(item => !item.hidden), 'available external link was hidden');
-assert(launcher.children.length === context.PALURU_NAVIGATION_CONFIG.filter(item => item.home).length && launcher.children.every(item => !item.hidden), 'available launcher items were hidden');
+assert(launcher.children.length === context.PALURU_NAVIGATION_CONFIG.filter(item => item.home).length
+  && launcher.children.every(item => item.hidden === (item.dataset.navigationId === 'daily-study')), 'available launcher items were hidden, or the daily study page was shown to someone other than its learner');
 assert(['study-sapuri', 'location-history'].every(id => navigation(id).length === 1 && navigation(id)[0].hidden), 'non-admin saw an admin-only item');
 
 apply('admin', ['home', 'inbox', 'bus', 'nurse-okan', 'popio-health', 'settings', 'kaz-os']);

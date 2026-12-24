@@ -53,7 +53,7 @@ const drawerInfection = drawerButtons.find(item => item.dataset.navigationId ===
 const homeMemo = launcherItems.find(item => item.dataset.navigationId === 'infection');
 
 // Adding a Home shortcut is a deliberate choice: extend this list with it.
-const homeShortcuts = ['family-schedules', 'match-videos', 'shopping', 'infection', 'bus', 'nurse', 'family-health', 'popio'];
+const homeShortcuts = ['family-schedules', 'match-videos', 'shopping', 'infection', 'bus', 'nurse', 'family-health', 'popio', 'daily-study'];
 assert.deepEqual(launcherItems.map(item => item.dataset.navigationId), homeShortcuts, 'home launcher shows an unexpected shortcut');
 assert(!launcherItems.some(item => item.dataset.navigationId === 'today'), 'Home launcher should not duplicate Today summary');
 assert(launcherItems.some(item => item.dataset.navigationId === 'bus'), 'Bus shortcut missing');

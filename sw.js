@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261224-memo-menu-v1");
+importScripts("./build.js?v=v20261224-memo-menu-v2");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
@@ -20,6 +20,8 @@ const APP_SHELL_RUNTIME_ASSETS = [
   versioned("features/study/view.css"),
   versioned("features/family-health/page.js"),
   versioned("features/family-health/view.css"),
+  versioned("features/daily-study/page.js"),
+  versioned("features/daily-study/view.css"),
   versioned("features/family-schedules/page.js"),
   versioned("features/family-schedules/view.css"),
   versioned("features/shopping/supermarket-poc.js"),
