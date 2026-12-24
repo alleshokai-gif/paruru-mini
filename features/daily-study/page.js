@@ -10,8 +10,11 @@
   });
   const isText = v => typeof v === 'string';
 
+  const isBadges = b => b === null || b === undefined || (typeof b === 'object' && [b.yen, b.ready].every(Number.isInteger)
+    && Array.isArray(b.requests) && b.requests.every(r => r && [r.number, r.count, r.yen].every(Number.isInteger) && ['open', 'paid', 'cancelled'].includes(r.state) && isText(r.at))
+    && Array.isArray(b.badges) && b.badges.every(x => x && isText(x.kind) && isText(x.label) && [x.now, x.goal].every(Number.isInteger) && (x.day === null || isText(x.day))));
   function validate(data) {
-    const ok = data && ['ready', 'preparing'].includes(data.status) && /^\d{4}-\d{2}-\d{2}$/.test(data.day) && Array.isArray(data.questions)
+    const ok = data && ['ready', 'preparing'].includes(data.status) && /^\d{4}-\d{2}-\d{2}$/.test(data.day) && Array.isArray(data.questions) && isBadges(data.badges)
       && data.questions.every(q => q && Number.isInteger(q.slot) && isText(q.subject) && isText(q.unit) && KINDS.includes(q.kind) && isText(q.prompt)
         && isText(q.unit_label) && Array.isArray(q.items) && q.items.every(isText)
         && (q.result === null || (typeof q.result.correct === 'boolean' && isText(q.result.answer) && isText(q.result.explanation) && isText(q.result.given))));
@@ -33,7 +36,19 @@
     return row.results.map(r => `${r.subject} ${r.correct === null ? '未回答' : r.correct ? '正解' : r.note ? `不正解（${r.note}）` : '不正解'}${r.reported ? '・問題に指摘あり' : ''}`).join('、');
   }
 
-  root.PALURUDailyStudy = Object.freeze({ validate, counts, period, dayText });
+  const KIND = { streak: ['連続で学習', '日'], solved: ['正解した問題', '問'], cured: ['まちがいを克服', '問'] };
+  const badgeName = badge => badge.kind === 'unit' ? `${badge.label} 全問正解` : `${KIND[badge.kind][0]} ${badge.goal}${KIND[badge.kind][1]}`;
+  // One row per counter with its next goal, then one row per unit: [name, now, state, earned].
+  function badgeRows(badges) {
+    const rows = Object.entries(KIND).map(([kind, [name, unit]]) => {
+      const mine = badges.filter(b => b.kind === kind), got = mine.filter(b => b.day).length, next = mine.find(b => !b.day);
+      return [name, `${Math.max(0, ...mine.map(b => b.now))}${unit}`, [got ? `獲得 ${got}枚` : '', next ? `次は ${next.goal}${unit}` : ''].filter(Boolean).join('・'), got > 0];
+    });
+    return [...rows, ...badges.filter(b => b.kind === 'unit').map(b => [b.label, `${b.now}/${b.goal}問`, b.day ? '獲得' : 'まだ', Boolean(b.day)])];
+  }
+  const money = request => `${request.count}枚・${request.yen}円`;
+
+  root.PALURUDailyStudy = Object.freeze({ validate, counts, period, dayText, badgeRows, badgeName });
   if (typeof document === 'undefined') return;
   const host = document.getElementById('dailyStudyPanel');
   const status = document.getElementById('dailyStudyStatus');
@@ -145,22 +160,73 @@
     return section;
   }
 
+  function table(names, rows) {
+    const el = make('table', 'ds-table'), thead = make('thead'), head = make('tr'), body = make('tbody');
+    for (const name of names) { const th = make('th', '', name); th.scope = 'col'; head.append(th); }
+    thead.append(head); body.append(...rows); el.append(thead, body);
+    return el;
+  }
+  function badgeTable(badges) {
+    return table(['バッジ', 'いま', '状態'], badgeRows(badges.badges).map(([name, now, state, earned]) => {
+      const tr = make('tr'), th = make('th', 'is-wrap', name); th.scope = 'row';
+      tr.append(th, make('td', '', now), make('td', earned ? 'is-ok' : 'ds-stale', state));
+      return tr;
+    }));
+  }
+  function requestList(badges) {
+    const closed = badges.requests.filter(r => r.state !== 'open').slice(0, 5);
+    return closed.length ? [make('p', 'ds-sub', `これまでの換金：${closed.map(r => `${clock(r.at)} ${money(r)}（${r.state === 'paid' ? '受け渡しずみ' : '取り消し'}）`).join('、')}`)] : [];
+  }
+  function badgeError() { return errors.get('badges') ? [make('p', 'ds-error', errors.get('badges'))] : []; }
+
+  function badgePanel(data, isMain) {
+    const badges = data.badges, open = badges.requests.find(r => r.state === 'open'), line = make('p', 'ds-progress'), number = make('span'), body = [line];
+    number.append(make('strong', '', badges.ready), document.createTextNode(` 枚 = ${badges.ready * badges.yen}円`));
+    line.append(number, make('span', '', `1枚 ${badges.yen}円`));
+    if (open) body.push(make('p', 'ds-note', `換金を申請中です：${money(open)}（${clock(open.at)}）。受け取ると、次の申請ができます。`));
+    else if (badges.ready) {
+      const button = action('換金する', isMain ? 'is-main' : '', () => {
+        if (root.confirm(`バッジ${badges.ready}枚を${badges.ready * badges.yen}円に換金します。Kazに知らせます。`)) void send('badges', { action: 'redeem', day: data.day, count: badges.ready });
+      }), buttons = make('div', 'ds-buttons');
+      button.disabled = busy; buttons.append(button); body.push(buttons);
+    }
+    const section = panel('バッジ', open ? '申請中' : badges.ready ? '換金できます' : '', ...body, ...badgeError(), badgeTable(badges), ...requestList(badges));
+    section.setAttribute('data-slot', 'badges');
+    return section;
+  }
+
+  function moneyPanel(badges) {
+    const open = badges.requests.find(r => r.state === 'open'), body = [];
+    if (open) {
+      const settle = (label, className, result, question) => {
+        const button = action(label, className, () => { if (root.confirm(question)) void send('badges', { action: 'settle', number: open.number, result }); });
+        button.disabled = busy; return button;
+      };
+      const buttons = make('div', 'ds-buttons');
+      buttons.append(settle('渡した', 'is-main', 'paid', `${open.yen}円を渡したと記録します。あとから変えられません。`),
+        settle('取り消す', 'is-danger', 'cancelled', `この申請を取り消します。バッジ${open.count}枚は本人に戻ります。`));
+      body.push(make('p', 'ds-note', `換金の申請：${money(open)}（${clock(open.at)}）`), buttons);
+    }
+    body.push(make('p', '', `まだ換金していないバッジ：${badges.ready}枚・${badges.ready * badges.yen}円（1枚 ${badges.yen}円）`));
+    const section = panel('本人のバッジ', open ? '申請あり' : '', ...body, ...badgeError(), badgeTable(badges), ...requestList(badges));
+    section.setAttribute('data-slot', 'badges');
+    return section;
+  }
+
   function recordPanel() {
     if (record.error) return panel('本人の記録', '', make('p', 'ds-error', `${record.error}再読み込みで、もう一度確かめられます。`));
-    const table = make('table', 'ds-table'), head = make('tr'), thead = make('thead'), body = make('tbody');
-    for (const name of ['日', '結果']) { const th = make('th', '', name); th.scope = 'col'; head.append(th); }
-    thead.append(head);
-    for (const row of record.data.days) {
+    const days = record.data.days.map(row => {
       const tr = make('tr'), th = make('th', '', shortDay(row.day)); th.scope = 'row';
-      tr.append(th, make('td', row.opened_at ? '' : 'ds-stale', dayText(row))); body.append(tr);
-    }
-    table.append(thead, body);
+      tr.append(th, make('td', row.opened_at ? '' : 'ds-stale', dayText(row)));
+      return tr;
+    });
     return panel('本人の記録（14日分）', record.data.released ? '公開中' : '公開前', make('p', 'ds-sub', record.data.released
-      ? `問題バンク ${record.data.bank_total}問。日付は、問題が出た日です。` : `問題バンク ${record.data.bank_total}問。内容の確認が終わるまで、本人には「準備中」と出ます。`), table);
+      ? `問題バンク ${record.data.bank_total}問。日付は、問題が出た日です。` : `問題バンク ${record.data.bank_total}問。内容の確認が終わるまで、本人には「準備中」と出ます。`), table(['日', '結果'], days));
   }
 
   function render() {
-    const { data, receivedAt } = last, nodes = [];
+    const { data, receivedAt } = last, nodes = [], theirs = record?.data?.badges, asked = Boolean(theirs?.requests.some(r => r.state === 'open'));
+    if (asked) nodes.push(moneyPanel(theirs)); // the owner arrives here from the LINE notice
     if (data.trial) nodes.push(make('p', 'ds-note', '管理者の試し解きです。本人の記録には入りません。'));
     if (data.status === 'preparing') nodes.push(panel('今日の学習', '準備中', make('p', '', '問題を準備しています。今日の学習は、LINEの「学習チャットを開く」から進めてください。')));
     else {
@@ -168,11 +234,15 @@
       number.append(make('strong', '', `${count.answered}/${count.total}`), document.createTextNode(' 問 回答ずみ'));
       line.append(number, make('span', '', count.answered ? `正解 ${count.correct}問` : 'まだ答えていません'));
       const summary = [line, make('p', 'ds-sub', `この3問の期間：${period(data.day)}`)];
+      const fresh = data.trial || !data.badges ? [] : data.badges.badges.filter(b => b.day === data.day);
+      if (fresh.length) summary.push(make('p', 'ds-new', `今日もらったバッジ：${fresh.map(badgeName).join('、')}`));
       if (!next) summary.push(make('p', '', '今日の分は終わりです。おつかれさま。'));
-      nodes.push(panel('今日の3問', next ? '' : '完了', ...summary), ...data.questions.map(q => questionPanel(q, q === next)));
+      nodes.push(panel('今日の3問', next ? '' : '完了', ...summary), ...data.questions.map(q => questionPanel(q, q === next && !asked)));
+      if (data.badges && !data.trial) nodes.push(badgePanel(data, !next));
     }
     const chat = make('a', 'ds-link', 'ChatGPTを開く'); chat.href = 'https://chatgpt.com/'; chat.target = '_blank'; chat.rel = 'noopener noreferrer';
     nodes.push(panel('英検の2問', 'ChatGPT', make('p', '', '英検は、いつもの学習チャットで解きます。'), chat));
+    if (theirs && !asked) nodes.push(moneyPanel(theirs));
     if (record) nodes.push(recordPanel());
     nodes.push(make('p', 'ds-sub', `最後に読み込んだ時刻：${clock(receivedAt)}`));
     content.replaceChildren(...nodes);
@@ -211,22 +281,26 @@
     if (!call || busy) return;
     const current = ++sequence;
     errors.delete(slot); setBusy(true); status.textContent = '保存中…'; render();
-    let changed = false;
+    let changed = '';
     try {
-      const data = validate(await call(payload));
+      const data = await call(payload);
+      if (payload.action !== 'settle') validate(data);
       if (current !== sequence) return;
-      accept(data); drafts.delete(slot); status.textContent = '';
+      if (payload.action === 'settle') record = { data };
+      else accept(data);
+      drafts.delete(slot); status.textContent = '';
     } catch (error) {
       if (current !== sequence) return;
       status.textContent = '';
-      if (error?.code === 'STUDY_DAY_CHANGED') changed = true;
+      if (error?.code === 'STUDY_DAY_CHANGED') changed = '20時を過ぎたので、新しい問題に変わりました。';
+      else if (error?.code === 'STUDY_BADGES_CHANGED') changed = 'バッジの枚数が変わりました。確かめてから、もう一度押してください。';
       else if (DENIED.includes(error?.code)) { reset(); status.textContent = messageFor(error); return; }
       // The first stored answer always wins, so pressing again is safe.
       else errors.set(slot, messageFor(error) + (/^STUDY_ANSWER_/.test(error?.code || '') ? '' : 'もう一度押してください。二重に記録されることはありません。'));
     } finally {
       if (current === sequence) { setBusy(false); if (last) render(); }
     }
-    if (changed) { await load(); status.textContent = '20時を過ぎたので、新しい問題に変わりました。'; }
+    if (changed) { await load(); status.textContent = changed; }
     else content.querySelector(`[data-slot="${slot}"]`)?.scrollIntoView?.({ block: 'nearest' });
   }
 

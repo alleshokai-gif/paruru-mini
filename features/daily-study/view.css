@@ -50,3 +50,8 @@
 .ds-table thead th {background:var(--ds-band);color:#FFFFFF;}
 .ds-table tbody th {white-space:nowrap;font-weight:600;}
 .ds-stale {color:var(--ds-stale);}
+#dailyStudyView .ds-table tbody th.is-wrap {white-space:normal;}
+.ds-table td:nth-child(2):not(:last-child) {white-space:nowrap;}
+.ds-table .is-ok {color:var(--ds-ok);font-weight:600;}
+#dailyStudyView .ds-new {color:var(--ds-ok);font-weight:600;}
+#dailyStudyView button.is-danger {color:var(--ds-error);}

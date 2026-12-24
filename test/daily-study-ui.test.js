@@ -88,3 +88,28 @@ test('administrator sees the trial note and the learner record; its failure does
   v.respond = async p => { if (p.action === 'today') return today(); throw new TypeError('network'); };
   await v.open(); assert.match(v.text(), /問い/); assert.match(v.text(), /本人の記録/);
 });
+
+const badge = (kind, goal, now, day = null, label = String(goal)) => ({id: kind + goal, kind, label, now, goal, day, used: false});
+const badges = extra => ({yen: 100, ready: 2, open: null, requests: [], badges: [badge('streak', 3, 3, '2026-12-31'), badge('streak', 7, 4), badge('solved', 10, 6), badge('cured', 5, 0), badge('unit', 7, 7, '2026-12-30', '架空・単元')], ...extra});
+const asked = state => [{number: 1, count: 2, yen: 200, at: '2026-12-31T21:00:00+09:00', state, closed_at: null}];
+
+test('badges: rows, new badge, redemption is asked once and waits', async () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(api.badgeRows(badges().badges))), [['連続で学習', '4日', '獲得 1枚・次は 7日', true], ['正解した問題', '6問', '次は 10問', false], ['まちがいを克服', '0問', '次は 5問', false], ['架空・単元', '7/7問', '獲得', true]]);
+  assert.throws(() => api.validate({...today(), badges: {yen: '100'}}), {code: 'DAILY_STUDY_INVALID_RESPONSE'});
+  const v = screen(), press = async name => { v.find('button').find(b => b.textContent === name).onclick(); await new Promise(r => setImmediate(r)); };
+  v.signIn('self_record'); v.respond = async () => ({...today(), badges: badges()}); await v.open();
+  assert.match(v.text(), /今日もらったバッジ：連続で学習 3日\|/); assert.match(v.text(), / 枚 = 200円/);
+  v.respond = async () => ({...today(), badges: badges({ready: 0, requests: asked('open')})});
+  await press('換金する');
+  assert.deepEqual({...v.calls.at(-1)}, {action: 'redeem', day: '2026-12-31', count: 2});
+  assert.match(v.text(), /申請中です：2枚・200円/); assert(!v.find('button').some(b => b.textContent === '換金する'));
+});
+
+test('administrator closes a request; the trial shows no badges of its own', async () => {
+  const v = screen(), status = state => ({released: true, bank_total: 9, days: [], badges: badges({requests: asked(state)})});
+  v.signIn('admin'); v.respond = async p => p.action === 'today' ? {...today(), trial: true, badges: badges()} : status(p.action === 'settle' ? 'paid' : 'open');
+  await v.open(); assert.match(v.text(), /換金の申請：2枚・200円/); assert.doesNotMatch(v.text(), /今日もらった|換金できます/);
+  v.find('button').find(b => b.textContent === '渡した').onclick(); await new Promise(r => setImmediate(r));
+  assert.deepEqual({...v.calls.at(-1)}, {action: 'settle', number: 1, result: 'paid'});
+  assert.match(v.text(), /受け渡しずみ/); assert(!v.find('button').some(b => b.textContent === '渡した'));
+});
