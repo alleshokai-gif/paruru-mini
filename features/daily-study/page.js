@@ -112,6 +112,12 @@
       throw Object.assign(new Error('FORBIDDEN'), { code: 'FORBIDDEN' });
     }
     const transport = call;
+    // A reminder acknowledgement has no screen state to apply. It starts after
+    // foreground work, but never owns the slot that an answer needs.
+    if (payload.action === 'nudge_seen') {
+      if (role === 'self_record') await transport(payload);
+      return null;
+    }
     const pending = Promise.resolve().then(() => current === epoch ? transport(payload) : null);
     inFlight = pending;
     try {
