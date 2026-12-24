@@ -1,2 +1,2 @@
-// PALURU family health page (kaz-context#633).
-globalThis.BUILD_ID = "v20261222-kaz-os-mobile-v1";
+// PALURU daily study page (kaz-context#659).
+globalThis.BUILD_ID = "v20261224-daily-study-v2";
