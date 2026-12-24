@@ -1,8 +1,10 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const build = 'v20261224-study-game-v6';
 const context = {}; context.globalThis = context;
 vm.runInNewContext(read('features/daily-study/page.js'), context);
+vm.runInNewContext(read('features/daily-study/guardians.js'), context);
 vm.runInNewContext(read('features/daily-study/game.js'), context);
 const api = context.PALURUDailyStudy;
 const question = (slot, extra = {}) => ({slot, subject: '架空', unit: '架空の単元', kind: 'term', prompt: '問い', unit_label: '', items: [], review: false, reported: false, result: null, ...extra});
@@ -22,12 +24,11 @@ test('payload shape, counts, period and record wording', () => {
 test('page is wired and never persists, logs or injects study data', () => {
   const page = read('features/daily-study/page.js'), app = read('app.js'), index = read('index.html');
   assert.match(index, /id="dailyStudyView"[^>]+data-view="daily-study"/);
-  for (const file of ['page.js', 'view.css', 'game.js', 'game.css']) {
+  for (const file of ['page.js', 'view.css', 'guardians.js', 'game.js', 'game.css']) {
     assert.match(index, new RegExp('features/daily-study/' + file));
     assert(read('sw.js').includes(`versioned("features/daily-study/${file}")`));
   }
-  assert.match(index, /daily-study\/page\.js[^>]* defer><\/script>\s*<script[^>]*daily-study\/game\.js[^>]* defer>/);
-  const build = 'v20261224-study-game-v2';
+  assert.match(index, /daily-study\/page\.js[^>]* defer><\/script>\s*<script[^>]*daily-study\/guardians\.js[^>]* defer><\/script>\s*<script[^>]*daily-study\/game\.js[^>]* defer>/);
   assert.deepEqual([...new Set(Array.from(index.matchAll(/\?v=([^"]+)/g), match => match[1]))], [build]);
   assert(read('build.js').includes(build) && read('sw.js').includes(build));
   assert.match(app, /dailyStudyApi: callAuthenticatedDailyStudy_/);
@@ -45,6 +46,7 @@ test('only the learner and the administrator see it', () => {
 
 function screen() {
   const listeners = {}, nodes = {}, timers = new Map();
+  const images = [];
   let now = Date.parse('2026-12-31T12:00:00Z'), timerId = 0;
   const addTimer = (callback, delay, interval = 0) => {
     timers.set(++timerId, { callback, at: now + delay, interval });
@@ -54,12 +56,30 @@ function screen() {
   const matches = (node, selector) => selector.startsWith('#') ? node.id === selector.slice(1)
     : selector.startsWith('.') ? node.className?.split(/\s+/).includes(selector.slice(1)) : node.tag === selector;
   const element = tag => ({
-    tag, children: [], attributes: {}, textContent: '', dataset: {}, style: { setProperty() {} },
+    tag, children: [], attributes: {}, textContent: '', dataset: {},
+    style: { values: {}, setProperty(key, value) { this.values[key] = String(value); } },
+    get isConnected() { return all(c.document.body).includes(this); },
+    set src(value) { this.url = value; if (tag === 'img') images.push(this); },
+    get src() { return this.url; },
+    failImage() { this.complete = true; this.naturalWidth = 0; this.onerror?.(); },
     get firstElementChild() { return this.children[0]; },
     get classList() { return { add: (...names) => { this.className = [this.className, ...names].filter(Boolean).join(' '); }, toggle() {} }; },
-    append(...children) { for (const child of children) child.parent = this; this.children.push(...children); },
-    replaceChildren(...children) { this.children = []; this.append(...children); },
-    remove() { this.parent.children = this.parent.children.filter(child => child !== this); },
+    append(...children) {
+      for (const child of children) {
+        child.remove();
+        child.parent = this;
+        this.children.push(child);
+      }
+    },
+    replaceChildren(...children) {
+      for (const child of this.children) child.parent = null;
+      this.children = [];
+      this.append(...children);
+    },
+    remove() {
+      if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this);
+      this.parent = null;
+    },
     setAttribute(key, value) { this.attributes[key] = value; if (key === 'class') this.className = value; },
     addEventListener(name, callback) { this['on' + name] = callback; },
     querySelectorAll(selector) { return all(this).slice(1).filter(el => selector.split(', ').includes(el.tag)); },
@@ -72,6 +92,7 @@ function screen() {
   nodes.dailyStudyAdmin.hidden = true;
   const emit = (name, detail) => listeners[name]?.({ detail });
   const c = {
+    BUILD_ID: build,
     document: {
       hidden: false, body: element('body'), getElementById: id => nodes[id], createElement: element,
       createElementNS: (_, tag) => element(tag),
@@ -87,11 +108,12 @@ function screen() {
   };
   c.globalThis = c;
   vm.runInNewContext(read('features/daily-study/page.js'), c);
+  vm.runInNewContext(read('features/daily-study/guardians.js'), c);
   vm.runInNewContext(read('features/daily-study/game.js'), c);
   const dialog = c.document.body.children[0];
   const flush = () => new Promise(resolve => setImmediate(resolve));
   const view = {
-    calls: [], confirms: [], events: [], respond: async () => today(), confirm: () => true,
+    calls: [], confirms: [], events: [], images, respond: async () => today(), confirm: () => true,
     signIn: role => emit('paruru:authenticated', {
       context: {role}, dailyStudyApi: p => { view.calls.push(p); return view.respond(p); },
     }),
@@ -102,7 +124,10 @@ function screen() {
     find: tag => all(dialog).filter(n => n.tag === tag),
     select: selector => dialog.querySelector(selector),
     key(key) {
-      view.select('.dsg-confirm').onkeydown({key, target: nodes.focused, preventDefault() {}, stopPropagation() {}});
+      const event = {key, target: nodes.focused, preventDefault() {}, stopPropagation() {}};
+      const confirmation = view.select('.dsg-confirm');
+      if (confirmation) confirmation.onkeydown(event);
+      else if (key === 'Escape') dialog.oncancel(event);
     },
     findAdmin: tag => all(nodes.dailyStudyContent).filter(n => n.tag === tag),
     heading: () => nodes.focused?.textContent, stage: () => dialog.open ? dialog.dataset.screen : null,
@@ -125,7 +150,8 @@ function screen() {
     type(value) { const input = view.find('input')[0]; input.value = value; input.oninput(); },
     async submit() { view.find('form')[0].onsubmit({preventDefault() {}}); await flush(); },
     async press(label, admin = false) {
-      const el = (admin ? view.findAdmin('button') : view.find('button')).find(b => all(b).some(n => n.textContent === label));
+      const el = (admin ? view.findAdmin('button') : view.find('button'))
+        .find(b => b.attributes['aria-label'] === label || all(b).some(n => n.textContent === label));
       assert(el, `missing button ${label}`);
       assert(!el.disabled, `disabled button ${label}`);
       for (let node = el; node; node = node.parent) assert(!node.inert, `inactive button ${label}`);
@@ -181,6 +207,7 @@ test('learner sees one quest at a time, judgement waits, then results and local 
   v.signIn('self_record'); await v.open();
   assert.equal(v.stage(), 'home');
   assert(v.adminHidden());
+  assert.equal(v.select('.dsg-stages').children.length, 3);
   assert.deepEqual(v.calls.map(p => p.action), ['today']);
   assert.doesNotMatch(v.text(), /架空 A|架空 B|架空 C/);
   await v.press('冒険に出る'); assert.equal(v.stage(), 'ready');
@@ -205,7 +232,7 @@ test('learner sees one quest at a time, judgement waits, then results and local 
   await v.press('結果へ'); assert.match(v.text(), /1\/3 正解.*突破口をひらいた.*○ 化学.*× 科学.*× 公共/);
   const done = v.calls.length;
   await v.press('復習の間'); assert.match(v.text(), /架空 B/); assert.doesNotMatch(v.text(), /正しい答え/);
-  assert(v.select('.dsg-guardian').className.includes('dsg-golem'));
+  assert.match(v.select('.dsg-character').src, /gear-golem\.webp/);
   await v.press('答えを見る'); assert.match(v.text(), /正しい答え.*解説/);
   await v.press('次へ'); assert.match(v.text(), /架空 C/);
   await v.press('答えを見る'); await v.press('次へ');
@@ -227,6 +254,7 @@ test('no clock before Start; time pauses while hidden, confirming or away from t
   assert.match(v.text(), /あと 5 秒/);
   await v.press('この問題おかしい');
   assert.match(v.text(), /今後は出なくなります/);
+  assert.deepEqual(v.select('.dsg-pair').children.map(el => el.textContent), ['やめる', 'はい']);
   assert.equal(v.select('.dsg-shell').inert, true);
   assert.equal(v.heading(), 'やめる');
   v.key('Tab'); assert.equal(v.heading(), 'はい');
@@ -332,7 +360,7 @@ test('connection retry, day changes and permission failures clear stale screens'
   await v.press('×'); assert.equal(v.stage(), null); assert(v.events.includes('paruru:view-request'));
   v.respond = async () => { throw new TypeError('network'); };
   await v.open(); assert.equal(v.stage(), 'error'); assert.match(v.text(), /通信できませんでした/); assert.doesNotMatch(v.text(), /問い/);
-  assert(v.select('.dsg-tower-sky'));
+  assert.match(v.select('.dsg-scenery').src, /tower-night\.webp/);
   v.respond = async () => { throw Object.assign(new Error('x'), {code: 'FORBIDDEN'}); };
   await v.press('もう一度'); assert.equal(v.stage(), 'denied'); assert.match(v.text(), /使える人が決まっています/);
   v.lock(); assert.equal(v.text(), '');
@@ -437,23 +465,362 @@ test('ready is seen only after Start and is tracked per kind even for matching l
   assert.match(v.text(), /あと 60 秒/);
 });
 
-test('result gives the title for each score', async () => {
+test('Home uses matching stat lines and shows the next streak goal', async () => {
+  for (const [goals, detail] of [
+    [[badge('streak', 3, 3, '2026-12-30'), badge('streak', 7, 6)], 'つぎは 7日'],
+    [[badge('streak', 3, 3, '2026-12-30'), badge('streak', 6, 6, '2026-12-31')], '最高の紋章'],
+    [[], '—'],
+  ]) {
+    const v = screen();
+    grade(v, sampleQuestions().slice(0, 2), badges({badges: [...goals, badge('unit', 61, 9), badge('solved', 10, 9)]}));
+    v.signIn('self_record'); await v.open();
+    const chips = v.select('.dsg-hud').children;
+    assert.deepEqual(chips.map(chip => chip.className), ['dsg-chip', 'dsg-chip', 'dsg-chip']);
+    assert.deepEqual(chips.map(chip => chip.children.length), [3, 3, 3]);
+    assert.deepEqual(chips.map(chip => chip.children[0].textContent), ['現在の階', '連続日数', '今日の正解']);
+    assert.deepEqual(chips.map(chip => chip.children[1].className), Array(3).fill('dsg-chip-value'));
+    assert.deepEqual(chips.map(chip => chip.children[1].children.at(-1).textContent), ['9階', goals.length ? '6日' : '0日', '0/2']);
+    assert.deepEqual(chips.map(chip => chip.children[2].textContent), ['全 61 階', detail, '☆☆']);
+    assert.equal(v.select('.dsg-stages').children.length, 2);
+    assert(v.select('.dsg-stages').children.every(el => el.className.includes('dsg-stage')));
+  }
+});
+
+test('result gives the title for each score and shares the action grid', async () => {
   const titles = ['作戦を立て直そう', '突破口をひらいた', 'あと一歩！', '完全制覇！'];
   for (const [score, title] of titles.entries()) {
     const v = screen();
     grade(v, [1, 2, 3].map(slot => question(slot, {result: result(slot <= score)})));
     v.signIn('self_record'); await v.open();
-    assert.match(v.text(), new RegExp(`今日の正解.*${'★'.repeat(score)}${'☆'.repeat(3 - score)}.*${score}/3`));
+    assert.match(v.text(), new RegExp(`今日の正解.*${score}/3.*${'★'.repeat(score)}${'☆'.repeat(3 - score)}`));
+    const homeActions = v.find('a')[0].parent;
+    assert.equal(homeActions.className, 'dsg-pair');
+    assert.deepEqual(homeActions.children.map(el => [el.tag, el.textContent]), [
+      ['button', '結果を見る'], ['button', '復習の間'], ['button', '紋章'], ['a', '英検（ChatGPT）'],
+    ]);
     await v.press('結果を見る');
     assert.match(v.text(), new RegExp(`${score}/3 正解.*${title}`));
+    assert.deepEqual(v.select('.dsg-pair').children.map(el => el.textContent),
+      score === 3 ? ['塔にもどる'] : ['復習の間', '塔にもどる']);
   }
+});
+
+test('two- and five-question sets use their length in stages, titles, stars and results', async () => {
+  for (const total of [2, 5]) {
+    const v = screen();
+    const questions = Array.from({length: total}, (_, i) => question(i + 1, {kind: 'number'}));
+    v.signIn('self_record');
+    grade(v, questions);
+    await v.open();
+    const stages = v.select('.dsg-stages');
+    assert.equal(stages.children.length, total);
+    assert.equal(stages.style.values['--dsg-stage-columns'], String(total));
+    assert.equal(v.select('.dsg-star-glyphs').textContent, '☆'.repeat(total));
+    await v.press(`${total}の間・架空${total >= 4 ? '・挑戦できる' : ''}`);
+    assert.equal(v.heading(), `第${total}の間 / ${total}`);
+    await v.press('×');
+    for (const [score, title] of [[0, '作戦を立て直そう'], [total - 1, 'あと一歩！'], [total, '完全制覇！']]) {
+      grade(v, questions.map((q, i) => ({...q, result: result(i < score)})));
+      await v.open();
+      assert.equal(v.select('.dsg-star-glyphs').textContent, '★'.repeat(score) + '☆'.repeat(total - score));
+      await v.press('結果を見る');
+      assert.equal(v.select('.dsg-stars').children.length, total);
+      assert.match(v.text(), new RegExp(`${score}/${total} 正解.*${title}`));
+      assert.match(v.select('.dsg-result-painting').src, /tower-night\.webp/);
+      await v.press('×');
+    }
+  }
+});
+
+const paintingNames = images => [...new Set(images.map(img => path.posix.basename(img.src.split('?')[0], '.webp')))];
+
+test('paintings use local versioned URLs, load on demand and preload only the next stage', async () => {
+  const v = screen();
+  grade(v);
+  assert.equal(v.images.length, 0);
+  v.signIn('self_record');
+  assert.equal(v.images.length, 0);
+  await v.open();
+  assert.deepEqual(paintingNames(v.images), ['tower-night', 'tower-sides', 'climber', 'flask-slime-icon', 'gear-golem-icon', 'scale-griffin-icon']);
+  const frame = v.select('.dsg-tower-frame');
+  const sides = v.select('.dsg-tower-sides'), tower = v.select('.dsg-tower-painting');
+  assert.deepEqual(frame.children, [sides, tower, v.select('.dsg-climber')]);
+  assert.deepEqual([sides.width, sides.height], [1306, 1045]);
+  assert.deepEqual(paintingNames(v.find('img')).slice(0, 2), ['tower-sides', 'tower-night']);
+  tower.onload();
+  assert.deepEqual(paintingNames(v.images.slice(-2)), ['alchemy-workshop', 'flask-slime']);
+  const [room, guardian] = v.images.slice(-2);
+  room.onload(); guardian.onload();
+  const from = v.images.length;
+  await v.press('冒険に出る');
+  assert.equal(v.images.length, from);
+  assert.equal(v.select('.dsg-room'), room);
+  assert.equal(v.select('.dsg-character'), guardian);
+  await v.press('スタート');
+  assert.equal(v.select('.dsg-room'), room);
+  assert.equal(v.select('.dsg-character'), guardian);
+  assert.deepEqual(paintingNames(v.images.slice(from)), ['gear-chamber', 'gear-golem']);
+  const [nextRoom, nextGuardian] = v.images.slice(from);
+  nextRoom.onload(); nextGuardian.onload();
+  const respond = v.respond;
+  let release;
+  v.respond = async p => {
+    if (p.action === 'answer') await new Promise(resolve => { release = resolve; });
+    return respond(p);
+  };
+  v.type('架空入力'); await v.submit();
+  assert.match(v.select('.dsg-battle').className, /dsg-attacking/);
+  assert.equal(v.select('.dsg-room'), room);
+  release(); await v.advance(0);
+  assert.match(v.select('.dsg-battle').className, /dsg-impact/);
+  assert.equal(v.select('.dsg-room'), room);
+  assert.equal(v.select('.dsg-character'), guardian);
+  assert.match(guardian.className, /dsg-art-loaded/);
+  await v.press('次の間へ');
+  assert.equal(v.select('.dsg-room'), nextRoom);
+  assert.equal(v.select('.dsg-character'), nextGuardian);
+  assert(v.images.every(img => img.alt === '' && img.attributes['aria-hidden'] === 'true'
+    && img.width > 0 && img.height > 0 && img.decoding === 'async'));
+  for (const img of v.images) {
+    const [file, query] = img.src.split('?');
+    assert.match(file, /^\.\/features\/daily-study\/art\/[a-z-]+\.webp$/);
+    assert.equal(query, `v=${build}`);
+    assert(fs.existsSync(path.join(__dirname, '..', file)));
+  }
+  assert.doesNotMatch(read('sw.js'), /daily-study\/art\//);
+});
+
+test('failed and late paintings do not block a quest, or preload from a departed Home', async () => {
+  const v = screen(); grade(v);
+  v.signIn('self_record'); await v.open();
+  const tower = v.select('.dsg-tower-painting');
+  tower.onerror?.();
+  assert.doesNotMatch(tower.className, /dsg-art-loaded/);
+  assert(!paintingNames(v.images).includes('alchemy-workshop'));
+  await v.press('冒険に出る');
+  const from = v.images.length;
+  tower.onload();
+  assert.equal(v.images.length, from);
+  await v.press('スタート');
+  for (const image of [v.select('.dsg-character'), v.select('.dsg-room')]) {
+    image.onerror?.();
+    assert.doesNotMatch(image.className, /dsg-art-loaded/);
+  }
+  assert.match(read('features/daily-study/game.css'), /\.dsg-art \{[^}]*opacity: 0/);
+  assert.match(v.text(), /あと 30 秒/);
+  v.type('架空入力'); await v.submit();
+  assert.equal(v.stage(), 'judgement');
+  assert.match(v.text(), /撃破！/);
+});
+
+test('an unmapped subject uses the tower and rune in the quest, judgement and review', async () => {
+  const v = screen();
+  grade(v, [question(2, {subject: '地理'})]);
+  v.signIn('self_record'); await v.open();
+  assert.equal(v.select('.dsg-stage-icon').textContent, '地');
+  v.select('.dsg-tower-painting').onload();
+  assert.deepEqual(paintingNames(v.images), ['tower-night', 'tower-sides', 'climber']);
+  await v.press('冒険に出る');
+  assert.equal(v.select('.dsg-nameplate').textContent, '地理の守護者');
+  assert.match(v.select('.dsg-room').src, /tower-night\.webp/);
+  await v.press('スタート');
+  assert(v.select('.dsg-character').className.includes('dsg-rune'));
+  v.type('架空入力'); await v.submit();
+  assert.equal(v.select('.dsg-nameplate').textContent, '地理の守護者');
+  await v.press('結果へ'); await v.press('復習の間');
+  assert(v.select('.dsg-character').className.includes('dsg-rune'));
+  assert.match(v.select('.dsg-room').src, /tower-night\.webp/);
+  assert.deepEqual(paintingNames(v.images), ['tower-night', 'tower-sides', 'climber']);
+  assert.equal(v.images.filter(img => img.src.includes('/tower-sides.webp')).length, 1);
+});
+
+test('all nine new catalogue subjects render their named, accented guardian with no pictures', async () => {
+  const expected = [
+    ['論理・表現I', 'logic-expression', '言葉の番鳥 ロゴスオウル', '#8FB8FF'],
+    ['数学I', 'math1', '三角の番人 トライゴン', '#7FE0D0'],
+    ['数学A', 'math-a', '賽の道化 ダイスジョーカー', '#FF9FC0'],
+    ['言語文化', 'classics', '墨の妖狐 スミギツネ', '#E0B0FF'],
+    ['現代の国語', 'japanese', '本の怪 ブックミミック', '#FFB98A'],
+    ['英語コミュニケーションI', 'english', '文の飛竜 レタードレイク', '#8AD8FF'],
+    ['歴史総合', 'history', '時の騎士 クロノナイト', '#E8CC80'],
+    ['保健', 'health', '薬草の鹿 ハーブディア', '#A8E08A'],
+    ['情報I', 'informatics', '水晶の蜘蛛 バグスパイダー', '#9CC8FF'],
+  ];
+  for (const [subject, id, name, accent] of expected) {
+    const entry = context.PALURUStudyGuardians[subject];
+    assert.deepEqual([entry.id, entry.figure, entry.room, entry.icon], [id, null, null, null]);
+    const v = screen();
+    grade(v, [question(1, {subject, kind: 'number'})]);
+    v.signIn('self_record'); await v.open();
+    assert.equal(v.select('.dsg-stage-initial').textContent, subject[0]);
+    await v.press('冒険に出る');
+    assert.equal(v.select('.dsg-nameplate').textContent, name);
+    assert.equal(v.select('.dsg-fighter-space').style.values['--dsg-element'], accent);
+    assert.match(v.select('.dsg-character').className, /dsg-rune/);
+    assert.match(v.select('.dsg-room').className, /dsg-neutral-room/);
+    assert.deepEqual(paintingNames(v.images), ['tower-night', 'tower-sides', 'climber']);
+  }
+});
+
+test('four and five stages use compact labels with the full room, subject and state announced', async () => {
+  const subjects = ['化学', '科学', '公共', '論理・表現I', '数学I', '数学A', '言語文化', '現代の国語', '英語コミュニケーションI', '歴史総合', '保健', '情報I'];
+  const labels = ['化学', '科学', '公共', '論表', '数I', '数A', '言文', '現国', '英コミュ', '歴史', '保健', '情報'];
+  for (const [offset, batch] of [[0, subjects.slice(0, 4)], [4, subjects.slice(4, 8)], [8, [...subjects.slice(8), '長い名前の未知科目']]]) {
+    const states = [{}, {result: result(true)}, {result: result(false)}, {reported: true, result: result(true)}, {}];
+    const v = screen();
+    grade(v, batch.map((subject, index) => question(index + 1, {subject, ...states[index]})));
+    v.signIn('self_record'); await v.open();
+    const stages = v.select('.dsg-stages-compact').children;
+    assert.deepEqual(stages.map(el => el.children[1].textContent), batch.map((subject, index) => labels[offset + index] || subject));
+    assert.deepEqual(stages.map(el => el.children[2].textContent), ['挑戦', '撃破', '逃亡', '確認中', '挑戦'].slice(0, batch.length));
+    assert.deepEqual(stages.map(el => el.attributes['aria-label']), batch.map((subject, i) =>
+      `${i + 1}の間・${subject}・${['挑戦できる', '撃破', '逃げられた', '指摘済み', '挑戦できる'][i]}`));
+    if (batch.length === 5) assert.match(stages.at(-1).children[1].className, /dsg-stage-unlisted/);
+  }
+});
+
+test('the climber anchors its boots to the tower at zero, half and all floors', async () => {
+  for (const [now, x, y] of [[0, .735, .76], [10, .665, .485], [20, .60, .21]]) {
+    const v = screen();
+    grade(v, sampleQuestions(), badges({badges: [badge('unit', 20, now)]}));
+    v.signIn('self_record'); await v.open();
+    const position = v.select('.dsg-climber').style.values;
+    assert(Math.abs(parseFloat(position['--dsg-climber-x']) / 100 - x) < 1e-9);
+    assert(Math.abs(parseFloat(position['--dsg-climber-y']) / 100 - y) < 1e-9);
+    assert(v.select('.dsg-tower-frame').children.includes(v.select('.dsg-climber')));
+  }
+});
+
+test('reminder can close three ways, survives image and acknowledgement failures, and opens once per day', async () => {
+  for (const close of ['あとで', '×', 'Escape']) {
+    const v = screen();
+    let day = '2026-12-31';
+    v.respond = async p => {
+      if (p.action === 'nudge_seen') throw new TypeError('network');
+      return {...today(), day, nudge: 1, extra: 'allowed'};
+    };
+    v.signIn('self_record'); await v.open();
+    assert.equal(v.stage(), 'nudge');
+    assert.match(v.text(), /今日はまだやで！\|ほな、いこか！/);
+    assert.match(v.text(), /きのうのクエストは、また今度出るから大丈夫。/);
+    assert.doesNotMatch(v.text(), /あいた日のクエスト/);
+    assert.deepEqual(paintingNames(v.find('img')), ['okan-impact', 'okan']);
+    assert.deepEqual(paintingNames(v.images), ['tower-night', 'okan-impact', 'okan']);
+    assert.deepEqual({...v.calls.at(-1)}, {action: 'nudge_seen', day});
+    for (const image of v.find('img')) image.onerror?.();
+    assert.doesNotMatch(v.text(), /通信|エラー/);
+    if (close === 'Escape') v.key(close);
+    else await v.press(close);
+    assert.equal(v.stage(), 'home');
+    await v.press('×'); await v.open();
+    assert.equal(v.stage(), 'home');
+    assert.equal(v.calls.filter(p => p.action === 'nudge_seen').length, 1);
+    await v.press('×');
+    day = '2027-01-01'; await v.open();
+    assert.equal(v.stage(), 'nudge');
+    assert.deepEqual({...v.calls.at(-1)}, {action: 'nudge_seen', day});
+  }
+});
+
+test('an answer wins while the reminder acknowledgement is pending', async () => {
+  const v = screen();
+  const questions = [question(1, {reported: true}), question(2, {subject: '科学', kind: 'number'})];
+  let acknowledge;
+  v.respond = async p => {
+    if (p.action === 'nudge_seen') return new Promise(resolve => { acknowledge = resolve; });
+    if (p.action === 'answer') return today([questions[0], {...questions[1], result: result(true)}]);
+    return {...today(questions), nudge: 1};
+  };
+  v.signIn('self_record'); await v.open(); await v.advance(0);
+  assert(acknowledge);
+  await v.press('いくで！');
+  assert.equal(v.stage(), 'ready');
+  await v.press('スタート');
+  assert.equal(v.heading(), '第2の間 / 2');
+  v.type('1'); await v.submit();
+  assert.equal(v.stage(), 'judgement');
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'nudge_seen', 'answer']);
+  acknowledge({...today(questions), nudge: 1}); await v.advance(0);
+  assert.equal(v.stage(), 'judgement');
+  await v.press('結果へ');
+  assert.match(v.text(), /1\/2 正解.*あと一歩！/);
+});
+
+test('the comic uses whole positive missed-day counts and selects the stern pose from day 3', async () => {
+  for (const [nudge, prefix, action] of [
+    [1, '今日はまだやで！', 'ほな、いこか！'], [2, '2日もあいてるで！', 'ほな、いこか！'],
+    [3, 'もう3日やで！！', '1問だけでもやり！'], [8, 'もう8日やで！！', '1問だけでもやり！'],
+  ]) {
+    const v = screen();
+    v.respond = async () => ({...today(), nudge});
+    v.signIn('self_record'); await v.open();
+    assert.equal(v.stage(), 'nudge');
+    const okan = v.select('.dsg-okan');
+    assert.deepEqual([okan.tag, okan.width, okan.height], ['img', 820, 900]);
+    assert.deepEqual(v.find('h2')[0].children.map(el => [el.tag, el.textContent]), [['span', prefix], ['br', ''], ['span', action]]);
+    assert.equal(v.select('.dsg-balloon').children[1]?.textContent,
+      nudge === 1 ? 'きのうのクエストは、また今度出るから大丈夫。' : 'あいた日のクエストは、また今度出るから大丈夫。');
+    assert.equal(Boolean(v.select('.dsg-comic-stern')), nudge >= 3);
+  }
+  for (const extra of [{}, {nudge: 0}, {nudge: true}, {nudge: -1}, {nudge: '2'}, {nudge: 2.5}, {nudge: null}]) {
+    const v = screen();
+    v.respond = async () => ({...today(), ...extra});
+    v.signIn('self_record'); await v.open();
+    assert.equal(v.stage(), 'home');
+    assert.deepEqual(v.calls.map(p => p.action), ['today']);
+    assert(!paintingNames(v.images).includes('okan'));
+  }
+});
+
+test('Palulu loads only in the badge room, follows badge priority, and keeps speaking without her image', async () => {
+  const greeting = 'いらっしゃい。ひと休みしていってね。';
+  const offer = '集めた紋章、交換する？';
+  const earned = 'おつかれさま。よう頑張ったね';
+  const mine = badge('unit', 7, 7, '2026-12-30');
+  for (const [record, line] of [
+    [badges({requests: asked('open')}), '申請、届いてるよ。のんびり待っててね。'],
+    [badges(), earned],
+    [badges({badges: [mine]}), offer],
+    [badges({ready: 0, badges: [mine]}), 'ここまで集めたんやね。ゆっくり見ていってね。'],
+    [badges({ready: 0, badges: [badge('unit', 7, 1)]}), greeting],
+    [null, greeting],
+  ]) {
+    const v = screen();
+    grade(v, sampleQuestions(), record);
+    v.signIn('self_record'); await v.open();
+    assert(!paintingNames(v.images).includes('palulu'));
+    await v.press('紋章');
+    const image = v.select('.dsg-palulu-figure'), balloon = v.select('.dsg-palulu-balloon');
+    assert.equal(image.src, `./features/daily-study/art/palulu.webp?v=${build}`);
+    assert.deepEqual([image.width, image.height], [391, 560]);
+    assert.deepEqual(v.select('.dsg-palulu-guide').children, [image, balloon]);
+    assert.equal(balloon.textContent, line);
+    image.failImage();
+    assert.doesNotMatch(image.className, /dsg-art-loaded/);
+    assert.equal(balloon.textContent, line);
+    if (line === earned) {
+      await v.press('換金する');
+      assert.equal(balloon.textContent, offer);
+      assert.match(v.text(), /2枚を200円に換金します/);
+      await v.press('やめる');
+      assert.equal(balloon.textContent, earned);
+    }
+    assert.deepEqual(v.calls.map(p => p.action), ['today']);
+  }
+
+  const trial = screen();
+  trial.respond = async p => p.action === 'status' ? {days: [], badges: badges()} : {...today(), trial: true, badges: null};
+  trial.signIn('admin'); await trial.open(); await trial.press('本人の画面を試す', true);
+  await trial.press('紋章');
+  assert.equal(trial.select('.dsg-palulu-balloon').textContent, greeting);
+  assert.deepEqual(trial.calls.map(p => p.action), ['status', 'today']);
 });
 
 test('administrator starts at the 14-day record, settles requests and opens an isolated trial', async () => {
   const v = screen();
   const status = state => ({released: false, bank_total: 9, days: [{day: '2026-12-31', opened_at: null, results: []}], badges: badges({requests: asked(state)})});
   v.signIn('admin');
-  v.respond = async p => p.action === 'today' ? {...today(), trial: true, badges: badges()} : status(p.action === 'settle' ? 'paid' : 'open');
+  v.respond = async p => p.action === 'today' ? {...today(), trial: true, nudge: 3, badges: badges()} : status(p.action === 'settle' ? 'paid' : 'open');
   await v.open();
   assert.deepEqual(v.calls.map(p => p.action), ['status']);
   assert.equal(v.stage(), null); assert(!v.adminHidden());
@@ -467,6 +834,9 @@ test('administrator starts at the 14-day record, settles requests and opens an i
   await v.open(); assert.match(v.status(), /通信できませんでした.*の内容です/);
   await v.press('本人の画面を試す', true);
   assert.equal(v.stage(), 'home'); assert.match(v.text(), /試し解き/);
+  assert(!v.calls.some(p => p.action === 'nudge_seen'));
+  assert(!v.images.some(image => image.src.includes('/okan')));
   await v.press('紋章'); assert.doesNotMatch(v.text(), /換金する|架空・単元|枚 =/);
+  assert.equal(v.select('.dsg-palulu-balloon').textContent, 'おつかれさま。よう頑張ったね');
   v.lock(); assert.equal(v.adminText(), ''); assert(v.adminHidden());
 });

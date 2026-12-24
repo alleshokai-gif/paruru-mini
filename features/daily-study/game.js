@@ -10,7 +10,15 @@
   }, { now: 0, total: 0 });
   const nextBadge = badges => (badges?.badges || []).filter(b => !b.day && b.now < b.goal)
     .reduce((next, b) => !next || b.goal - b.now < next.goal - next.now ? b : next, null);
-  const api = { limits, floor, nextBadge };
+  function climberPosition({ now, total }) {
+    const progress = total > 0 ? Math.max(0, Math.min(1, now / total)) : 0;
+    const y = 76 - 55 * progress;
+    const edge = [[76, .735], [70, .72], [50, .67], [32, .61], [22, .60], [21, .60]];
+    const index = edge.findIndex(([height], i) => i > 0 && y >= height);
+    const [lowY, lowX] = edge[index - 1], [highY, highX] = edge[index];
+    return { x: lowX + (highX - lowX) * (lowY - y) / (lowY - highY), y: y / 100 };
+  }
+  const api = { limits, floor, nextBadge, climberPosition };
   if (typeof document === 'undefined') {
     root.PALURUStudyGame = Object.freeze(api);
     return;
@@ -19,25 +27,36 @@
   const {
     make, action, counts, messageFor, denied, invalidResponse, retryMessage, answerError, hints, clock, money, goHome,
   } = root.PALURUDailyStudy;
-  const guardians = {
-    化学: { name: 'フラスコスライム', art: 'slime' },
-    科学: { name: 'ギアゴーレム', art: 'golem' },
-    公共: { name: '天秤のグリフォン', art: 'griffin' },
-  };
+  const roomSize = [941, 1672];
+  const tower = ['tower-night', ...roomSize];
+  const scenes = root.PALURUStudyGuardians;
+  const sceneFor = q => Object.hasOwn(scenes, q.subject) ? scenes[q.subject]
+    : { name: `${q.subject}の守護者`, floorY: .76, accent: '#d9d9ed' };
   const groups = { streak: '連続', solved: '正解', cured: 'リベンジ', unit: '単元制覇' };
   const kinds = { term: '用語', formula: '化学式', order: '並べ替え' };
   const kindTime = q => `${kinds[q.kind]}は${limits[q.kind]}秒。`;
   const timeRule = q => `${limits[q.kind]}秒をすぎると、逃げられるよ`;
-  const scoreTitles = ['作戦を立て直そう', '突破口をひらいた', 'あと一歩！', '完全制覇！'];
+  const scoreTitle = (score, total) => !score ? '作戦を立て直そう' : score === total ? '完全制覇！'
+    : score === total - 1 ? 'あと一歩！' : '突破口をひらいた';
   const isOpen = q => !q.result && !q.reported;
   const missed = () => data.questions.filter(q => q.result && !q.result.correct);
   const badgeList = () => data.badges?.badges || [];
   const earnedToday = () => badgeList().filter(b => b.day === data.day);
-  const streak = () => Math.max(0, ...badgeList().filter(b => b.kind === 'streak').map(b => b.now));
-  const guardian = q => Object.hasOwn(guardians, q.subject) ? guardians[q.subject] : { name: q.subject, art: 'slime' };
+  const streakBadges = () => badgeList().filter(b => b.kind === 'streak');
+  const streak = () => Math.max(0, ...streakBadges().map(b => b.now));
   const badgeTitle = b => b.kind === 'unit' ? b.label : `${groups[b.kind]}${b.goal}${b.kind === 'streak' ? '日' : '問'}`;
   const badgeDistance = b => `あと${b.goal - b.now}${b.kind === 'streak' ? '日' : '問'}で『${badgeTitle(b)}』の紋章`;
   const stageState = q => q.result ? (q.result.correct ? '撃破' : '逃げられた') : q.reported ? '指摘済み' : '挑戦できる';
+  const shortState = { 挑戦できる: '挑戦', 撃破: '撃破', 逃げられた: '逃亡', 指摘済み: '確認中' };
+  const openRequest = badges => badges?.requests.find(r => r.state === 'open');
+  const redeemGuide = '集めた紋章、交換する？';
+  function guideLine(badges, day) {
+    if (openRequest(badges)) return '申請、届いてるよ。のんびり待っててね。';
+    if (badges?.badges.some(b => b.day === day)) return 'おつかれさま。よう頑張ったね';
+    if (badges?.ready > 0) return redeemGuide;
+    if (badges?.badges.some(b => b.day)) return 'ここまで集めたんやね。ゆっくり見ていってね。';
+    return 'いらっしゃい。ひと休みしていってね。';
+  }
 
   const dialog = make('dialog');
   dialog.id = 'dailyStudyGame';
@@ -46,12 +65,14 @@
   dialog.addEventListener('cancel', event => {
     event.preventDefault();
     if (pendingConfirmation) pendingConfirmation.finish();
+    else if (currentScreen === 'nudge') home();
     else close();
   });
 
   let data = null, currentScreen = '', slot, reviewIndex = 0, revealed = false;
   const rounds = new Map(), readySeen = new Set(), timedOutSlots = new Set();
-  let reward = null, climbedToday = 0, pendingConfirmation = null;
+  const nudgedDays = new Set(), battleArt = new Map();
+  let reward = null, climbedToday = 0, pendingConfirmation = null, badgeGuide = '';
   let busy = false, generation = 0, dayDeadline = 0, dayAlarm = null;
   let roundAlarm = null, running = null, timerView = null, notice, feedback;
 
@@ -73,6 +94,12 @@
     el.append(...items);
     return el;
   };
+  function stat(label, value, detail, symbol) {
+    const line = make('p', 'dsg-chip-value');
+    if (symbol) line.append(symbol);
+    line.append(make('span', '', value));
+    return section('dsg-chip', text(label), line, detail);
+  }
   const bar = (label, max, value) => {
     const el = make('progress', 'dsg-progress');
     el.max = Math.max(1, max);
@@ -115,11 +142,13 @@
     rounds.clear();
     readySeen.clear();
     timedOutSlots.clear();
+    battleArt.clear();
     slot = undefined;
     reward = null;
     reviewIndex = 0;
     revealed = false;
     climbedToday = 0;
+    badgeGuide = '';
   }
 
   function reset() {
@@ -144,7 +173,7 @@
     const heading = make('h1', 'dsg-title', title);
     heading.id = 'dsg-title';
     heading.tabIndex = -1;
-    const quit = button('×', close);
+    const quit = button('×', screen === 'nudge' ? home : close);
     quit.classList.add('dsg-close');
     quit.setAttribute('aria-label', 'とじる');
     header.append(back ? button('もどる', back) : make('span'), heading, quit);
@@ -197,6 +226,8 @@
       const rise = Math.max(0, places.now - floor(data.badges).now);
       climbedToday += Math.min(newCorrect, rise);
     }
+    // The trial can greet from its own record without exposing learner rewards or redemption.
+    badgeGuide = guideLine(response.badges, response.day);
     data = next;
   }
 
@@ -234,8 +265,9 @@
       if (data.status === 'preparing') {
         show('preparing', '塔の準備中', body => towerScreen(body,
           text('クエストを準備しているよ。'), note('英検はいつもの学習チャットへ。'), button('もう一度', () => void load(), true), chatLink()));
-      } else if (data.status === 'ready') {
-        home();
+      } else if (data.status === 'ready' && dialog.open) {
+        if (Number.isInteger(data.nudge) && data.nudge > 0 && !data.trial && !nudgedDays.has(data.day)) nudge();
+        else home();
       }
     } catch (error) {
       if (current !== generation) return;
@@ -294,7 +326,7 @@
     }
   }
 
-  function confirmation(trigger, message, yes) {
+  function confirmation(trigger, message, yes, onToggle) {
     if (busy || pendingConfirmation) return;
     pauseClock();
     const shell = dialog.firstElementChild;
@@ -304,7 +336,7 @@
     title.id = 'dsg-confirm-title';
     const accept = button('はい', () => finish(true), true);
     const cancel = button('やめる', () => finish());
-    const panel = section('dsg-confirm', title, question, row(cancel, accept));
+    const panel = section('dsg-confirm', title, question, section('dsg-pair', cancel, accept));
     panel.setAttribute('role', 'alertdialog');
     panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-labelledby', title.id);
@@ -316,6 +348,7 @@
       pendingConfirmation = null;
       overlay.remove();
       shell.inert = false;
+      onToggle?.(false);
       trigger.focus({ preventScroll: true });
       if (confirmed) yes();
       resumeClock();
@@ -334,11 +367,13 @@
     pendingConfirmation = { finish };
     shell.inert = true;
     dialog.append(overlay);
+    onToggle?.(true);
     cancel.focus();
   }
 
   function towerScreen(body, ...items) {
-    body.append(section('dsg-landscape', towerArt()), section('dsg-dock dsg-message', ...items));
+    body.append(section('dsg-landscape dsg-tower-view', picture(...tower, 'dsg-scenery')),
+      section('dsg-dock dsg-message', ...items));
   }
 
   function chatLink() {
@@ -351,53 +386,86 @@
 
   function home() {
     show('home', '知恵の塔', body => {
-      const places = floor(data.badges), score = counts(data.questions).correct, next = nextBadge(data.badges);
+      const places = floor(data.badges), { correct: score, total } = counts(data.questions), next = nextBadge(data.badges);
       const first = data.questions.find(isOpen);
-      const level = section('dsg-chip', note('現在の階'), text(`${places.now}階`, 'dsg-floor'),
+      const level = stat('現在の階', `${places.now}階`,
         note(places.total ? `全 ${places.total} 階` : '塔の入口'));
-      const streakLine = make('p', 'dsg-chip dsg-streak');
-      streakLine.append(icon('flame'), make('span', '', `連続 ${streak()}日`));
-      const filled = Math.min(score, 3);
-      const stars = make('span', 'dsg-star-glyphs', '★'.repeat(filled) + '☆'.repeat(3 - filled));
+      const goals = streakBadges(), nextStreak = goals.find(b => !b.day);
+      const streakDetail = nextStreak ? `つぎは ${nextStreak.goal}日` : goals.length ? '最高の紋章' : '—';
+      const streakLine = stat('連続日数', `${streak()}日`, note(streakDetail), icon('flame'));
+      const stars = text('★'.repeat(score) + '☆'.repeat(total - score), 'dsg-note dsg-star-glyphs');
       stars.setAttribute('aria-hidden', 'true');
-      const todayStars = section('dsg-chip dsg-today', note('今日の正解'), row(stars, make('b', '', `${score}/3`)));
-      body.append(section('dsg-landscape', towerArt(places), section('dsg-hud', level, streakLine, todayStars)));
+      const todayStars = stat('今日の正解', `${score}/${total}`, stars);
+      body.append(section('dsg-landscape dsg-home-landscape', towerArt(places, first), section('dsg-hud', level, streakLine, todayStars)));
       const dock = section('dsg-dock');
       if (next) dock.append(section('dsg-next-badge', note(badgeDistance(next)), bar('次の紋章まで', next.goal, next.now)));
-      const stages = make('div', 'dsg-stages');
+      const compact = total >= 4;
+      const stages = make('div', compact ? 'dsg-stages dsg-stages-compact' : 'dsg-stages');
+      stages.style.setProperty('--dsg-stage-columns', Math.max(1, Math.min(total, 5)));
       data.questions.forEach((q, index) => {
+        const scene = sceneFor(q);
+        const fullName = `${index + 1}の間・${q.subject}`;
+        const state = compact && q.reported ? '指摘済み' : stageState(q);
         const node = button('', () => enter(q));
-        node.classList.add('dsg-stage', `dsg-${guardian(q).art}`);
-        node.append(icon(guardian(q).art), make('span', '', `${index + 1}の間・${q.subject}`), make('small', '', stageState(q)));
+        node.classList.add('dsg-stage');
+        node.style.setProperty('--dsg-element', scene.accent);
+        const stageIcon = scene.icon ? picture(scene.icon, 112, 112, 'dsg-stage-icon')
+          : make('span', 'dsg-stage-icon dsg-stage-initial', Array.from(q.subject)[0] || '');
+        stageIcon.setAttribute('aria-hidden', 'true');
+        if (compact) node.setAttribute('aria-label', `${fullName}・${state}`);
+        node.append(stageIcon, make('span', `dsg-stage-subject${compact && !scene.short ? ' dsg-stage-unlisted' : ''}`,
+          compact ? scene.short || q.subject : fullName), make('small', '', compact ? shortState[state] : state));
         stages.append(node);
       });
       dock.append(stages);
+      const actions = section('dsg-pair');
       if (first) {
         dock.append(button('冒険に出る', () => enter(first), true));
       } else {
-        dock.append(section('dsg-message', text('今日の冒険はクリア！', 'dsg-emphasis'), note('次のクエストは 20:00')),
-          row(button('結果を見る', results, true), button('復習の間', startReview)));
+        dock.append(section('dsg-message', text('今日の冒険はクリア！', 'dsg-emphasis'), note('次のクエストは 20:00')));
+        actions.append(button('結果を見る', results, true), button('復習の間', startReview));
       }
-      dock.append(section('dsg-tabs', button('紋章', badgesRoom), chatLink()));
+      actions.append(button('紋章', badgesRoom), chatLink());
+      dock.append(actions);
       body.append(dock);
     });
   }
 
-  function enter(q) {
+  function nudge() {
+    const { day, nudge: days } = data, first = data.questions.find(isOpen);
+    nudgedDays.add(day);
+    show('nudge', '知恵の塔', body => {
+      const stern = days >= 3;
+      const lead = days === 1 ? '今日はまだやで！' : days === 2 ? '2日もあいてるで！' : `もう${days}日やで！！`;
+      const line = make('h2');
+      line.append(make('span', '', lead), make('br'), make('span', '', stern ? '1問だけでもやり！' : 'ほな、いこか！'));
+      const balloon = section('dsg-balloon', line);
+      balloon.append(text(days === 1 ? 'きのうのクエストは、また今度出るから大丈夫。' : 'あいた日のクエストは、また今度出るから大丈夫。'));
+      const actions = section('dsg-pair dsg-nudge-actions', button('いくで！', first ? () => enter(first, true) : home, true), button('あとで', home));
+      body.append(section(stern ? 'dsg-comic dsg-comic-stern' : 'dsg-comic', picture('okan-impact', 1000, 1000, 'dsg-scenery dsg-comic-lines'),
+        picture('okan', 820, 900, 'dsg-okan'), balloon, actions));
+    });
+    void root.PALURUDailyStudy.request({ action: 'nudge_seen', day }).catch(() => {});
+  }
+
+  function enter(q, forceReady = false) {
     if (busy) return;
     slot = q.slot;
     reward = null;
     if (!isOpen(q)) return judgement();
-    if (limits[q.kind] && !readySeen.has(q.kind)) {
+    if (forceReady || (limits[q.kind] && !readySeen.has(q.kind))) {
+      const timed = limits[q.kind] !== null;
       show('ready', '冒険の準備', body => body.append(battle(q, 'idle'),
-        section('dsg-dock dsg-message', text(`${kindTime(q)}準備はいい？`, 'dsg-emphasis'), text(timeRule(q)),
+        section('dsg-dock dsg-message', text(`${timed ? kindTime(q) : ''}準備はいい？`, 'dsg-emphasis'),
+          text(timed ? timeRule(q) : '時間制限なし・じっくりでOK'),
           button('スタート', () => { readySeen.add(q.kind); quest(); }, true))), home);
     } else quest();
   }
 
   function quest() {
     const q = questionAt(), round = roundFor(q);
-    show('quest', `第${data.questions.indexOf(q) + 1}の間 / 3`, body => {
+    const index = data.questions.indexOf(q);
+    show('quest', `第${index + 1}の間 / ${data.questions.length}`, body => {
       const field = battle(q, 'idle');
       body.append(field);
       const plate = field.querySelector('.dsg-battle-status');
@@ -416,6 +484,8 @@
       prompt.setAttribute('aria-label', '問題');
       body.append(section('dsg-dock dsg-quest-controls', prompt, answerForm(q, round), reportButton(q)));
     }, home);
+    const next = data.questions.slice(index + 1).find(isOpen) || data.questions.slice(0, index).find(isOpen);
+    preloadScene(next);
   }
 
   function answerForm(q, round) {
@@ -579,12 +649,16 @@
   }
 
   function results() {
-    const score = counts(data.questions).correct;
+    const { correct: score, total } = counts(data.questions);
     show('result', '冒険の結果', body => {
       const stars = make('div', 'dsg-stars');
-      for (let i = 0; i < 3; i++) stars.append(icon(i < score ? 'star' : 'dim-star'));
-      body.append(section('dsg-result-scene', icon('trophy'), stars, text(`${score}/3 正解`, 'dsg-result-score'),
-        make('h2', 'dsg-emphasis', scoreTitles[Math.min(score, 3)])));
+      for (let i = 0; i < total; i++) {
+        const star = icon(i < score ? 'star' : 'dim-star');
+        star.style.setProperty('--dsg-star-delay', `${i * 130}ms`);
+        stars.append(star);
+      }
+      body.append(section('dsg-result-scene', picture(...tower, 'dsg-scenery dsg-result-painting'), icon('trophy'), stars,
+        text(`${score}/${total} 正解`, 'dsg-result-score'), make('h2', 'dsg-emphasis', scoreTitle(score, total))));
       const summary = section('dsg-result-details', row(text(`今日 +${climbedToday}階`), text(`連続 ${streak()}日`)));
       const medals = earnedToday();
       if (medals.length) summary.append(card(make('h2', '', '今日の紋章'), section('dsg-medal-grid', ...medals.map(medal))));
@@ -594,7 +668,7 @@
         stages.append(make('li', '', `${mark} ${q.subject}　${stageState(q)}`));
       }
       summary.append(stages);
-      const actions = row();
+      const actions = section('dsg-pair');
       if (missed().length) actions.append(button('復習の間', startReview, true));
       actions.append(button('塔にもどる', home, !missed().length));
       body.append(section('dsg-dock', summary, actions));
@@ -615,7 +689,7 @@
     const questions = missed(), q = questions[reviewIndex];
     if (!q) return results();
     show('review', '復習の間', body => {
-      const review = section('dsg-review-card', guardianArt(q, 'idle'), note('練習だけ。記録には残りません。'),
+      const review = section('dsg-review-card', fighterSpace(sceneFor(q), 'idle'), note('練習だけ。記録には残りません。'),
         text(`${reviewIndex + 1}/${questions.length}　${q.subject}`), card(note(q.unit), text(q.prompt, 'dsg-prompt')));
       if (revealed) {
         review.append(answerCard(q, false), button('次へ', () => {
@@ -639,16 +713,18 @@
   function badgesRoom() {
     show('badges', '紋章の間', body => {
       const badges = data.badges, next = nextBadge(badges);
+      const balloon = text(badgeGuide, 'dsg-palulu-balloon');
+      body.append(section('dsg-palulu-guide', picture('palulu', 391, 560, 'dsg-palulu-figure'), balloon));
       if (!badges) body.append(note('紋章の記録はまだありません。'));
       if (badges && !data.trial) {
-        const pending = badges.requests.find(r => r.state === 'open');
+        const pending = openRequest(badges);
         const chest = section('dsg-treasure', icon(badges.ready && !pending ? 'chest-open' : 'chest'));
         if (pending) chest.append(text(`申請中 ${money(pending)}`, 'dsg-emphasis'));
         else if (badges.ready) {
           const redeem = button('換金する', () => {
             confirmation(redeem, `${badges.ready}枚を${badges.ready * badges.yen}円に換金します。Kazに知らせます。`, () => {
               void mutate({ action: 'redeem', day: data.day, count: badges.ready, number: badges.requests.length + 1 });
-            });
+            }, open => { balloon.textContent = open ? redeemGuide : badgeGuide; });
           }, true);
           chest.append(text(`${badges.ready}枚 = ${badges.ready * badges.yen}円`, 'dsg-emphasis'), redeem);
         } else chest.append(text('紋章を集めると、ここに宝がたまるよ'));
@@ -679,7 +755,6 @@
     d, fill, ...(stroke ? { stroke, 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' } : {}),
   });
   const circle = (parent, cx, cy, r, fill) => shape(parent, 'circle', { cx, cy, r, fill });
-  const ellipse = (parent, cx, cy, rx, ry, fill) => shape(parent, 'ellipse', { cx, cy, rx, ry, fill });
   function svg(viewBox, className) {
     const el = document.createElementNS(SVG, 'svg');
     el.setAttribute('viewBox', viewBox);
@@ -688,186 +763,57 @@
     el.setAttribute('focusable', 'false');
     return el;
   }
-  function gradient(parent, id, radial, colors) {
-    const node = shape(parent, radial ? 'radialGradient' : 'linearGradient', radial
-      ? { id } : { id, x2: '100%', y2: '100%' });
-    for (const [offset, color, opacity = 1] of colors) shape(node, 'stop', { offset, 'stop-color': color, 'stop-opacity': opacity });
-    return `url(#${id})`;
-  }
   function spark(parent, x, y, size, fill) {
     return path(parent, `M${x} ${y-size}l${size/4} ${size*3/4} ${size*3/4} ${size/4} ${-size*3/4} ${size/4} ${-size/4} ${size*3/4} ${-size/4} ${-size*3/4} ${-size*3/4} ${-size/4} ${size*3/4} ${-size/4}Z`, fill);
   }
 
-  function towerArt(places = null) {
-    const sky = svg('0 0 420 560', 'dsg-tower-sky');
-    sky.setAttribute('preserveAspectRatio', 'xMidYMid slice');
-    const skyDefs = shape(sky, 'defs', {});
-    const dusk = gradient(skyDefs, 'dsg-dusk', false, [[0, '#11132a'], [.5, '#413052'], [.75, '#2a354d'], [1, '#161b2c']]);
-    const moon = gradient(skyDefs, 'dsg-moon', true, [[0, '#f8d7c6', .65], [.65, '#dda0b9', .25], [1, '#bf8bb4', 0]]);
-    shape(sky, 'rect', { width: 420, height: 560, fill: dusk });
-    circle(sky, 308, 154, 94, moon);
-    path(sky, 'M330 113a43 43 0 1 0 6 66 39 39 0 0 1-6-66Z', '#f3d0be');
-    [[24, 100], [76, 185], [125, 82], [156, 64], [234, 97], [352, 62], [388, 169], [104, 226], [324, 236]]
-      .forEach(([x, y], i) => spark(sky, x, y, i % 3 ? 2 : 5, i % 3 ? '#bfa9c8' : '#f9d68e'));
-    path(sky, 'M0 218q53-19 104-11t103-1q-35 16-108 14T0 227Zm420 45q-46-15-97-6t-90-5q40 19 99 15t88 5Z', '#b38aa7', '#977a9a');
-    path(sky, 'M0 369l47-62 26 18 47-79 53 84 34-38 37 29 48-67 48 72 26-18 54 51v201H0Z', '#47405b');
-    path(sky, 'M90 296l30-50 34 53-32-17-14 10-5-7Zm176-3 26-39 26 40-23-12-13 10-5-6Z', '#a78d9f');
-    path(sky, 'M0 408l57-67 36 18 46-33 49 42 64-17 43 23 64-35 61 51v170H0Z', '#2b354a');
-    path(sky, 'M0 405q50 12 97 1t87 2q-51 5-98 15T0 417Zm420 13q-59-9-95 7t-123 11q69 10 125 1t93-5Z', '#6b6680');
-    path(sky, 'M0 485l54-29 40 9 63-27 53 18 52-20 71 30 31-11 56 27v78H0Z', '#212a3e');
-    path(sky, 'M0 535l56-24 48 7 72-37 75 11 71 23 42-8 56 22v31H0Z', '#181e2e');
-
-    const art = svg('0 0 300 470', 'dsg-tower-keep');
-    const defs = shape(art, 'defs', {});
-    const stone = gradient(defs, 'dsg-stone', false, [[0, '#9c7789'], [.45, '#56435d'], [1, '#222b43']]);
-    const light = gradient(defs, 'dsg-lantern', true, [[0, '#fff0a9', .9], [.4, '#ffb153', .5], [1, '#ffb153', 0]]);
-    ellipse(art, 149, 426, 121, 24, '#131827');
-    path(art, 'M38 427l34-24 23-89 13-187h-9v-13l17-12 4-39h-9L150 14l40 49h-10l5 39 16 12v13h-9l16 187 24 89 30 24-39 11H79Z', stone, '#16172c', 4);
-    path(art, 'M150 16l13 40h23ZM156 64h22l6 40h-17Zm11 63h23l16 190 25 87h-42l-13-87Z', '#292b44');
-    path(art, 'M150 18l-22 36h21l4-21m-34 73h64m-80 19h96M73 403h158m-174 12h187m-167 16h146', 'none', '#b78d98', 3);
-    path(art, 'M130 404v-27q19-35 41 0v27Z', '#211c33', '#ba8a97', 3);
-    path(art, 'M139 402v-24q11-20 23 0v24Z', '#d98b58');
-    for (let i = 0; i < 9; i++) {
-      const y = 78 + 32 * i, x = i % 2 ? 142 : 151, span = 33 + 2 * i;
-      ellipse(art, x, y + 5, 23, 23, light);
-      path(art, `M${x-5} ${y+11}v-9l5-7 5 7v9Z`, '#ffdc94', '#8e604f', 2);
-      path(art, `M${x} ${y+1}v9m${147-x-span} 9h${2*span}`, 'none', '#a67c87', 2);
-      path(art, `M${148+span} ${y+21}h13l-5 4h-8`, '#a8808d');
-    }
-    if (places) {
-      const progress = places.total ? Math.min(1, places.now / places.total) : 0;
-      const y = 390 - 292 * progress, x = 216 - 27 * progress;
-      const climber = shape(art, 'g', { transform: `translate(${x} ${y})` });
-      path(climber, 'M-24 13H14l-6 5h-30Z', '#b2888c', '#382d43', 2);
-      circle(climber, 17, -4, 28, light);
-      path(climber, 'M-10 10v4m9-4v4m0-15 12-5', 'none', '#f3bb83', 3);
-      path(climber, 'M-18 8l6-15q-5-11 7-19l11 12-4 9 6 13-15 3Z', '#a34854', '#2e253c', 2);
-      path(climber, 'M-8-16l10 2-3 7-7-3Z', '#f2bd8f');
-      path(climber, 'M13-8q3-5 6 0m-7 0h8l-1 9h-6Z', '#ffe5a2', '#925b42', 2);
-    }
-    return section('dsg-tower', sky, art);
+  function picture(name, width, height, className = '', loaded = null) {
+    const image = make('img', `dsg-art ${className}`.trim());
+    image.alt = '';
+    image.width = width;
+    image.height = height;
+    image.decoding = 'async';
+    image.setAttribute('aria-hidden', 'true');
+    image.addEventListener('load', () => {
+      image.classList.add('dsg-art-loaded');
+      loaded?.(image);
+    });
+    image.src = `./features/daily-study/art/${name}.webp?v=${encodeURIComponent(root.BUILD_ID)}`;
+    return image;
   }
 
-  function slime(g) {
-    // Cork, glass, liquid shadow, then the creature behind the glass reflections.
-    path(g, 'M98 29h45l-5 28h-34Z', '#a97357', '#17213a', 3);
-    path(g, 'M101 34h38l-3 11-31 3Z', '#e2a577');
-    path(g, 'M103 52h34v34l39 53q14 24-13 31H77q-26-8-13-31l39-53Z', '#2b6a6e', '#a9e9dd', 3);
-    path(g, 'M102 53h36v10h-36Z', '#c5f3e0', '#387c82', 2);
-    path(g, 'M82 124q18-12 35 0t43 0l14 22q8 16-13 19H80q-21-4-12-19Z', '#184f62');
-    path(g, 'M83 151q-1-9 11-14 8-2 11-13 6-22 27-16 17 4 19 22 17 7 18 20-2 13-23 12l-45-1q-16 0-18-10Z', '#49d1ac', '#114e60', 2);
-    path(g, 'M88 152q15 8 41 4 26-3 32-15 12 15-6 19-42 5-60-1Z', '#239989');
-    path(g, 'M111 124q6-14 19-9m-53 27 21-33m-25 41-1 4m38-80v10', 'none', '#b4f7df', 3);
-    const eyes = shape(g, 'g', { class: 'dsg-eyes' });
-    ellipse(eyes, 116, 135, 4, 6, '#113743');
-    ellipse(eyes, 138, 132, 4, 6, '#113743');
-    circle(eyes, 117, 133, 1.4, '#f7ffe3');
-    circle(eyes, 139, 130, 1.4, '#f7ffe3');
-    path(g, 'M121 144q8 7 14-2', 'none', '#123d49', 2);
-    circle(g, 91, 132, 3, '#87ecd2');
-    circle(g, 155, 118, 4, '#87ecd2');
-    circle(g, 146, 102, 2.5, '#a9e9dd');
+  function preloadScene(q) {
+    // Keep the actual image nodes so battle transitions can paint already loaded art immediately.
+    if (q && !battleArt.has(q.subject)) battleArt.set(q.subject, fighterSpace(sceneFor(q), 'idle'));
   }
 
-  function gear(g, x, y, radius) {
-    const wheel = shape(g, 'g', { transform: `translate(${x} ${y})` });
-    for (let i = 0; i < 8; i++) shape(wheel, 'rect', { x: -3, y: -radius-4, width: 6, height: 9, fill: '#d69549', transform: `rotate(${45*i})` });
-    circle(wheel, 0, 0, radius, '#d69549');
-    circle(wheel, 0, 0, radius-4, '#774a40');
-    circle(wheel, 0, 0, radius-7, '#ffcd70');
-    circle(wheel, 0, 0, 3, '#583a40');
+  function towerArt(places, first) {
+    const painting = picture(...tower, 'dsg-tower-painting', image => {
+      if (image.isConnected && currentScreen === 'home') preloadScene(first);
+    });
+    const sides = picture('tower-sides', 1306, 1045, 'dsg-tower-sides');
+    const climber = section('dsg-climber', picture('climber', 178, 240, 'dsg-climber-figure'));
+    const { x, y } = climberPosition(places);
+    climber.style.setProperty('--dsg-climber-x', `${x * 100}%`);
+    climber.style.setProperty('--dsg-climber-y', `${y * 100}%`);
+    return section('dsg-tower', section('dsg-tower-frame', sides, painting, climber));
   }
 
-  function golem(g) {
-    gear(g, 78, 67, 19);
-    gear(g, 166, 79, 22);
-    path(g, 'M82 130h32l-4 33-12 10H69l-5-10Zm47 0h29l14 33-8 10h-27l-11-12Z', '#695f64', '#392b3a', 3);
-    path(g, 'M64 83 87 68l14 18-16 47-17 17-27-9-7-19 13-29Zm98-10 25 10 20 38-7 23-25 9-17-19-11-42Z', '#796965', '#392b3a', 4);
-    path(g, 'M45 111 67 94l15 13-7 26-18 9-19-12Zm136-17 16 20 5 16-20 13-17-20Z', '#a99078');
-    path(g, 'M95 71h50l20 22-11 47-21 17h-25l-22-17-7-40Z', '#99806d', '#392b3a', 4);
-    path(g, 'M123 79h21l16 18-12 38-16 18h-18l12-33Z', '#635457');
-    path(g, 'M94 54l13-19 28-2 15 19-4 31-18 13-25-8-12-17Z', '#b59a7e', '#392b3a', 4);
-    path(g, 'M132 38l13 16-4 26-15 10 2-33Z', '#836859');
-    path(g, 'M100 61l17 4-4 7-11-2Zm36-1-14 5 4 7 9-4Z', '#4c353d');
-    path(g, 'M104 66l9 2m14 0 6-3', 'none', '#fff1a8', 3).setAttribute('class', 'dsg-eyes');
-    path(g, 'M117 79h14m-34 19 9 9-4 11m41-8-6 9 4 4m-75 2 5-11-6-4', 'none', '#564554', 2);
-    gear(g, 119, 123, 13);
+  function rune(className) {
+    const circle = make('span', `dsg-rune ${className}`);
+    circle.setAttribute('aria-hidden', 'true');
+    return circle;
   }
 
-  function griffin(g) {
-    path(g, 'M128 123q30 34 55 4 12-17 2-26', 'none', '#b09bd8', 7);
-    path(g, 'M181 105q-10-12 7-18 7 12-7 18Z', '#d9b4ee');
-    path(g, 'M121 115Q132 52 201 31q-3 18-20 34l23-8q-7 19-34 30l23-6q-11 20-43 22l18 4q-14 18-44 16Z', '#775da9', '#302142', 3);
-    path(g, 'M132 101q26-36 63-61-11 21-36 38l26-9q-14 14-34 23l25-5q-16 12-44 14Z', '#b198d7');
-    path(g, 'M77 115 99 90q20-11 41 9l21 29-14 14-1 19-26 2-3-5 10-10-5-10-19 8-9 19H68l-3-7 13-9 8-21Z', '#9277b5', '#302142', 3);
-    path(g, 'M81 151 98 125l17-9 16 8-13 14-15 8-10 17H72Z', '#6d568e');
-    path(g, 'M84 115 67 105l-8-22 1-18 13-8-1-20 15 12 16-15 1 19 13 11-3 24-11 19-7-7-4 17Z', '#d4bce7', '#302142', 3);
-    path(g, 'M101 59q14 16 6 29l-10 16-5-11-9 12-8-16 15-10Z', '#a487c7');
-    path(g, 'M65 79q-21 0-24 15l13-3 6 6 13-13Z', '#efb865', '#583d55', 2);
-    path(g, 'M73 71q8-5 17-1l-7 9-7-2Z', '#3c264e');
-    circle(g, 80, 73, 2.5, '#ffe29c').setAttribute('class', 'dsg-eyes');
-    path(g, 'M84 134 64 123l-9 8 13 11 17-2', '#c5a8de', '#493557', 3);
-    path(g, 'M55 119v24m-25 3 25-13 25 13m-45-2-11 17h22Zm41 0-11 17h22Z', 'none', '#f3c775', 2);
-    path(g, 'M22 160h26q-12 15-26 0Zm41 0h26q-13 15-26 0Z', '#d49a57');
-    circle(g, 55, 133, 4, '#ffdc8c');
-  }
-
-  const portraits = { slime, golem, griffin };
-  const portraitViews = { slime: '43 22 154 160', golem: '30 24 183 157', griffin: '19 25 191 156' };
-  function arena(art) {
-    const scene = svg('0 0 420 380', 'dsg-arena');
-    scene.setAttribute('preserveAspectRatio', 'xMidYMax slice');
-    const palettes = {
-      slime: ['#101b2b', '#285d60', '#294152', '#152334'],
-      golem: ['#231c2a', '#77553e', '#503e3e', '#302632'],
-      griffin: ['#231e3c', '#64517b', '#594e6f', '#343049'],
-    };
-    const [shade, glow, wall, floor] = palettes[art];
-    const defs = shape(scene, 'defs', {});
-    const backdrop = gradient(defs, 'dsg-arena-glow', true, [[0, glow], [1, shade]]);
-    shape(scene, 'rect', { width: 420, height: 380, fill: backdrop });
-    if (art === 'slime') {
-      path(scene, 'M0 302V76l45 18 21-16 29 54-7 170Zm420 0V51l-63 60-34-9 10 200Z', wall);
-      path(scene, 'M122 281V157q84-117 174 0v124h-23V161q-67-83-127 0v120Z', '#468183', shade, 3);
-      path(scene, 'M0 143h46v46l31 22v61h-8v-55l-32-23v-42H0Zm420 27h-43v59l-29 15v26h-8v-33l28-14v-62h52Z', '#48757c', shade, 2);
-      path(scene, 'M13 275h81l19 37H0Zm291 30 21-31h95v33Z', '#203447');
-      [[22, 249], [113, 201], [306, 221], [391, 248]].forEach(([x, y]) => {
-        path(scene, `M${x} ${y}v10l-7 13h18l-7-13v-10Z`, '#68b5a8', '#ade6ce', 2);
-        circle(scene, x + 7, y - 8, 2, '#ade6ce');
-      });
-    } else if (art === 'golem') {
-      path(scene, 'M0 216V77h420v139h-49V107H49v109Z', wall, '#30232c', 3);
-      path(scene, 'M0 123h420m-370-45 80 44 82-44 76 44 81-44m-317 77h43v98H46m325-105h-47v104h49', 'none', '#947051', 5);
-      gear(scene, 45, 226, 37);
-      gear(scene, 377, 196, 30);
-      gear(scene, 335, 247, 22);
-      path(scene, 'M0 287h117v19H0Zm309 0h111v19H309Z', '#815744', shade, 3);
-      path(scene, 'M138 123v85m144-85v67m-151 18h14v9h-14Zm144-18h14v9h-14Z', 'none', '#ecd295', 3);
-    } else {
-      path(scene, 'M0 213q48-34 100-19t100-4q-46 32-111 24T0 225Zm420 21q-76-34-129-14t-109 13q56 15 123-1t115 18Z', '#9d89ad');
-      path(scene, 'M0 302V96h55v13H43v155h30v38Zm420 0V96h-55v13h12v155h-30v38ZM101 286V133q106-121 218 0v153h-18V138q-90-88-183 0v148Z', wall, '#9b86a5', 3);
-      path(scene, 'M132 138q78-77 156 0m-146-6v80l19-12 19 12v-103m59 0v103l20-12 19 12v-80', '#76587c', '#c1a6c3', 2);
-      spark(scene, 211, 102, 11, '#edc68d');
-    }
-    path(scene, 'M0 311H420v69H0Z', floor);
-    path(scene, 'M0 320h420M0 350h420m-348-39-37 69m98-69-26 69m174-69 22 69m44-69 35 69', 'none', wall, 2);
-    ellipse(scene, 210, 347, 123, 21, shade);
-    ellipse(scene, 210, 342, 104, 14, wall);
-    return scene;
-  }
-
-  function guardianArt(q, pose) {
-    const { art } = guardian(q);
-    const drawing = svg(portraitViews[art], `dsg-guardian dsg-pose-${pose} dsg-${art}`);
-    const shadow = art === 'slime' ? 62 : 76;
-    ellipse(drawing, 120, 168, shadow + 3, 12, '#0e1526');
-    ellipse(drawing, 120, 166, shadow, 11, 'none').setAttribute('class', 'dsg-sigil');
-    const character = shape(drawing, 'g', { class: 'dsg-character' });
-    portraits[art](character);
-    if (pose !== 'escaping') {
-      path(drawing, 'M42 142 202 46 127 116 40 148Z', '#fff2bf').setAttribute('class', 'dsg-slash');
-    }
-    return drawing;
+  function fighterSpace(scene, pose) {
+    const room = picture(scene.room || tower[0], ...roomSize, `dsg-room${scene.room ? '' : ' dsg-neutral-room'}`);
+    const character = scene.figure ? picture(scene.figure, ...scene.figureSize, 'dsg-character') : rune('dsg-character');
+    const guardian = section(`dsg-guardian dsg-pose-${pose}`, character);
+    const field = section('dsg-fighter-space', room, guardian);
+    field.style.setProperty('--dsg-floor-y', scene.floorY);
+    field.style.setProperty('--dsg-element', scene.accent);
+    if (scene.figureSize) guardian.style.setProperty('--dsg-figure-ratio', scene.figureSize[0] / scene.figureSize[1]);
+    return field;
   }
 
   function burstArt() {
@@ -884,18 +830,21 @@
   }
 
   function battle(q, pose, title = '', animate = false) {
-    const character = guardian(q), won = pose === 'defeated';
-    const portrait = guardianArt(q, pose);
+    const scene = sceneFor(q), won = pose === 'defeated';
     const hp = section('dsg-hp', make('span'));
     hp.setAttribute('role', 'progressbar');
     hp.setAttribute('aria-label', '守護者のHP');
     hp.setAttribute('aria-valuemin', '0');
     hp.setAttribute('aria-valuemax', '100');
     hp.setAttribute('aria-valuenow', won ? '0' : '100');
-    const status = section('dsg-battle-status', text(character.name, 'dsg-nameplate'), hp);
-    const field = section(`dsg-battle dsg-${character.art} dsg-battle-${pose}${animate ? ' dsg-impact' : ''}`, arena(character.art));
+    const status = section('dsg-battle-status', text(scene.name, 'dsg-nameplate'), hp);
+    const field = section(`dsg-battle dsg-battle-${pose}${title ? ' dsg-battle-verdict' : ''}${animate ? ' dsg-impact' : ''}`);
+    field.style.setProperty('--dsg-element', scene.accent);
     if (won && animate) field.append(burstArt());
-    field.append(portrait, status);
+    preloadScene(q);
+    const space = battleArt.get(q.subject);
+    space.querySelector('.dsg-guardian').className = `dsg-guardian dsg-pose-${pose}`;
+    field.append(space, status);
     if (title) {
       const banner = make('h2', 'dsg-verdict-banner', title);
       banner.tabIndex = -1;
@@ -948,16 +897,6 @@
         } else path(art, 'M4 22v-4l4-8h24l4 8v4Z', '#966044', gold, 1.5);
         path(art, 'M4 22h32v13H4Z', '#684638', gold, 1.5);
         path(art, 'M8 22v12m24-12v12m-15-12h6v7h-6Z', '#db9d5f', gold);
-        break;
-      case 'slime':
-        path(art, 'M16 6h8v11l8 13q3 5-4 5H12q-7 0-4-5l8-13Z', '#175e62', '#9af4dd', 2);
-        path(art, 'M11 28q6-6 12 0l7 1 1 4H9Z', '#69dec2');
-        break;
-      case 'golem':
-        gear(art, 20, 20, 13);
-        break;
-      case 'griffin':
-        path(art, 'M20 7v26m-9 1h18M8 13l12-4 12 4M8 13 3 25h10Zm24 0-5 12h10Z', '#a689c6', '#e0c2ff', 2);
         break;
       default:
         path(art, 'M20 3l5 11 12 2-9 8 2 12-10-6-10 6 2-12-9-8 12-2Z', kind === 'star' ? gold : '#373648', kind === 'star' ? shade : '#877a9b', 2);
