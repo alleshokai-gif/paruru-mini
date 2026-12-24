@@ -377,6 +377,18 @@ test('preparing is a separate screen and can retry when the tower becomes ready'
   await v.press('もう一度'); assert.equal(v.stage(), 'home');
 });
 
+test('legacy preparing refreshes automatically at 20:00', async () => {
+  const v = screen(undefined, '2026-12-31T19:59:59+09:00');
+  v.signIn('self_record');
+  v.respond = async () => ({...today([]), day: '2026-12-30', status: 'preparing'});
+  await v.open();
+  assert.equal(v.stage(), 'preparing');
+  v.respond = async () => today();
+  await v.advance(1000);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+  assert.equal(v.stage(), 'home');
+});
+
 test('20:00 JST reloads once, including on resume; a failed reload waits for retry', async () => {
   const v = screen(); grade(v); await begin(v);
   v.hidden(true);
@@ -724,7 +736,7 @@ test('four and five stages use compact labels with the full room, subject and st
   const subjects = ['化学', '科学', '公共', '論理・表現I', '数学I', '数学A', '言語文化', '現代の国語', '英語コミュニケーションI', '歴史総合', '保健', '情報I'];
   const labels = ['化学', '科学', '公共', '論表', '数I', '数A', '言文', '現国', '英コミュ', '歴史', '保健', '情報'];
   for (const [offset, batch] of [[0, subjects.slice(0, 4)], [4, subjects.slice(4, 8)], [8, [...subjects.slice(8), '長い名前の未知科目']]]) {
-    const states = [{}, {result: result(true)}, {result: result(false)}, {reported: true, result: result(true)}, {}];
+    const states = [{}, {result: result(true)}, {result: result(false)}, {reported: true}, {}];
     const v = screen();
     grade(v, batch.map((subject, index) => question(index + 1, {subject, ...states[index]})));
     v.signIn('self_record'); await v.open();
@@ -919,7 +931,7 @@ function sessionPlan(morning, evening, plannedEvening = 4) {
 const hp = v => Number(v.select('.dsg-hp').attributes['aria-valuenow']);
 const cardLabels = v => v.select('.dsg-stages').children.map(node => node.attributes['aria-label']);
 
-test('schedule accepts 1–9 rounds per session and validates slot membership, shape and timing', () => {
+test('schedule accepts 0–9 rounds per session and validates slot membership, shape and timing', () => {
   assert.equal(api.validate(plan()).questions.length, 3);
   assert.equal(api.validate(plan(true)).questions.length, 6);
   const morning = [question(7)];
@@ -928,6 +940,9 @@ test('schedule accepts 1–9 rounds per session and validates slot membership, s
   reversed.schedule.sessions.reverse();
   assert.equal(api.validate(reversed).questions.length, 10);
   assert.equal(api.validate(sessionPlan(evening, null, 9)).questions.length, 9);
+  for (const data of [sessionPlan([], evening), sessionPlan(morning, []), sessionPlan([], [], 0), sessionPlan(morning, null, 0)]) {
+    assert.equal(api.validate(data), data);
+  }
   for (const change of [
     d => { d.schedule = null; },
     d => { d.schedule.sessions.pop(); },
@@ -939,7 +954,7 @@ test('schedule accepts 1–9 rounds per session and validates slot membership, s
     d => { d.schedule.sessions[0].slots = [1, 2, 4]; },
     d => { d.schedule.sessions[0].slots.pop(); },
     d => { d.schedule.sessions[0].count++; },
-    d => { d.schedule.sessions[1].count = 0; },
+    d => { d.schedule.sessions[1].count = -1; },
     d => { d.schedule.sessions[1].count = 10; },
     d => { d.schedule.sessions[1].count = 1.5; },
     d => { d.questions[1].slot = 1; },
@@ -956,7 +971,7 @@ test('schedule accepts 1–9 rounds per session and validates slot membership, s
   }
   const premature = plan(true);
   premature.schedule.next_at = eveningAt;
-  for (const bad of [premature, sessionPlan([], evening), sessionPlan(morning, []), sessionPlan(morning, [question(6)]),
+  for (const bad of [premature, sessionPlan(morning, [question(6)]),
     sessionPlan(morning, [question(7)]), sessionPlan([question(0)], null), sessionPlan([question(1.5)], null),
     sessionPlan(evening.slice(0, 4).map(q => ({...q, subject: '英検'})), null),
     sessionPlan(evening.slice(0, 4).map((q, i) => ({...q, subject: `科目${i}`})), null)]) {
@@ -1000,7 +1015,7 @@ test('each correct round drains one third, a report closes without a hit, and ve
     const v = screen(), morning = [question(1, {subject: '英検', result: result(true)})];
     const evening = [4, 5, 6, 8].map(slot => question(slot, {subject: slot === 8 ? '化学' : '英検', kind: 'number'}));
     evening[0].result = result(score > 1);
-    evening[1].result = result(score > 2 || score === 0);
+    evening[1].result = score === 0 ? null : result(score > 2);
     evening[1].reported = score === 0;
     v.respond = async p => {
       if (p.action === 'answer') evening[2].result = result(score > 0);
@@ -1125,7 +1140,8 @@ test('session reload waits while hidden, confirming, playing, saving and reading
     assert.equal(hp(v), 50);
     assert.match(v.text(), /次のラウンドへ/);
     v.hidden(true); v.hidden(false); await v.advance(0);
-    assert.equal(v.calls.filter(p => p.action === 'today').length, 1);
+    assert.equal(v.calls.filter(p => p.action === 'today').length, 2);
+    assert.equal(v.stage(), 'judgement');
     await v.press('次のラウンドへ');
     assert.match(v.text(), /今日 1\/6/);
     await v.press('もどる');
@@ -1198,7 +1214,7 @@ for (const morning of [false, true]) {
   });
 }
 
-test('an overdue schedule retry waits while hidden and keeps its cadence on return to Home', async () => {
+test('an overdue day check waits while hidden and keeps old play blocked during backoff', async () => {
   const v = screen(undefined, '2027-01-01T07:01:00+09:00');
   v.respond = async () => plan(true);
   v.signIn('self_record'); await v.open();
@@ -1219,16 +1235,16 @@ test('an overdue schedule retry waits while hidden and keeps its cadence on retu
   assert.equal(v.calls.length, 3);
 
   await v.press('冒険に出る');
-  assert.notEqual(v.stage(), 'home');
-  await v.advance(60000);
+  assert.equal(v.stage(), 'home');
+  await v.advance(14999);
   assert.equal(v.calls.length, 3);
   v.respond = async () => nextDay();
-  await v.press('もどる');
+  await v.advance(1);
   assert.equal(v.calls.length, 4);
   assert.match(v.text(), /新しい日のクエストに変わりました。7:00/);
 });
 
-test('day refresh uses the scheduled instant and scheduled answer refusal takes the day reload path', async () => {
+test('a failed day check preserves the draft and blocks sending until Today is retried', async () => {
   const v = screen(undefined, '2027-01-01T06:59:59+09:00');
   v.respond = async () => plan(true);
   await begin(v); v.type('維持する入力');
@@ -1240,10 +1256,346 @@ test('day refresh uses the scheduled instant and scheduled answer refusal takes 
     return nextDay();
   };
   await v.submit();
-  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today', 'answer', 'today']);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+  await v.press('再読み込み');
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today', 'today']);
+  assert.equal(v.stage(), 'home');
+  assert.match(v.text(), /新しい日のクエストに変わりました。7:00/);
+});
+
+test('scheduled answer refusal takes the day reload path even when the device clock is behind', async () => {
+  const v = screen(undefined, '2027-01-01T06:59:59+09:00');
+  v.respond = p => {
+    if (p.action === 'answer') throw Object.assign(new Error('changed'), {code: 'STUDY_DAY_CHANGED'});
+    return v.calls.length === 1 ? plan(true) : nextDay();
+  };
+  await begin(v); v.type('旧日の入力'); await v.submit();
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'answer', 'today']);
   assert.equal(v.stage(), 'home');
   assert.match(v.text(), /新しい日のクエストに変わりました。7:00/);
   assert.doesNotMatch(v.text(), /20時を過ぎた/);
+});
+
+test('legacy 07:00 checks once, preserving the same-day quest, draft and remaining time until 20:00', async () => {
+  const v = screen(undefined, '2027-01-01T06:59:58+09:00');
+  grade(v);
+  await begin(v);
+  v.type('下書き');
+  const input = v.find('input')[0];
+  await v.advance(2000);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+  assert.equal(v.stage(), 'quest');
+  assert.equal(v.find('input')[0], input);
+  assert.equal(input.value, '下書き');
+  assert.match(v.text(), /あと 28 秒/);
+  await v.advance(1000);
+  assert.match(v.text(), /あと 27 秒/);
+  await v.press('もどる');
+  await v.advance(13 * 3600000 - 1001);
+  assert.equal(v.calls.length, 2);
+  v.respond = async () => ({...today(), day: '2027-01-01'});
+  await v.advance(1);
+  assert.equal(v.calls.length, 3);
+  assert.match(v.text(), /20時を過ぎたので、新しい問題/);
+});
+
+test('a failed legacy 07:00 check leaves Home unchanged and still refreshes at 20:00', async () => {
+  const v = screen(undefined, '2027-01-01T06:59:59+09:00');
+  v.signIn('self_record');
+  await v.open();
+  const home = v.text();
+  v.respond = async () => { throw new TypeError('network'); };
+  await v.advance(1000);
+  assert.equal(v.calls.length, 2);
+  assert.equal(v.stage(), 'home');
+  assert.equal(v.text(), home);
+  v.respond = async () => ({...today(), day: '2027-01-01'});
+  await v.advance(13 * 3600000 - 1);
+  assert.equal(v.calls.length, 2);
+  await v.advance(1);
+  assert.equal(v.calls.length, 3);
+  assert.match(v.text(), /20時を過ぎたので、新しい問題/);
+});
+
+test('legacy 07:00 moves an open quest to the first scheduled day', async () => {
+  const v = screen(undefined, '2027-01-01T06:59:59+09:00');
+  grade(v);
+  await begin(v);
+  v.type('前の日の下書き');
+  v.respond = async () => nextDay();
+  await v.advance(1000);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+  assert.equal(v.stage(), 'home');
+  assert.match(v.text(), /新しい日のクエストに変わりました。7:00/);
+  await v.press('冒険に出る');
+  assert.equal(v.find('input')[0].value, '');
+});
+
+test('a judgement shown before 07:00 stays until advancing to the new day', async () => {
+  const v = screen(undefined, '2027-01-01T06:59:59+09:00');
+  grade(v, [question(1)]);
+  await begin(v);
+  v.type('間に合った回答');
+  await v.submit();
+  assert.equal(v.stage(), 'judgement');
+  const judgement = v.text();
+  v.respond = async () => nextDay();
+  await v.advance(1000);
+  v.hidden(true); v.hidden(false);
+  await v.advance(0);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'answer']);
+  assert.equal(v.text(), judgement);
+  await v.press('結果へ');
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'answer', 'today']);
+  assert.equal(v.stage(), 'home');
+  assert.match(v.text(), /新しい日のクエストに変わりました。7:00/);
+});
+
+for (const scheduled of [false, true]) {
+  test(`an accepted answer arriving after ${scheduled ? '07:00' : '20:00'} shows its judgement until the next action`, async () => {
+    const v = screen(undefined, scheduled ? '2027-01-01T06:59:59+09:00' : beforeEvening);
+    const questions = scheduled ? planQuestions() : sampleQuestions();
+    const current = () => scheduled ? plan(true, questions) : today(questions);
+    let save;
+    v.respond = p => p.action === 'answer' ? new Promise(resolve => {
+      save = () => {
+        questions.find(q => q.slot === p.slot).result = result(true);
+        resolve({...current(), badges: badges({badges: [badge('unit', 7, 7, '2026-12-31')]})});
+      };
+    }) : v.calls.length === 1 ? current() : scheduled ? nextDay() : {...today(), day: '2027-01-01'};
+    await begin(v);
+    v.type('間に合った回答');
+    await v.submit();
+    await v.advance(1000);
+    save();
+    await v.advance(60000);
+    assert.deepEqual(v.calls.map(p => p.action), ['today', 'answer']);
+    assert.equal(v.stage(), 'judgement');
+    assert.match(v.text(), /撃破！.*\+1階.*紋章を手に入れた！.*正しい答え/);
+    assert.doesNotMatch(v.text(), /次の間へ|次のラウンドへ/);
+    await v.press('次のクエストへ');
+    assert.deepEqual(v.calls.map(p => p.action), ['today', 'answer', 'today']);
+    assert.equal(v.stage(), 'home');
+    assert.match(v.text(), scheduled ? /新しい日のクエストに変わりました/ : /20時を過ぎた/);
+  });
+}
+
+for (const backoff of [false, true]) {
+  test(`resuming after both boundaries checks the new day before resuming a quest (evening backoff: ${backoff})`, async () => {
+    const v = screen(undefined, beforeEvening);
+    const questions = planQuestions();
+    questions[0] = {...questions[0], kind: 'term'};
+    v.respond = async () => plan(false, questions);
+    v.signIn('self_record'); await v.open();
+    if (backoff) await v.advance(1000);
+    await v.press('冒険に出る');
+    await v.press('スタート');
+    v.type('前の日の答え');
+    const before = v.calls.length;
+    v.hidden(true);
+    await v.advance(11 * 3600000 + 1000);
+    let release;
+    v.respond = p => {
+      assert.equal(p.action, 'today');
+      return new Promise(resolve => { release = () => resolve(nextDay()); });
+    };
+    v.hidden(false);
+    await v.advance(0);
+    assert.equal(v.stage(), 'quest');
+    assert.equal(v.find('input')[0].disabled, true);
+    await v.submit();
+    await v.advance(40000);
+    assert.equal(v.calls.length, before + 1);
+    release();
+    await v.advance(0);
+    assert.equal(v.stage(), 'home');
+    assert.match(v.text(), /新しい日のクエストに変わりました。7:00/);
+  });
+}
+
+test('returning after evening release checks Today before resuming the same timed quest', async () => {
+  const v = screen(undefined, beforeEvening), questions = planQuestions();
+  questions[0] = {...questions[0], kind: 'term'};
+  v.respond = async () => plan(false, questions);
+  await begin(v);
+  v.type('同じ日の答え');
+  v.hidden(true);
+  await v.advance(3000);
+  let release;
+  v.respond = () => new Promise(resolve => { release = () => resolve(plan(true, questions)); });
+  v.hidden(false);
+  await v.advance(40000);
+  await v.submit();
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+  assert.equal(v.find('input')[0].disabled, true);
+  release();
+  await v.advance(0);
+  assert.equal(v.find('input')[0].value, '同じ日の答え');
+  assert.match(v.text(), /あと 30 秒/);
+  await v.advance(1000);
+  assert.match(v.text(), /あと 29 秒/);
+  await v.press('もどる');
+  assert.match(v.text(), /夜のクエスト 0\/3/);
+  assert.equal(v.calls.length, 2);
+});
+
+test('a reminder kept open through evening release still starts its morning quest', async () => {
+  const v = screen(undefined, beforeEvening);
+  v.respond = async () => plan(false, planQuestions(), {nudge: 1});
+  v.signIn('self_record'); await v.open();
+  assert.equal(v.stage(), 'nudge');
+  v.hidden(true);
+  v.respond = async () => plan(true);
+  await v.advance(1000);
+  v.hidden(false);
+  await v.advance(0);
+  assert.equal(v.stage(), 'nudge');
+  await v.press('いくで！');
+  await v.press('スタート');
+  assert.match(v.text(), /英検の間 1\/2.*問題1/);
+});
+
+test('a skewed day check keeps retrying from a quest and takes priority over deferred evening', async () => {
+  const v = screen(undefined, beforeEvening);
+  v.respond = async () => plan();
+  await begin(v);
+  v.type('前の日の答え');
+  await v.advance(11 * 3600000 + 1000);
+  assert.equal(v.stage(), 'quest');
+  assert.equal(v.find('input')[0].value, '前の日の答え');
+  await v.submit();
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+  v.respond = async () => nextDay();
+  await v.advance(5000);
+  assert.equal(v.stage(), 'home');
+  assert.match(v.text(), /新しい日のクエストに変わりました/);
+});
+
+test('day closing replaces a deferred evening even on confirmation, result and badge screens', async () => {
+  for (const view of ['confirmation', 'result', 'badges']) {
+    const v = screen(undefined, beforeEvening), questions = planQuestions();
+    if (view === 'result') for (const q of questions.slice(0, 3)) q.result = result(true);
+    v.respond = async () => plan(false, questions);
+    if (view === 'confirmation') {
+      await begin(v);
+      await v.press('この問題おかしい');
+    } else {
+      v.signIn('self_record'); await v.open();
+      await v.press(view === 'result' ? '結果を見る' : '紋章');
+    }
+    v.respond = async () => nextDay();
+    await v.advance(1000);
+    assert.equal(v.calls.length, 1, view);
+    await v.advance(11 * 3600000);
+    assert.deepEqual(v.calls.map(p => p.action), ['today', 'today'], view);
+    assert.equal(v.stage(), 'home', view);
+    assert.match(v.text(), /新しい日のクエストに変わりました/);
+    assert.equal(v.select('.dsg-confirm'), undefined);
+  }
+});
+
+test('a frozen zero-question session opens with no quest to start', async () => {
+  const v = screen();
+  v.respond = async () => sessionPlan([], []);
+  v.signIn('self_record'); await v.open();
+  assert.equal(v.stage(), 'home');
+  assert.match(v.text(), /夜のクエスト 0\/0/);
+  assert.doesNotMatch(v.text(), /冒険に出る/);
+  await v.press('結果を見る');
+  assert.match(v.text(), /0\/0 正解/);
+  assert.equal(v.calls.length, 1);
+});
+
+test('an answer response with released but unfrozen evening slots shows judgement and fetches on Home', async () => {
+  const v = screen(undefined, beforeEvening), questions = planQuestions();
+  v.respond = p => {
+    if (p.action === 'answer') {
+      questions[0].result = result(true);
+      const pending = sessionPlan(questions.slice(0, 3), []);
+      pending.schedule.sessions[1].count = 4;
+      return pending;
+    }
+    return plan(v.calls.length > 1, questions);
+  };
+  await begin(v);
+  await v.advance(1000);
+  v.type('保存する回答');
+  await v.submit();
+  assert.equal(v.heading(), 'ヒット！');
+  assert.equal(hp(v), 50);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'answer']);
+  await v.press('もどる');
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'answer', 'today']);
+  assert.match(v.text(), /夜のクエスト 0\/3/);
+});
+
+test('an evening refresh accepts a same-day preparing response and removes the old quests', async () => {
+  const v = screen(undefined, beforeEvening);
+  v.respond = async () => plan();
+  v.signIn('self_record'); await v.open();
+  v.respond = async () => ({...today([]), status: 'preparing'});
+  await v.advance(1000);
+  assert.equal(v.stage(), 'preparing');
+  assert.doesNotMatch(v.text(), /冒険に出る|再読み込み/);
+  await v.advance(60000);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+});
+
+test('a one-question room displays its saved report on the Home card', async () => {
+  const v = screen(undefined, beforeEvening), morning = [question(1, {kind: 'number', subject: '化学'})];
+  v.respond = async p => {
+    if (p.action === 'report') morning[0].reported = true;
+    return sessionPlan(morning, null);
+  };
+  await begin(v);
+  await v.press('この問題おかしい');
+  await v.press('はい');
+  assert.equal(v.heading(), '指摘済み');
+  await v.press('もどる');
+  assert.deepEqual(cardLabels(v), ['化学の間 1/1 指摘済み']);
+});
+
+test('legacy Home keeps the saved judgement for an answered room after it is reported', async () => {
+  const v = screen();
+  grade(v, [question(1, {subject: '化学', result: result(true)}),
+    question(2, {subject: '科学', reported: true}), question(3, {subject: '公共'})]);
+  v.signIn('self_record');
+  await v.open();
+  await v.press('撃破');
+  await v.press('この問題おかしい');
+  await v.press('はい');
+  await v.press('もどる');
+  assert.equal(v.calls.at(-1).action, 'report');
+  assert.deepEqual(v.select('.dsg-stages').children.map(card => card.children.at(-1).textContent),
+    ['撃破', '指摘済み', '挑戦できる']);
+});
+
+test('a correct timed-out draft keeps its saved hit, HP, score and floors after reopening', async () => {
+  const v = screen(undefined, '2026-12-31T18:00:00+09:00');
+  const questionSet = [question(1), question(2)];
+  let saved = false;
+  v.respond = p => {
+    if (p.action === 'answer') {
+      assert.equal(p.value, '正しい下書き');
+      saved = true;
+    }
+    const rounds = saved ? [{...questionSet[0], result: result(true)}, questionSet[1]] : questionSet;
+    return {...sessionPlan(rounds, null), badges: badges({badges: [badge('unit', 7, saved ? 7 : 6)]})};
+  };
+  await begin(v);
+  v.type('正しい下書き');
+  await v.advance(30000);
+  assert.equal(v.heading(), 'ヒット！');
+  assert.equal(hp(v), 50);
+  assert.match(v.text(), /\+1階/);
+  assert.doesNotMatch(v.text(), /時間切れ/);
+  await v.press('もどる');
+  assert.match(v.text(), /現在の階\|7階.*今日の正解\|1\/6/);
+  await v.press('×');
+  await v.open();
+  assert.match(v.text(), /現在の階\|7階.*今日の正解\|1\/6/);
+  await v.press('冒険に出る');
+  assert.equal(hp(v), 50);
 });
 
 test('each session ends at its result, and results and review still cover the whole day', async () => {
@@ -1347,21 +1699,98 @@ test('four choices validate selection, wrap long text, preserve a failed selecti
     if (timeout) {
       await v.advance(60000);
       assert.equal(v.calls.at(-1).value, null);
-      assert.match(v.text(), /かわされた….*時間切れ/);
+      assert.equal(v.heading(), '時間切れ！');
       assert.equal(hp(v), 100);
     } else {
       await v.submit();
       assert.match(v.text(), /通信できませんでした/);
       assert.equal(choices()[0].attributes['aria-pressed'], 'true');
-      await v.press('四'); await v.submit();
-      assert.deepEqual(v.calls.slice(1).map(p => p.value), [0, 3]);
-      assert.match(v.text(), /ヒット！.*四/);
+      assert(choices().every(option => option.disabled));
+      assert.equal(v.heading(), 'もう一度');
+      await v.submit();
+      assert.deepEqual(v.calls.slice(1).map(p => p.value), [0, 0]);
+      assert.match(v.text(), /ヒット！/);
     }
   }
   for (const items of [options.slice(1), ['', ...options.slice(1)], [options[1], ...options.slice(1)]]) {
     assert.throws(() => api.validate(today([question(1, {kind: 'choice', items})])), {code: 'DAILY_STUDY_INVALID_RESPONSE'});
   }
   for (const value of [-1, 4, 0.5, '1', null]) assert.match(api.answerError({kind: 'choice', items: options}, value), /1つ選んで/);
+});
+
+for (const kind of ['term', 'formula', 'number', 'order', 'choice']) {
+  test(`${kind}: a transport failure retries the same answer, while validation allows an edit`, async () => {
+    const options = ['甲', '乙', '丙', '丁'];
+    const items = kind === 'order' ? options.slice(0, 2) : kind === 'choice' ? options : [];
+    const original = kind === 'order' ? [0, 1] : kind === 'choice' ? 0 : '1';
+    const edited = kind === 'order' ? [1, 0] : kind === 'choice' ? 1 : '2';
+    for (const validation of [false, true]) {
+      const v = screen(), q = question(1, {kind, items});
+      const answers = [];
+      let saved;
+      v.respond = p => {
+        if (p.action === 'today') return today([q]);
+        answers.push(p.value);
+        if (answers.length === 1) {
+          if (validation) throw Object.assign(new Error('validation'), {code: 'STUDY_ANSWER_INVALID'});
+          saved = {...q, result: result(true)};
+          throw new TypeError('response lost after saving');
+        }
+        return today([saved || {...q, result: result(true)}]);
+      };
+      await begin(v);
+      const choose = async value => {
+        if (kind === 'order') for (const i of value) await v.press(items[i]);
+        else if (kind === 'choice') await v.press(items[value]);
+        else v.type(value);
+      };
+      await choose(original);
+      await v.submit();
+      const controls = kind === 'order' ? v.select('.dsg-order').children
+        : kind === 'choice' ? v.select('.dsg-choices').children : v.find('input');
+      assert.equal(controls.every(control => control.disabled === !validation), true);
+      assert.equal(v.heading(), 'もう一度');
+      if (validation) {
+        if (kind === 'order') await choose(original); // Clear the selected order before editing.
+        await choose(edited);
+      }
+      await v.submit();
+      assert.deepEqual(JSON.parse(JSON.stringify(answers)), [original, validation ? edited : original]);
+      assert.equal(v.heading(), '撃破！');
+    }
+  });
+}
+
+test('a scheduled refresh can recover a lost reply while a same-day legacy morning probe leaves the quest alone', async () => {
+  for (const scheduled of [true, false]) {
+    const v = screen(undefined, scheduled ? beforeEvening : '2027-01-01T06:59:59+09:00');
+    const q = question(1, {kind: 'choice', items: ['甲', '乙', '丙', '丁']});
+    let saved = false;
+    v.respond = p => {
+      if (p.action === 'answer') {
+        saved = true;
+        throw new TypeError('response lost after saving');
+      }
+      const morning = [saved ? {...q, result: {...result(true), given: '甲'}} : q];
+      return scheduled ? sessionPlan(morning, saved ? [question(2)] : null, 1) : today(morning);
+    };
+    await begin(v);
+    await v.press('甲');
+    await v.submit();
+    assert.equal(v.heading(), 'もう一度');
+    const quest = v.text();
+    await v.advance(1000);
+    if (scheduled) {
+      v.hidden(true); v.hidden(false);
+      await v.advance(0);
+      assert.equal(v.stage(), 'judgement');
+      assert.match(v.text(), /撃破！.*あなたの答え\|甲/);
+    } else {
+      assert.equal(v.stage(), 'quest');
+      assert.equal(v.text(), quest);
+    }
+    assert.deepEqual(v.calls.map(p => p.action), ['today', 'answer', 'today']);
+  }
 });
 
 test('admin record gives six released answers a line each', async () => {

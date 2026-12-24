@@ -28,8 +28,10 @@
     for (const session of schedule.sessions) {
       if (!session || !SESSION_IDS.includes(session.id) || sessions.has(session.id)
         || !validInstant(session.at) || typeof session.released !== 'boolean' || !Array.isArray(session.slots)) return false;
-      if (!Number.isInteger(session.count) || session.count < 1 || session.count > MAX_SUBJECTS * MAX_ROUNDS_PER_SUBJECT
-        || session.slots.length !== (session.released ? session.count : 0)) return false;
+      if (!Number.isInteger(session.count) || session.count < 0 || session.count > MAX_SUBJECTS * MAX_ROUNDS_PER_SUBJECT) return false;
+      // A write after release can see the evening before Today freezes its slots.
+      const pendingEvening = session.id === 'pm' && session.slots.length === 0;
+      if (!pendingEvening && session.slots.length !== (session.released ? session.count : 0)) return false;
       const subjects = new Map();
       for (const slot of session.slots) {
         const q = released.get(slot);

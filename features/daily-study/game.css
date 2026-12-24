@@ -378,7 +378,7 @@
   background: linear-gradient(90deg, #68886b, var(--dsg-element));
   transform-origin: left;
 }
-#dailyStudyGame .dsg-battle-defeated .dsg-hp span { transform: scaleX(0); }
+#dailyStudyGame .dsg-hp[aria-valuenow="0"] span { transform: scaleX(0); }
 #dailyStudyGame .dsg-impact.dsg-battle-defeated .dsg-hp span { animation: dsg-drain 260ms 135ms ease-in both; }
 #dailyStudyGame .dsg-hp.dsg-hp-rounds span { transform: scaleX(var(--dsg-hp-after)); }
 #dailyStudyGame .dsg-impact .dsg-hp-rounds span { animation: dsg-round-drain 300ms ease-out both; }
