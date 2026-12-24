@@ -186,7 +186,7 @@
     if (open) body.push(make('p', 'ds-note', `換金を申請中です：${money(open)}（${clock(open.at)}）。受け取ると、次の申請ができます。`));
     else if (badges.ready) {
       const button = action('換金する', isMain ? 'is-main' : '', () => {
-        if (root.confirm(`バッジ${badges.ready}枚を${badges.ready * badges.yen}円に換金します。Kazに知らせます。`)) void send('badges', { action: 'redeem', day: data.day, count: badges.ready });
+        if (root.confirm(`バッジ${badges.ready}枚を${badges.ready * badges.yen}円に換金します。Kazに知らせます。`)) void send('badges', { action: 'redeem', day: data.day, count: badges.ready, number: badges.requests.length + 1 });
       }), buttons = make('div', 'ds-buttons');
       button.disabled = busy; buttons.append(button); body.push(buttons);
     }

@@ -101,7 +101,7 @@ test('badges: rows, new badge, redemption is asked once and waits', async () => 
   assert.match(v.text(), /今日もらったバッジ：連続で学習 3日\|/); assert.match(v.text(), / 枚 = 200円/);
   v.respond = async () => ({...today(), badges: badges({ready: 0, requests: asked('open')})});
   await press('換金する');
-  assert.deepEqual({...v.calls.at(-1)}, {action: 'redeem', day: '2026-12-31', count: 2});
+  assert.deepEqual({...v.calls.at(-1)}, {action: 'redeem', day: '2026-12-31', count: 2, number: 1});
   assert.match(v.text(), /申請中です：2枚・200円/); assert(!v.find('button').some(b => b.textContent === '換金する'));
 });
 
