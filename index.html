@@ -9,12 +9,19 @@
   <link rel="icon" href="./assets/icons/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
   <link rel="stylesheet" href="./style.css?v=v20261023-kaz-development-metrics-v7">
+  <link rel="stylesheet" href="./features/kaz-os/location-history.css?v=v20261107-location-history-page">
   <link rel="stylesheet" href="./features/bus/bus.css">
   <link rel="stylesheet" href="./features/bus/hub.css?v=v20260929-seibu-location-v1">
   <link rel="stylesheet" href="./features/bus/journey.css">
   <link rel="stylesheet" href="./features/bus/home-route.css?v=v20261012-bus-home-route-unknown-arrival-v1">
-    <link rel="stylesheet" href="./features/kaz-os/personal.css?v=v20261023-paluru-ui-finish-v2">
+    <link rel="stylesheet" href="./features/kaz-os/personal.css?v=v20261224-daily-study-v2">
+    <link rel="stylesheet" href="./features/match-videos/view.css?v=v20261224-daily-study-v2">
+    <link rel="stylesheet" href="./features/study/view.css?v=v20261224-daily-study-v2">
+    <link rel="stylesheet" href="./features/family-health/view.css?v=v20261224-daily-study-v2">
+    <link rel="stylesheet" href="./features/daily-study/view.css?v=v20261224-daily-study-v2">
     <link rel="stylesheet" href="./features/family-schedules/view.css?v=v20261101-work-time-fit-v3">
+    <link rel="stylesheet" href="./features/shopping/view.css?v=v20261120-supermarket-shopping-v1">
+    <link rel="stylesheet" href="./features/notifications/view.css?v=v20261224-daily-study-v2">
   </head>
   <body>
     <div id="splash" class="splash" aria-label="Loading">
@@ -45,7 +52,9 @@
     </section>
     <header class="app-topbar" aria-label="PALURU">
       <div class="app-topbar-inner">
-        <span aria-hidden="true"></span>
+        <button id="notificationsShortcut" class="notifications-shortcut" type="button" data-target-view="notifications" data-navigation-id="notifications" aria-label="通知" hidden>
+          <span aria-hidden="true">🔔</span><span id="notificationsBadge" class="notifications-badge" hidden></span>
+        </button>
         <span class="home-wordmark">PALURU</span>
         <button id="menuToggleButton" class="menu-toggle" type="button" aria-label="メニューを開く" aria-controls="appDrawer" aria-expanded="false"><img src="./assets/icons/paw-menu.svg" alt="" aria-hidden="true"></button>
       </div>
@@ -117,6 +126,7 @@
                 <button id="homeIntentConfirmCancel" class="secondary-button" type="button">キャンセル</button>
               </div>
             </section>
+            <button id="homeShareShopping" class="secondary-button" type="button" hidden>家族の買い物リストへ</button>
           </form>
         </section>
 
@@ -140,6 +150,61 @@
         </section>
       </section>
 
+      <section id="shoppingView" class="app-view" data-view="shopping" hidden>
+        <header class="view-header"><h1>家族の買い物リスト</h1></header>
+        <p>家族LINEのくろべーと共有しています。</p>
+        <section id="supermarketPocPreview" hidden aria-live="polite"></section>
+        <form id="shoppingAdd" class="shopping-form">
+          <label>商品名<input name="name" required maxlength="60" autocomplete="off" placeholder="例：牛乳"></label>
+          <div class="shopping-fields">
+            <label>数量<input name="quantity" type="number" min="1" max="999" step="1" value="1" required inputmode="numeric"></label>
+            <label>単位<input name="unit" maxlength="12" autocomplete="off" placeholder="例：本"></label>
+          </div>
+          <details><summary>必要日・メモ（任意）</summary>
+            <label>必要日<input name="due_date" type="date"></label>
+            <label>メモ<input name="memo" maxlength="160" autocomplete="off"></label>
+          </details>
+          <button type="submit">追加</button>
+        </form>
+        <p id="shoppingStatus" role="status" aria-live="polite"></p>
+        <div class="shopping-section"><h2>未購入</h2><button id="shoppingReload" type="button" class="secondary-button">再読み込み</button></div>
+        <div id="shoppingPending"></div>
+        <details class="shopping-history"><summary>購入履歴 <span id="shoppingHistoryCount"></span></summary><div id="shoppingHistory"></div></details>
+      </section>
+      <section id="matchVideosView" class="app-view" data-view="match-videos" hidden>
+        <div id="matchVideosRoot"></div>
+      </section>
+      <section id="studySapuriView" class="app-view" data-view="study-sapuri" hidden>
+        <div class="view-header">
+          <h1>スタサプ学習</h1>
+          <button class="secondary-button" type="button" id="studySapuriBack">ホームへ</button>
+        </div>
+        <section id="studySapuriPanel" aria-label="スタサプ学習の記録" aria-busy="false">
+          <div class="study-sapuri-actions"><button id="studySapuriReload" type="button">再読み込み</button></div>
+          <p id="studySapuriStatus" role="status" aria-live="polite"></p>
+          <div id="studySapuriContent"></div>
+        </section>
+      </section>
+      <section id="dailyStudyView" class="app-view" data-view="daily-study" hidden>
+        <div class="view-header">
+          <h1>今日の学習</h1>
+          <div class="ds-actions"><button id="dailyStudyReload" type="button">再読み込み</button><button type="button" id="dailyStudyBack">ホームへ</button></div>
+        </div>
+        <section id="dailyStudyPanel" aria-label="今日の学習" aria-busy="false">
+          <p id="dailyStudyStatus" role="status" aria-live="polite"></p>
+          <div id="dailyStudyContent"></div>
+        </section>
+      </section>
+      <section id="familyHealthView" class="app-view" data-view="family-health" hidden>
+        <div class="view-header">
+          <h1>健康</h1>
+          <div class="fh-actions"><button id="familyHealthReload" type="button">再読み込み</button><button type="button" id="familyHealthBack">ホームへ</button></div>
+        </div>
+        <section id="familyHealthPanel" aria-label="家族の薬と検査の記録" aria-busy="false">
+          <p id="familyHealthStatus" role="status" aria-live="polite"></p>
+          <div id="familyHealthContent"></div>
+        </section>
+      </section>
       <section id="familySchedulesView" class="app-view" data-view="family-schedules" hidden>
         <div class="view-header">
           <h1>家族予定</h1>
@@ -207,6 +272,19 @@
         <div id="inboxList" class="inbox-list" aria-live="polite"></div>
       </section>
 
+      <section id="notificationsView" class="app-view notifications-view" data-view="notifications" aria-labelledby="notificationsTitle" hidden>
+        <h1 id="notificationsTitle">通知</h1>
+        <p id="notificationsStatus" role="status">ログインしてください</p>
+        <div id="notificationsControls" class="notifications-controls" hidden>
+          <p id="notificationsDeviceStatus" role="status"></p>
+          <button id="notificationsSubscribe" class="secondary-button" type="button" hidden>この端末で通知を受け取る</button>
+          <button id="notificationsUnsubscribe" class="secondary-button" type="button" hidden>この端末の通知を解除</button>
+          <button id="notificationsSendTest" class="secondary-button" type="button">テスト通知を送る</button>
+          <button id="notificationsReadAll" class="secondary-button" type="button">すべて既読</button>
+          <p id="notificationsActionStatus" role="status" hidden></p>
+        </div>
+        <ol id="notificationsList" class="notifications-list"></ol>
+      </section>
       <section id="settingsView" class="app-view" data-view="settings">
         <div class="settings-placeholder">
           <h1>&#35373;&#23450;</h1>
@@ -281,6 +359,46 @@
         </div>
       </section>
 
+      <section id="locationHistory" class="app-view location-page" data-view="location-history" aria-labelledby="locationHistoryTitle" hidden>
+        <header class="location-heading">
+          <h1 id="locationHistoryTitle">訪問履歴</h1>
+          <p data-location-summary></p>
+        </header>
+        <form class="settings-form location-search" data-location-action="search">
+          <label>施設名 <input name="query" type="search" maxlength="120" autocomplete="off" placeholder="施設名で探す"></label>
+          <details>
+            <summary>エリア・カテゴリ・期間で絞る</summary>
+            <div class="location-filters">
+              <label>エリア（市区町村の目安） <input name="area" type="search" maxlength="80" placeholder="例：川崎市" autocomplete="off"></label>
+              <label>カテゴリ <select name="category"></select></label>
+              <label>開始日 <input name="start" type="date"></label>
+              <label>終了日 <input name="end" type="date"></label>
+              <label class="settings-check-row"><input name="include_excluded" type="checkbox"> 除外した訪問も表示</label>
+            </div>
+          </details>
+          <button type="submit">訪問履歴を検索</button>
+        </form>
+        <h2 data-location-list-title>最近の訪問場所</h2>
+        <p data-location-status="search" role="status"></p>
+        <p data-location-status="edit" role="status"></p>
+        <ul data-location-results></ul>
+        <nav data-location-pagination aria-label="訪問履歴のページ" hidden>
+          <button type="button" class="secondary-button" data-location-prev>前へ</button>
+          <span data-location-page-number></span>
+          <button type="button" class="secondary-button" data-location-next>次へ</button>
+        </nav>
+        <details class="location-import">
+          <summary>Googleタイムラインを取り込む</summary>
+          <form class="settings-form" data-location-action="import">
+            <label>AndroidでエクスポートしたJSON <input name="file" type="file" accept=".json,application/json" required></label>
+            <button type="submit">選んだファイルを取り込む</button>
+          </form>
+          <p data-location-status="import" role="status"></p>
+        </details>
+        <p class="location-source">訪問履歴はGoogleマップの推定です。施設内の個別店舗への入店は断定できません。</p>
+        <p data-location-attribution class="location-source" hidden>施設情報　<span class="location-google-maps" translate="no">Google Maps</span><span data-location-providers></span></p>
+      </section>
+
       <section id="nurseOkanView" class="app-view" data-view="nurse-okan" aria-label="ナースおかん">
         <div id="nurseOkanMount"></div>
       </section>
@@ -291,8 +409,8 @@
 
       <section id="kazOsView" class="app-view" data-view="kaz-os" aria-label="やること・確認" hidden>
         <div class="kaz-heading"><h1 id="kazOsTitle">Kaz OS</h1><a id="kazOsDevelopmentMetricsLink" class="kaz-metrics-link" href="#kaz-os/v3/metrics" aria-label="開発実績" title="開発実績" hidden><svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M4 19h16M6.5 15V9.5M12 15V5M17.5 15v-3.5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg></a></div>
-        <nav id="kazOsNav" class="kp-nav" aria-label="Kaz OS"><a href="#kaz-os/today" data-kaz-page="today">TODAY</a><a href="#kaz-os/work" data-kaz-page="work">WORK</a><a href="#kaz-os/projects" data-kaz-page="projects">PROJECTS</a><a href="#kaz-os/capa" data-kaz-page="capa">CAPA</a><a href="#kaz-os/context" data-kaz-page="context">CONTEXT</a></nav>
-        <a id="kazOsV3PreviewLink" href="#kaz-os/v3" hidden>V3 SNAPSHOT preview</a>
+        <nav id="kazOsNav" class="kp-nav" aria-label="Kaz OS"><a href="#kaz-os/today" data-kaz-page="today">今日</a><a href="#kaz-os/work" data-kaz-page="work">やること</a><a href="#kaz-os/projects" data-kaz-page="projects">プロジェクト</a><a href="#kaz-os/capa" data-kaz-page="capa">再発防止</a><a href="#kaz-os/context" data-kaz-page="context">記憶</a></nav>
+        <a id="kazOsV3PreviewLink" href="#kaz-os/v3" hidden>試験表示</a>
         <div id="kazPersonalContent" aria-live="polite"></div>
       </section>
 
@@ -454,6 +572,7 @@
         </details>
 
         <p id="detailCalendarStatus" class="detail-calendar-status is-hidden"></p>
+        <button id="inboxShareShopping" class="secondary-button" type="button" hidden>家族の買い物リストへ</button>
 
         <section id="detailFollowup" class="followup-panel is-hidden" aria-live="polite">
           <p class="followup-label">&#30906;&#35469;&#12375;&#12383;&#12356;&#12371;&#12392;</p>
@@ -505,29 +624,41 @@
       <div id="familyInboxReviewCandidates" class="family-inbox-review-candidates"></div>
     </dialog>
 
-    <script src="./build.js?v=v20261103-autonomous-owner-review-v1" defer></script>
-    <script src="./features/navigation/config.js?v=v20260925-navigation-final-v8" defer></script>
+    <script src="./build.js?v=v20261224-daily-study-v2" defer></script>
+    <script src="./features/navigation/config.js?v=v20261209-kaz-work-quarantine-v1" defer></script>
+    <script src="./features/notifications/config.js?v=v20261224-daily-study-v2" defer></script>
+    <script src="./features/notifications/page.js?v=v20261224-daily-study-v2" defer></script>
     <script src="./features/transport/diagnostics.js?v=v20260925-dynamic-daily-planning-v2" defer></script>
-    <script src="./features/transport/read-v2-config.js?v=v20261103-autonomous-owner-review-v1" defer></script>
-    <script src="./features/kaz-os/autonomous-work.js?v=v20261103-autonomous-owner-review-v1" defer></script>
-    <script src="./features/kaz-os/time-fit.js?v=v20261103-autonomous-owner-review-v1" defer></script>
-    <script src="./features/transport/read-v2.js?v=v20261103-autonomous-owner-review-v1" defer></script>
+    <script src="./features/transport/read-v2-config.js?v=v20261224-daily-study-v2" defer></script>
+    <script src="./features/kaz-os/overview.js?v=v20261224-daily-study-v2" defer></script>
+    <script src="./features/kaz-os/autonomous-work.js?v=v20261224-daily-study-v2" defer></script>
+    <script src="./features/kaz-os/time-fit.js?v=v20261105-autonomous-history-v1" defer></script>
+    <script src="./features/transport/read-v2.js?v=v20261224-daily-study-v2" defer></script>
     <script src="./features/auth/firebase-auth.js?v=v20260925-phase2-today-selection-contract-v1" defer></script>
     <script src="./features/auth/firebase-auth-runtime.js?v=v20260925-phase2-today-selection-contract-v1" defer></script>
     <script src="./features/nurse-okan/health-routine.js?v=v20260925-phase2-today-selection-contract-v1" defer></script>
-    <script src="./app.js?v=v20261103-autonomous-owner-review-v1" defer></script>
-    <script src="./features/family-schedules/page.js?v=v20261101-work-time-fit-v3" defer></script>
+    <script src="./features/kaz-os/location-history.js?v=v20261107-location-history-page" defer></script>
+    <script src="./features/match-videos/media.js?v=v20261124-match-videos-load-v2" defer></script>
+    <script src="./features/match-videos/page.js?v=v20261224-daily-study-v2" defer></script>
+    <script src="./features/match-videos/integration.js?v=v20261224-daily-study-v2" defer></script>
+    <script src="./app.js?v=v20261224-daily-study-v2" defer></script>
+    <script src="./features/study/page.js?v=v20261224-daily-study-v2" defer></script>
+    <script src="./features/family-health/page.js?v=v20261224-daily-study-v2" defer></script>
+    <script src="./features/daily-study/page.js?v=v20261224-daily-study-v2" defer></script>
+    <script src="./features/shopping/supermarket-poc.js?v=v20261120-supermarket-shopping-v1" defer></script>
+    <script src="./features/shopping/page.js?v=v20261120-supermarket-shopping-v1" defer></script>
+    <script src="./features/family-schedules/page.js?v=v20261106-family-schedule-refresh-v1" defer></script>
     <script src="./features/nurse-okan/nurse-okan.js?v=v20260925-navigation-final-v8" defer></script>
     <script src="./features/popio-health/popio-health.js?v=v20260925-phase2-today-selection-contract-v1" defer></script>
-    <script src="./features/bus/config.js?v=v20260930-kazu-through-service-v2" defer></script>
+    <script src="./features/bus/config.js?v=v20260930-commute-through-service-v2" defer></script>
     <script src="./features/bus/bus.js?v=v20260929-rail-train-paging-v1" defer></script>
-    <script src="./features/bus/journey.js?v=v20260929-rail-train-paging-v1" defer></script>
-    <script src="./features/bus/hub.js?v=v20260929-seibu-location-v1" defer></script>
-    <script src="./features/bus/home-route.js?v=v20261012-bus-home-route-unknown-arrival-v1" defer></script>
-    <script src="./features/kaz-os/inbox.js?v=v20260930-inbox-direct-v2-cutover-v1" defer></script>
-    <script src="./features/kaz-os/personal.js?v=v20261023-paluru-ui-finish-v2" defer></script>
-    <script src="./features/kaz-os/v3-component-data.js?v=v20261017-kaz-project-work-progress-v1" defer></script>
-    <script src="./features/kaz-os/navigation.js?v=v20261103-autonomous-owner-review-v1" defer></script>
+    <script src="./features/bus/journey.js?v=v20261106-bus-schedule-refresh-v1" defer></script>
+    <script src="./features/bus/hub.js?v=v20261106-bus-approach-scope-v1" defer></script>
+    <script src="./features/bus/home-route.js?v=v20261124-match-videos-load-v2" defer></script>
+    <script src="./features/kaz-os/inbox.js?v=v20261224-daily-study-v2" defer></script>
+    <script src="./features/kaz-os/personal.js?v=v20261224-daily-study-v2" defer></script>
+    <script src="./features/kaz-os/v3-component-data.js?v=v20261209-kaz-work-quarantine-v1" defer></script>
+    <script src="./features/kaz-os/navigation.js?v=v20261224-daily-study-v2" defer></script>
   </body>
 </html>
 

@@ -283,7 +283,7 @@ let originalEditDueDate = "";
 let shoppingTimingTouched = false;
 
 function rememberViewForControllerChange_() {
-  if (activeView !== "nurse-okan") return;
+  if (!["nurse-okan", "settings"].includes(activeView)) return;
   try {
     sessionStorage.setItem(CONTROLLER_CHANGE_VIEW_STORAGE_KEY, activeView);
   } catch (_) {}
@@ -293,7 +293,7 @@ function consumeViewAfterControllerChange_() {
   try {
     const viewName = String(sessionStorage.getItem(CONTROLLER_CHANGE_VIEW_STORAGE_KEY) || "");
     sessionStorage.removeItem(CONTROLLER_CHANGE_VIEW_STORAGE_KEY);
-    return viewName === "nurse-okan" && isViewAllowed_(viewName) ? viewName : "";
+    return ["nurse-okan", "settings"].includes(viewName) && isViewAllowed_(viewName) ? viewName : "";
   } catch (_) {
     return "";
   }
@@ -317,6 +317,8 @@ const homeIntentConfirmSwitch = document.querySelector("#homeIntentConfirmSwitch
 const homeIntentConfirmKeep = document.querySelector("#homeIntentConfirmKeep");
 const homeIntentConfirmCancel = document.querySelector("#homeIntentConfirmCancel");
 const message = document.querySelector("#message");
+const homeShareShopping = document.querySelector("#homeShareShopping");
+const inboxShareShopping = document.querySelector("#inboxShareShopping");
 const splash = document.querySelector("#splash");
 const authLock = document.querySelector("#authLock");
 const authLockMessage = document.querySelector("#authLockMessage");
@@ -429,6 +431,8 @@ let homeAgentConversationContext = {};
 let pendingHomeAgentActionCandidate = null;
 let pendingHomeAgentRetry = null;
 let pendingHomeInputIntentConfirmation = null;
+let pendingHomeShopping = null;
+let homeShoppingDraft = null;
 let activeMembershipContext = null;
 let healthTaskCache = null;
 
@@ -541,7 +545,22 @@ if ("serviceWorker" in navigator) {
         });
         logServiceWorkerState(registration);
         updateServiceWorker(registration);
-        registration.update();
+        let lastUpdateCheck = 0;
+        const checkForAppUpdate = () => {
+          const now = Date.now();
+          if (now - lastUpdateCheck < 60_000) return;
+          lastUpdateCheck = now;
+          void registration.update().catch((error) => {
+            recordServiceWorkerDiagnostic_("service_worker.update", "UPDATE_CHECK_FAILED", "unresolved", error);
+          });
+        };
+        checkForAppUpdate();
+        document.addEventListener("paruru:settings-opened", checkForAppUpdate);
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible" && ["family-schedules", "settings", "location-history"].includes(activeView)) {
+            checkForAppUpdate();
+          }
+        });
       })
       .catch((error) => {
         recordServiceWorkerDiagnostic_("service_worker.register", "REGISTRATION_FAILED", "unresolved", error);
@@ -805,7 +824,12 @@ function showAuthenticationState(message, state = "locked") {
     try { globalThis.PALURUBus?.setActive(false); } catch { /* Bus lifecycle must not block authentication. */ }
     try { globalThis.PALURUBusHub?.setActive(false); } catch { /* Hub lifecycle must not block authentication. */ }
     try { globalThis.PALURUBusHomeRoute?.setActive(false); } catch { /* Route decision must not block authentication. */ }
+    globalThis.PALURUNotifications?.setSession(null);
     activeMembershipContext = null;
+    pendingHomeShopping = null;
+    homeShoppingDraft = null;
+    if (homeShareShopping) homeShareShopping.hidden = true;
+    if (pendingHomeInputIntentConfirmation?.shopping) hideHomeInputIntentConfirmation();
     inboxItems = [];
     familyInboxReviews = [];
     activeFamilyInboxReview = null;
@@ -813,7 +837,7 @@ function showAuthenticationState(message, state = "locked") {
     homeAgentConversationContext = {};
     notificationCandidatesState = { lastFetchedAt: 0, inFlight: null, items: [], totalCount: 0, includeTomorrow: false, warnings: [] };
     try { sessionStorage.removeItem(AGENT_CHAT_SESSION_STORAGE_KEY); } catch (_) {}
-    if (typeof CustomEvent === "function" && typeof document.dispatchEvent === "function") document.dispatchEvent(new CustomEvent("kaz-os:locked", { detail: {} }));
+    if (typeof CustomEvent === "function" && typeof document.dispatchEvent === "function") document.dispatchEvent(new CustomEvent("kaz-os:locked", { detail: { state } }));
     if (typeof pendingHomeAgentActionCandidate !== "undefined") pendingHomeAgentActionCandidate = null;
   }
   splash?.classList.remove("is-hidden");
@@ -881,7 +905,8 @@ function handleFirebaseAuthenticationState_(value) {
     return;
   }
   if (state === "signed_out") {
-    showAuthenticationState("Googleで続けてください。", "signed_out");
+    showAuthenticationState(globalThis.PALURUNotifications?.isLaunchTarget()
+      ? "通知を見るにはログインしてください。" : "Googleで続けてください。", "signed_out");
     return;
   }
   if (state === "registration_required") {
@@ -1053,6 +1078,9 @@ const activateMembershipContext_ = function(membershipContext) {
   if (authAdminLinkingSection) authAdminLinkingSection.hidden = membershipContext.role !== "admin";
   applyAllowedViews_();
   applyMembershipCapabilityVisibility_();
+  globalThis.PALURUNotifications?.setSession(isViewAllowed_("notifications")
+    ? () => appAuthenticationState === "active_member" ? firebaseAuthService?.getAuthEnvelope(false) : null
+    : null);
   document.dispatchEvent(new CustomEvent("paruru:authenticated", {
     detail: {
       context: {
@@ -1069,6 +1097,9 @@ const activateMembershipContext_ = function(membershipContext) {
       kazOsCapaApi: callAuthenticatedKazOsCapa_,
       kazOsTodayApi: callAuthenticatedKazOsToday_,
       kazOsInboxApi: callAuthenticatedKazOsInbox_,
+      getLocationHistoryAuth: () => appAuthenticationState === "active_member"
+        && activeMembershipContext?.role === "admin"
+        ? firebaseAuthService.getAuthEnvelope(false) : null,
       kazOsV3DashboardApi: callAuthenticatedKazOsV3Dashboard_,
       kazOsV3InboxApi: callAuthenticatedKazOsV3Inbox_,
       kazOsDevelopmentMetricsApi: callAuthenticatedKazOsDevelopmentMetrics_,
@@ -1076,11 +1107,19 @@ const activateMembershipContext_ = function(membershipContext) {
       kazOsAiEngineApi: callAuthenticatedKazOsAiEngine_,
       kazOsAiObservationApi: callAuthenticatedKazOsAiObservation_,
       kazOsAiProgressStatusApi: callAuthenticatedKazOsAiProgressStatus_,
+      kazOsOverviewApi: callAuthenticatedKazOsOverview_,
       kazOsAutonomousWorkApi: callAuthenticatedKazOsAutonomousWork_,
       kazOsAutonomousReviewApi: callAuthenticatedKazOsAutonomousReview_,
       kazOsInboxAnswerApi: callAuthenticatedKazOsInboxAnswer_,
       healthApi: callAuthenticatedHealth_,
       familyScheduleApi: callAuthenticatedFamilySchedule_,
+      matchVideosApi: callAuthenticatedMatchVideos_,
+      matchVideoLinkApi: callAuthenticatedMatchVideoLink_,
+      matchVideoThumbnailApi: callAuthenticatedMatchVideoThumbnail_,
+      studySapuriApi: callAuthenticatedStudySapuri_,
+      familyHealthApi: callAuthenticatedFamilyHealth_,
+      dailyStudyApi: callAuthenticatedDailyStudy_,
+      shoppingApi: callAuthenticatedShopping_,
       nurseOkanCommentApi: callNurseOkanComment_,
       petHealthApi: callAuthenticatedPetHealth_,
       petHealthDashboardCache: petHealthDashboardCacheFacade_(),
@@ -1092,6 +1131,13 @@ const activateMembershipContext_ = function(membershipContext) {
   if ((globalThis.location?.hash === "#family-schedules"
       || new URLSearchParams(globalThis.location?.search || "").get("familyScheduleSignage") === "1")
       && isViewAllowed_("family-schedules")) activeView = "family-schedules";
+  if (globalThis.location?.hash === "#match-videos" && isViewAllowed_("match-videos")) activeView = "match-videos";
+  if (globalThis.location?.hash === "#study-sapuri" && isViewAllowed_("study-sapuri")) activeView = "study-sapuri";
+  if (globalThis.location?.hash === "#family-health" && isViewAllowed_("family-health")) activeView = "family-health";
+  if (globalThis.location?.hash === "#daily-study" && isViewAllowed_("daily-study")) activeView = "daily-study";
+  if (globalThis.location?.hash === "#shopping" && isViewAllowed_("shopping")) activeView = "shopping";
+  if (globalThis.location?.hash === "#location-history" && isViewAllowed_("location-history")) activeView = "location-history";
+  if (globalThis.PALURUNotifications?.isLaunchTarget() && isViewAllowed_("notifications")) activeView = "notifications";
   const initialViewLoad = switchView(activeView);
   void scheduleAuthenticatedBackgroundReads_(membershipContext, initialViewLoad);
   return initialViewLoad;
@@ -1164,6 +1210,8 @@ priorityInputs.forEach((input) => {
 });
 
 memoInput.addEventListener("input", () => {
+  homeShoppingDraft = null;
+  if (homeShareShopping) homeShareShopping.hidden = true;
   if (pendingHomeInputIntentConfirmation) {
     hideHomeInputIntentConfirmation();
   }
@@ -1186,10 +1234,42 @@ saveToPaluruButton.addEventListener("click", async () => {
   await submitHomeInput("register");
 });
 
+homeShareShopping?.addEventListener("click", () => openShoppingDraft(homeShoppingDraft));
+inboxShareShopping?.addEventListener("click", () => {
+  if (normalizeType(editType.value) !== "shopping") return;
+  const draft = { title: editTitle.value, dueDate: buildEditUpdatePayload({dueDate: originalEditDueDate}).dueDate };
+  if (!draft.title.trim() || !isViewAllowed_("shopping")) return;
+  detailDialog.close();
+  return openShoppingDraft(draft);
+});
+
+async function openShoppingDraft(item) {
+  if (!item || !isViewAllowed_("shopping")) return;
+  const name = String(item.title || "").trim();
+  if (!name || Array.from(name).length > 60) return;
+  const input = document.querySelector('#shoppingAdd input[name="name"]');
+  const due = document.querySelector('#shoppingAdd input[name="due_date"]');
+  if (!input || !due) return;
+  const member = activeMembershipContext?.memberUserId;
+  await switchView("shopping");
+  if (member !== activeMembershipContext?.memberUserId || !isViewAllowed_("shopping")) return;
+  document.querySelector("#shoppingAdd").reset();
+  input.value = name;
+  due.value = normalizeDateInputValue(item.dueDate);
+  const details = due.closest("details");
+  if (details) details.open = Boolean(due.value);
+  input.focus();
+}
+
 homeIntentConfirmSwitch.addEventListener("click", async () => {
   const pending = pendingHomeInputIntentConfirmation;
   if (!pending) return;
   hideHomeInputIntentConfirmation();
+  if (pending.shopping) {
+    if (pending.shopping.items.length) await submitHomeShopping(pending.memo, pending.shopping);
+    else memoInput.focus();
+    return;
+  }
   await submitHomeInput(pending.suggestedRoute, { memo: pending.memo, intentConfirmed: true });
 });
 
@@ -1197,6 +1277,10 @@ homeIntentConfirmKeep.addEventListener("click", async () => {
   const pending = pendingHomeInputIntentConfirmation;
   if (!pending) return;
   hideHomeInputIntentConfirmation();
+  if (pending.shopping?.remainder) {
+    memoInput.focus();
+    return;
+  }
   await submitHomeInput(pending.selectedRoute, { memo: pending.memo, intentConfirmed: true });
 });
 
@@ -1219,6 +1303,23 @@ async function submitHomeInput(route, options = {}) {
   }
 
   const selectedRoute = route === "register" ? "register" : "consult";
+  if (selectedRoute === "register" && !options.intentConfirmed) {
+    const previous = pendingHomeShopping;
+    if (previous?.legacyUnconfirmed && previous.member === activeMembershipContext?.memberUserId &&
+        (memo === previous.memo || memo === previous.plan.remainder)) {
+      showMessage("買い物は登録済みや。残りは保存結果を確認できんかったから、受信箱を確認してな。", "error");
+      return;
+    }
+    const shopping = planHomeShopping(memo);
+    if (shopping) {
+      if (shopping.confirm && !(previous?.memo === memo && previous?.member === activeMembershipContext?.memberUserId)) {
+        renderHomeInputIntentConfirmation({ memo, selectedRoute, suggestedRoute: "register", shopping });
+      } else if (shopping.items.length) {
+        await submitHomeShopping(memo, shopping);
+      }
+      return;
+    }
+  }
   if (!options.intentConfirmed) {
     const intent = classifyHomeInputIntent(memo);
     const suggestedRoute = getSuggestedHomeInputRoute(intent);
@@ -1241,6 +1342,96 @@ function classifyHomeInputIntent(memo) {
   if (isCalendarWriteRequest(value) || isRegisterLikelyHomeInput(value)) return HOME_INPUT_INTENTS.REGISTER_LIKELY;
   if (isConsultLikelyHomeInput(value)) return HOME_INPUT_INTENTS.CONSULT_LIKELY;
   return HOME_INPUT_INTENTS.AMBIGUOUS;
+}
+
+function parseHomeShoppingAddition(text) {
+  const value = text.normalize("NFKC").trim();
+  const explicit = /^買い物リスト(?:に|へ)\s*(.+?)(?:を)?(?:追加(?:して)?|入れて|入れといて|登録(?:して)?)$/.exec(value);
+  const request = /^(.+?)(?:を)?(?:買って(?:きて|おいて)?(?:ください)?|買っといて|買う)$/.exec(value);
+  const match = explicit || request;
+  if (!match || /[?？「」『』]|(?:と言|って言|かも|なら|らしい|不要|予定|タスク|メモ|リマインダー|カレンダー|登録|追加|買って|今日|明日|までに|帰りに|ついでに)/.test(match[1])) return null;
+  const names = match[1].split(/[、,・]|(?<=[ァ-ヶ一-龯a-z0-9])と(?=[ァ-ヶ一-龯a-z0-9])/i);
+  const items = names.map(part => {
+    const trimmed = part.trim();
+    const amount = /^(.+?)\s*(\d+)\s*(個|本|パック|袋|枚|箱|斤|束|缶|玉|kg|g|ml|l)$/i.exec(trimmed);
+    return { name: amount ? amount[1].trim() : trimmed, quantity: amount ? Number(amount[2]) : 1, unit: amount?.[3] || "" };
+  });
+  if (items.length > 8 || items.some(item => !/^[\p{L}\p{N}ー々 .%+()-]{1,60}$/u.test(item.name) ||
+      /^(?:これ|それ|あれ|何か|もの|全部)$/.test(item.name) || item.quantity < 1 || item.quantity > 999)) return null;
+  return { items, confirm: !explicit && value.endsWith("買う") };
+}
+
+function planHomeShopping(memo) {
+  if (/[「」『』]/.test(memo)) return null;
+  const clauses = memo.trim().replace(/[。！!]+$/, "").split(/[。；;\n]+|(?<=買って|買っといて|買ってきて|買っておいて|買ってください|追加|登録)[、,，]/u);
+  const items = [];
+  const rest = [];
+  let confirm = false;
+  for (const part of clauses.map(value => value.trim()).filter(Boolean)) {
+    const shopping = parseHomeShoppingAddition(part);
+    if (shopping) {
+      items.push(...shopping.items);
+      confirm ||= shopping.confirm;
+    } else {
+      rest.push(part);
+    }
+  }
+  if (items.length && items.length <= 8 && rest.every(part => classifyHomeInputIntent(part) === HOME_INPUT_INTENTS.REGISTER_LIKELY &&
+      !/買い物リスト|買って|買っといて|買う/.test(part))) {
+    return { items, remainder: rest.join("。"), confirm: confirm || rest.length > 0 };
+  }
+  if (items.length || /^買い物リスト(?:に|へ)|(?:買って(?:きて|おいて)?(?:ください)?|買っといて|買う)[？?。！!]*$/.test(memo)) {
+    return { items: [], remainder: items.length || clauses.length > 1 ? memo : "", confirm: true };
+  }
+  return null;
+}
+
+async function submitHomeShopping(memo, plan) {
+  if (isSubmitting) return;
+  const member = activeMembershipContext?.memberUserId;
+  if (!member || !isViewAllowed_("shopping")) {
+    showMessage("家族の買い物リストに登録できるアカウントで開いてな。", "error");
+    return;
+  }
+  if (pendingHomeShopping?.memo !== memo || pendingHomeShopping?.member !== member) {
+    pendingHomeShopping = { memo, plan, member, requestId: createUuid(), startedAt: Date.now() };
+  }
+  const pending = pendingHomeShopping;
+  if (Date.now() - pending.startedAt >= 47 * 60 * 60 * 1000) {
+    showMessage("前回の結果を買い物リストで確認してな。", "error");
+    return;
+  }
+  setSending(true, "買い物リストに登録中…", "save");
+  memoInput.readOnly = true;
+  let shoppingMessage;
+  try {
+    const result = await callAuthenticatedShopping_({ action: "add", items: plan.items }, pending.requestId);
+    if (!Array.isArray(result?.items) || !Number.isInteger(result.changed) || !Number.isInteger(result.duplicates)) throw new Error("SHOPPING_INVALID_RESPONSE");
+    shoppingMessage = `買い物リストに${result.changed}件登録したで。` + (result.duplicates ? ` 登録済み${result.duplicates}件の数量はそのままや。` : "");
+  } catch (error) {
+    showMessage("買い物リストへの登録結果を確認できんかった。入力を残したで。", "error");
+    return;
+  } finally {
+    memoInput.readOnly = false;
+    setSending(false);
+  }
+  if (pendingHomeShopping !== pending || activeMembershipContext?.memberUserId !== member || !isViewAllowed_("shopping")) return;
+  if (!plan.remainder) {
+    pendingHomeShopping = null;
+    memoInput.value = "";
+    showMessage(shoppingMessage, "success");
+    return;
+  }
+  // Leave only the legacy portion in the composer before invoking its existing save.
+  // Its API has no replay key, so an unconfirmed response must not be retried here.
+  memoInput.value = plan.remainder;
+  pending.legacyUnconfirmed = true;
+  if (await savePaluruMemo(plan.remainder)) {
+    pendingHomeShopping = null;
+    showMessage(`${shoppingMessage} ${message.textContent}`, "success");
+  } else {
+    showMessage(`${shoppingMessage} 残りは保存結果を確認できんかったから、受信箱を確認してな。`, "error");
+  }
 }
 
 function isRegisterLikelyHomeInput(value) {
@@ -1274,7 +1465,20 @@ function renderHomeInputIntentConfirmation(options) {
     memo: String(options?.memo || ""),
     selectedRoute,
     suggestedRoute,
+    shopping: options?.shopping,
   };
+  const shopping = options?.shopping;
+  if (shopping) {
+    const products = shopping.items.map(item => item.name + (item.unit || item.quantity > 1 ? ` ${item.quantity}${item.unit}` : "")).join("、");
+    homeIntentConfirmMessage.textContent = shopping.items.length
+      ? `家族の買い物リストに「${products}」を登録する？${shopping.remainder ? ` 残りは今までの登録先へ「${shopping.remainder}」を送るで。` : ""}`
+      : "買い物リストに入れる商品を特定できんかった。商品名とほかの登録内容を分けて書いてな。";
+    homeIntentConfirmSwitch.textContent = shopping.items.length ? (shopping.remainder ? "分けて登録する" : "買い物リストへ登録") : "入力を見直す";
+    homeIntentConfirmKeep.textContent = shopping.remainder ? "登録せず戻る" : "いつもの登録先へ";
+    homeIntentConfirm.classList.remove("is-hidden");
+    revealPanelIfNeeded(homeIntentConfirm);
+    return;
+  }
   const isRegisterSuggestion = suggestedRoute === "register";
   homeIntentConfirmMessage.textContent = isRegisterSuggestion
     ? "登録する内容っぽいで。予定やタスクとして登録する？"
@@ -1378,8 +1582,10 @@ async function savePaluruMemo(memoOverride = "") {
   setParuruState("sending");
   showMessage(PARURU_STATES.sending.line, "");
 
+  let saved = false;
   try {
     const result = await saveMemo(payload);
+    saved = true;
     form.reset();
     categoryInput.value = "";
     resetExplicitSelectionState();
@@ -1393,6 +1599,7 @@ async function savePaluruMemo(memoOverride = "") {
   } finally {
     setSending(false);
   }
+  return saved;
 }
 
 navItems.forEach((item) => {
@@ -1776,8 +1983,11 @@ async function switchView(viewName) {
   const resolvedView = normalizeAllowedView_(viewName);
   if (!resolvedView) return;
   activeView = resolvedView;
-  if (resolvedView === "family-schedules" || globalThis.location?.hash === "#family-schedules") {
-    const hash = resolvedView === "family-schedules" ? "#family-schedules" : "";
+  globalThis.PALURUNotifications?.setActive(resolvedView === "notifications");
+  if (resolvedView !== "match-videos") document.dispatchEvent(new CustomEvent("match-videos:closed"));
+  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "family-health", "daily-study", "notifications"];
+  if (standaloneHashes.includes(resolvedView) || standaloneHashes.includes(globalThis.location?.hash?.slice(1))) {
+    const hash = standaloneHashes.includes(resolvedView) ? "#" + resolvedView : "";
     globalThis.history?.replaceState?.(globalThis.history?.state ?? null, "", `${globalThis.location?.pathname || ""}${globalThis.location?.search || ""}${hash}`);
   }
   if (resolvedView !== "kaz-os" && /^#kaz-os(?:\/|$)/.test(String(globalThis.location?.hash || ""))) {
@@ -1798,9 +2008,56 @@ async function switchView(viewName) {
     : resolvedView);
   showMessage("", "");
 
+  if (resolvedView === "notifications") {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    return;
+  }
+  if (resolvedView === "settings" && typeof CustomEvent === "function") {
+    document.dispatchEvent(new CustomEvent("paruru:settings-opened"));
+  }
+  if (resolvedView === "location-history" && typeof CustomEvent === "function") {
+    document.dispatchEvent(new CustomEvent("paruru:location-history-opened"));
+    window.scrollTo({top: 0, behavior: "instant"});
+    return;
+  }
+  if (resolvedView === "match-videos") {
+    const pending = [];
+    document.dispatchEvent(new CustomEvent("match-videos:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
+    await Promise.allSettled(pending);
+    window.scrollTo({top:0,behavior:"instant"});
+    return;
+  }
+  if (resolvedView === "study-sapuri") {
+    const pending = [];
+    document.dispatchEvent(new CustomEvent("study-sapuri:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
+    await Promise.allSettled(pending);
+    window.scrollTo({top:0,behavior:"instant"});
+    return;
+  }
+  if (resolvedView === "daily-study") {
+    const pending = [];
+    document.dispatchEvent(new CustomEvent("daily-study:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
+    await Promise.allSettled(pending);
+    window.scrollTo({top:0,behavior:"instant"});
+    return;
+  }
+  if (resolvedView === "family-health") {
+    const pending = [];
+    document.dispatchEvent(new CustomEvent("family-health:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
+    await Promise.allSettled(pending);
+    window.scrollTo({top:0,behavior:"instant"});
+    return;
+  }
   if (resolvedView === "family-schedules") {
     const pending = [];
     document.dispatchEvent(new CustomEvent("family-schedules:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
+    await Promise.allSettled(pending);
+    window.scrollTo({top:0,behavior:"instant"});
+    return;
+  }
+  if (resolvedView === "shopping") {
+    const pending = [];
+    document.dispatchEvent(new CustomEvent("shopping:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
     await Promise.allSettled(pending);
     window.scrollTo({top:0,behavior:"instant"});
     return;
@@ -2418,6 +2675,9 @@ async function postAuthenticatedApi_(payload, options = {}) {
   const request = Object.assign({}, source);
   ["auth", "deviceId", "pairingToken", "memberUserId", "userId", "userDisplayName", "calendarSuffix", "role", "capabilities", "homeId", "_authenticatedActor"].forEach((key) => delete request[key]);
   request.auth = await firebaseAuthService.getAuthEnvelope(false);
+  if (options.signal?.aborted) throw Object.assign(new Error("REQUEST_ABORTED"), {name:"AbortError"});
+  // Optional metadata-only instrumentation; never pass credentials to the hook.
+  try { if (typeof options.onRequestStart === "function") options.onRequestStart(); } catch (_) {}
   return fetch(GAS_WEB_APP_URL, {
     method: "POST",
     cache: "no-store",
@@ -3652,6 +3912,7 @@ function updateEditFormVisibility() {
   const type = normalizeType(editType.value);
   const isShopping = type === "shopping";
   const isTask = type === "task";
+  if (inboxShareShopping) inboxShareShopping.hidden = !(isShopping && isViewAllowed_("shopping"));
   editShoppingPanel.hidden = !isShopping;
   editDuePanel.hidden = !(isTask || (isShopping && editShoppingTiming.value === "custom"));
   editDueDateField.hidden = !(isTask || (isShopping && editShoppingTiming.value === "custom"));
@@ -3783,6 +4044,8 @@ function isElementMostlyVisible(element) {
 
 function showSuccessResult(result) {
   const item = result?.item;
+  homeShoppingDraft = item && normalizeType(item.type) === "shopping" && isViewAllowed_("shopping") ? item : null;
+  if (homeShareShopping) homeShareShopping.hidden = !homeShoppingDraft;
   const followupQuestion = item?.followupQuestion;
   setParuruState("success", { showStatus: true });
 
@@ -5359,10 +5622,17 @@ function saveUserProfileFromForm() {
 }
 
 function isViewAllowed_(viewName) {
+  if (viewName === "notifications") return isViewAllowed_("home");
+  if (viewName === "location-history") return activeMembershipContext?.role === "admin" && isViewAllowed_("settings");
   // A read-only child of the existing Home permission, with the same API roles.
-  if (viewName === "family-schedules") return isViewAllowed_("home")
+  if (viewName === "family-schedules" || viewName === "shopping" || viewName === "match-videos" || viewName === "family-health") return isViewAllowed_("home")
     && ["admin", "guardian", "self_record"].includes(activeMembershipContext?.role);
   if (viewName === "kaz-os" && activeMembershipContext?.role !== "admin") return false;
+  // One learner and the administrator; the server decides again on every request.
+  if (viewName === "daily-study") return isViewAllowed_("home") && (activeMembershipContext?.role === "admin"
+    || (activeMembershipContext?.role === "self_record" && activeMembershipContext?.memberUserId === "second_son"));
+  // Child study data: the server additionally requires the canonical Home.
+  if (viewName === "study-sapuri") return activeMembershipContext?.role === "admin" && isViewAllowed_("home");
   return appAuthenticationState === "active_member"
     && Array.isArray(activeMembershipContext?.allowedViews)
     && activeMembershipContext.allowedViews.includes(String(viewName || ""));
@@ -5390,7 +5660,8 @@ function normalizeAllowedView_(viewName) {
 function applyAllowedViews_() {
   getViewNavigationItems_().forEach((item) => {
     const allowed = isViewAllowed_(item.dataset.visibilityView || item.dataset.targetView)
-      && (!item.dataset.requiredCapability || hasMembershipCapability_(item.dataset.requiredCapability));
+      && (!item.dataset.requiredCapability || hasMembershipCapability_(item.dataset.requiredCapability))
+      && (!item.dataset.requiredRole || item.dataset.requiredRole === activeMembershipContext?.role);
     item.hidden = !allowed;
     item.setAttribute("aria-hidden", String(!allowed));
   });
@@ -5460,8 +5731,244 @@ async function callDirectKazOsRead_(kind, requestId) {
   if (kind === "developmentMetrics") return client.developmentMetrics();
   if (kind === "context") return client.context();
   if (kind === "aiEngine") return client.aiEngine();
+  if (kind === "overview") return client.overview();
   if (kind === 'autonomousWork') return client.autonomousWork();
   throw createHomeControlError("DIRECT_READ_ROUTE_INVALID");
+}
+
+async function callAuthenticatedShopping_(operation, requestId) {
+  if (!isViewAllowed_("shopping") || !firebaseAuthService) throw createHomeControlError("FORBIDDEN");
+  const auth = await firebaseAuthService.getAuthEnvelope(false);
+  if (!auth?.idToken || !isViewAllowed_("shopping")) throw createHomeControlError("FORBIDDEN");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 18000);
+  try {
+    const response = await fetch(globalThis.PALURU_READ_TRANSPORT_V2_CONFIG.v3BaseUrl + "/v2/family/shopping", {
+      method: "POST", cache: "no-store", redirect: "error", signal: controller.signal,
+      headers: { Authorization: "Bearer " + auth.idToken, "Content-Type": "application/json", "X-Paluru-Request-Id": crypto.randomUUID() },
+      body: JSON.stringify({ operation, ...(requestId ? { request_id: requestId } : {}) }),
+    });
+    const body = await response.json();
+    if (!response.ok) throw createHomeControlError(body?.error?.code || "SHOPPING_UNAVAILABLE");
+    return body;
+  } finally { clearTimeout(timer); }
+}
+
+// Same authenticated POST/no-store boundary as the existing Home reads.
+// The server must authorize the collection and reauthorize each opaque video id.
+function requireMatchVideoAccess_() {
+  if (appAuthenticationState !== "active_member") throw createHomeControlError("UNAUTHENTICATED");
+  if (!isViewAllowed_("match-videos")) throw createHomeControlError("FORBIDDEN");
+}
+function matchVideoFilterMaps_(filters, total) {
+  const invalid = () => { throw createHomeControlError("MATCH_VIDEOS_INVALID_RESPONSE"); };
+  if (!filters || !Array.isArray(filters.tournaments) || !Array.isArray(filters.matches)
+      || filters.tournaments.length > 1000 || filters.matches.length > 1000) invalid();
+  const tournaments = new Map(), matches = new Map();
+  for (const [rows, map, match] of [[filters.tournaments,tournaments,false],[filters.matches,matches,true]]) {
+    let sum = 0;
+    for (const row of rows) {
+      if (typeof row?.id !== "string" || !row.id || typeof row.label !== "string"
+          || !row.label || row.label.length > 200 || !Number.isInteger(row.count) || row.count < 1 || row.count > total) invalid();
+      const key = match ? JSON.stringify([row.tournamentId ?? null,row.id]) : row.id;
+      if (map.has(key)) invalid();
+      map.set(key, row); sum += row.count;
+    }
+    const missing = match ? filters.unassignedMatchCount : filters.unclassifiedTournamentCount;
+    if (!Number.isInteger(missing) || missing < 0 || sum + missing !== total) invalid();
+  }
+  return {tournaments,matches};
+}
+let matchVideoReadGeneration_ = 0;
+function recordMatchVideoReadDiagnostic_(metrics, error) {
+  if (metrics.generation !== matchVideoReadGeneration_) return;
+  if (typeof document === "undefined") return;
+  const view = document.querySelector('[data-view="match-videos"] .mv');
+  if (!view || view.dataset.state === "closed") return;
+  const code = String(error?.code || "");
+  const allowed = new Set(["UNAUTHENTICATED","FORBIDDEN","AUTHENTICATION_REQUIRED","MATCH_VIDEOS_TIMEOUT",
+    "MATCH_VIDEOS_INCOMPLETE","MATCH_VIDEOS_INVALID_RESPONSE","REVISION_CONFLICT","SERVICE_UNAVAILABLE","HOME_CONTROL_UNAVAILABLE"]);
+  if (error) metrics.failureCode = allowed.has(code) ? code : "READ_FAILED";
+  view.dataset.readStage = metrics.stage;
+  view.dataset.readMs = String(Math.max(0, Date.now() - metrics.startedAt));
+  view.dataset.readRequests = String(metrics.httpRequests);
+  view.dataset.readAttempts = String(metrics.attempts);
+  view.dataset.readCompleted = String(metrics.completed);
+  view.dataset.readError = metrics.failureCode || "";
+  view.dataset.readPages = JSON.stringify(metrics.pages.slice(-50));
+}
+
+function projectMatchVideoCatalog_(items, filters, total, direct) {
+  const invalid = () => { throw createHomeControlError("MATCH_VIDEOS_INVALID_RESPONSE"); };
+  if (!Array.isArray(items) || items.length !== total) invalid();
+  const maps = matchVideoFilterMaps_(filters, total), ids = new Set();
+  const tournamentCounts = new Map(), matchCounts = new Map();
+  let noTournament = 0, noMatch = 0;
+  const result = items.map(item => {
+    if (typeof item?.id !== "string" || !item.id || ids.has(item.id)) invalid();
+    const tournamentId = item.tournamentId ?? null, matchId = item.matchId ?? null;
+    const matchKey = JSON.stringify([tournamentId,matchId]);
+    const tournament = tournamentId === null ? null : maps.tournaments.get(tournamentId);
+    const match = matchId === null ? null : maps.matches.get(matchKey);
+    const classification = matchId !== null ? 'match_identified' : tournamentId !== null ? 'tournament_only' : 'unclassified';
+    if (item.classificationStatus !== classification
+        || tournamentId !== null && (!tournament || item.tournamentLabel !== tournament.label)
+        || matchId !== null && (!match || item.matchLabel !== match.label)
+        || tournamentId === null && item.tournamentLabel !== null
+        || matchId === null && item.matchLabel !== null) invalid();
+    ids.add(item.id);
+    if (tournament) tournamentCounts.set(tournamentId,(tournamentCounts.get(tournamentId)||0)+1); else noTournament++;
+    if (match) matchCounts.set(matchKey,(matchCounts.get(matchKey)||0)+1); else noMatch++;
+    const row = {id:item.id,tournamentId,tournamentLabel:tournament?.label ?? null,
+      matchId,matchLabel:match?.label ?? null,matchDate:item.playedOn || null,
+      postedAt:item.publishedOn || null,partLabel:item.title ?? null,classificationStatus:classification};
+    if (direct) {
+      const token = typeof item.watchUrl === "string" && /^https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})$/.exec(item.watchUrl);
+      if (!token || item.thumbnailUrl !== "https://i.ytimg.com/vi/" + token[1] + "/mqdefault.jpg") invalid();
+      row.watchUrl = item.watchUrl; row.thumbnailUrl = item.thumbnailUrl;
+      // Optional confirmed opponent reading from the private Sheet; anything else is dropped.
+      if (typeof item.opponentReading === "string" && /^[ぁ-ゖー]{1,40}$/.test(item.opponentReading)) row.opponentReading = item.opponentReading;
+    }
+    return row;
+  });
+  if (noTournament !== filters.unclassifiedTournamentCount || noMatch !== filters.unassignedMatchCount
+      || [...maps.tournaments].some(([key,row])=>tournamentCounts.get(key)!==row.count)
+      || [...maps.matches].some(([key,row])=>matchCounts.get(key)!==row.count)) invalid();
+  return result;
+}
+
+async function callAuthenticatedMatchVideos_() {
+  requireMatchVideoAccess_();
+  const metrics = {generation:++matchVideoReadGeneration_,startedAt:Date.now(),httpRequests:0,attempts:0,completed:0,pages:[],stage:"FIRST_PAGE"};
+  recordMatchVideoReadDiagnostic_(metrics);
+  let first, failure = null;
+  const readPage = async offset => {
+    if (Date.now()-metrics.startedAt > 90000) throw createHomeControlError("MATCH_VIDEOS_TIMEOUT");
+    const at=Date.now(),request={action:"listHandballMatchVideos",offset,limit:20};
+    if(first)request.catalogRevision=first.catalogRevision;
+    metrics.attempts++;
+    try {
+      const data=await callMatchVideoRead_(request,{timeoutMs:Math.max(1,Math.min(30000,90000-(Date.now()-metrics.startedAt))),
+        onRequestStart:()=>{metrics.httpRequests++;recordMatchVideoReadDiagnostic_(metrics);}});
+      if(!Array.isArray(data?.items)||data.items.length>20||!Number.isInteger(data.total)||data.total<0||data.total>1000
+          ||data.offset!==offset||data.limit!==20||typeof data.hasMore!=="boolean"||!/^hc_[a-f0-9]{32}$/.test(data.catalogRevision||"")
+          ||data.items.length!==Math.min(20,Math.max(0,data.total-offset))||data.hasMore!==(offset+data.items.length<data.total))
+        throw createHomeControlError("MATCH_VIDEOS_INVALID_RESPONSE");
+      if(first&&(data.total!==first.total||data.catalogRevision!==first.catalogRevision))throw createHomeControlError("REVISION_CONFLICT");
+      if(first&&JSON.stringify(data.filters)!==JSON.stringify(first.filters))throw createHomeControlError("MATCH_VIDEOS_INVALID_RESPONSE");
+      matchVideoFilterMaps_(data.filters,data.total);
+      metrics.completed++;metrics.pages.push({offset,elapsedMs:Date.now()-at,outcome:"success"});
+      recordMatchVideoReadDiagnostic_(metrics);return data;
+    }catch(error){metrics.pages.push({offset,elapsedMs:Date.now()-at,outcome:"failed"});throw error;}
+  };
+  try {
+    first=await readPage(0);
+    if(first.linkCatalog!==undefined){
+      const compact=first.linkCatalog;
+      if(compact?.format!=="family-links-1"||compact.total!==first.total||compact.catalogRevision!==first.catalogRevision)
+        throw createHomeControlError("MATCH_VIDEOS_INVALID_RESPONSE");
+      const items=projectMatchVideoCatalog_(compact.items,first.filters,first.total,true);
+      metrics.stage="COMPACT_COMPLETE";
+      return {items,diagnostics:{protocol:"family-links-1",requestCount:metrics.httpRequests}};
+    }
+    metrics.stage="LEGACY_PAGES";recordMatchVideoReadDiagnostic_(metrics);
+    const offsets=[];for(let offset=20;offset<first.total;offset+=20)offsets.push(offset);
+    const pages=[first];let cursor=0, stopped=false;
+    // Compatibility while v206 remains live: bounded two-request concurrency,
+    // no retry, unchanged revision/completeness validation and no partial success.
+    await Promise.all(Array.from({length:Math.min(2,offsets.length)},async()=>{
+      while(!stopped&&cursor<offsets.length){
+        const offset=offsets[cursor++];
+        try{pages.push(await readPage(offset));}catch(error){stopped=true;throw error;}
+      }
+    }));
+    pages.sort((a,b)=>a.offset-b.offset);
+    const items=projectMatchVideoCatalog_(pages.flatMap(p=>p.items),first.filters,first.total,false);
+    metrics.stage="LEGACY_COMPLETE";
+    return {items,diagnostics:{protocol:"legacy-pages",requestCount:metrics.httpRequests}};
+  }catch(error){failure=error;metrics.stage="FAILED";throw error;}
+  finally{recordMatchVideoReadDiagnostic_(metrics,failure);}
+}
+
+async function callAuthenticatedMatchVideoLink_(id) {
+  requireMatchVideoAccess_();
+  if (typeof id !== "string" || !id.trim() || id.length > 256 || /[\x00-\x1f]/.test(id)) throw createHomeControlError("MATCH_VIDEO_INVALID_ID");
+  const data = await callMatchVideoRead_({action:"getHandballMatchVideoLink", id});
+  if (data?.id !== id || typeof data.url !== "string"
+      || !/^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(data.url))
+    throw createHomeControlError("MATCH_VIDEOS_INVALID_RESPONSE");
+  return {watchUrl:data.url};
+}
+
+async function callAuthenticatedMatchVideoThumbnail_(id) {
+  requireMatchVideoAccess_();
+  if (typeof id !== "string" || !id.trim() || id.length > 256 || /[\x00-\x1f]/.test(id)) throw createHomeControlError("MATCH_VIDEO_INVALID_ID");
+  const data = await callMatchVideoRead_({action:"getHandballMatchVideoThumbnail", id});
+  return globalThis.PaluruMatchVideoMedia.decode(data,id);
+}
+
+async function callMatchVideoRead_(payload, options = {}) {
+  requireMatchVideoAccess_();
+  const controller = new AbortController();
+  const timeoutMs=Math.min(30000,Math.max(1,options.timeoutMs||30000));
+  let onAbort;
+  const deadline=new Promise((_,reject)=>{onAbort=()=>reject(createHomeControlError("MATCH_VIDEOS_TIMEOUT"));controller.signal.addEventListener("abort",onAbort,{once:true});});
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try { return await Promise.race([callHomeControlApi(payload, {signal:controller.signal,onRequestStart:options.onRequestStart}),deadline]); }
+  catch(error){if(controller.signal.aborted)throw createHomeControlError("MATCH_VIDEOS_TIMEOUT");throw error;}
+  finally { clearTimeout(timer);controller.signal.removeEventListener("abort",onAbort); }
+}
+
+// One authenticated Mini POST; no client spreadsheet, member or Home fields.
+async function callAuthenticatedStudySapuri_() {
+  if (appAuthenticationState !== "active_member") throw createHomeControlError("UNAUTHENTICATED");
+  if (!isViewAllowed_("study-sapuri")) throw createHomeControlError("FORBIDDEN");
+  const membership = activeMembershipContext;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const data = await callHomeControlApi({ action: "studySapuriLearning.get" }, { signal: controller.signal });
+    if (appAuthenticationState !== "active_member" || activeMembershipContext !== membership) throw createHomeControlError("UNAUTHENTICATED");
+    return data;
+  } catch (error) {
+    if (controller.signal.aborted) throw createHomeControlError("STUDY_SAPURI_TIMEOUT");
+    throw error;
+  } finally { clearTimeout(timer); }
+}
+
+// One authenticated Mini POST for the whole family; no client person, sheet or Home fields.
+async function callAuthenticatedFamilyHealth_() {
+  if (appAuthenticationState !== "active_member") throw createHomeControlError("UNAUTHENTICATED");
+  if (!isViewAllowed_("family-health")) throw createHomeControlError("FORBIDDEN");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45000);
+  try {
+    return await callHomeControlApi({ action: "familyHealth.get" }, { signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted) throw createHomeControlError("FAMILY_HEALTH_TIMEOUT");
+    throw error;
+  } finally { clearTimeout(timer); }
+}
+
+async function callAuthenticatedDailyStudy_(payload) {
+  if (!isViewAllowed_("daily-study") || !firebaseAuthService) throw createHomeControlError("FORBIDDEN");
+  const auth = await firebaseAuthService.getAuthEnvelope(false);
+  if (!auth?.idToken || !isViewAllowed_("daily-study")) throw createHomeControlError("UNAUTHENTICATED");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25000);
+  try {
+    const response = await fetch(globalThis.PALURU_READ_TRANSPORT_V2_CONFIG.v3BaseUrl + "/v2/family/study", {
+      method: "POST", cache: "no-store", redirect: "error", signal: controller.signal,
+      headers: { Authorization: "Bearer " + auth.idToken, "Content-Type": "application/json", "X-Paluru-Request-Id": crypto.randomUUID() },
+      body: JSON.stringify(payload),
+    });
+    const body = await response.json();
+    if (!response.ok) throw createHomeControlError(body?.error?.code || "STUDY_UNAVAILABLE");
+    return body;
+  } catch (error) {
+    if (controller.signal.aborted) throw createHomeControlError("DAILY_STUDY_TIMEOUT");
+    throw error;
+  } finally { clearTimeout(timer); }
 }
 
 async function callAuthenticatedFamilySchedule_(payload) {
@@ -5563,6 +6070,11 @@ async function callAuthenticatedKazOsAiProgressStatus_(payload) {
   return client.aiProgressStatus(payload);
 }
 
+async function callAuthenticatedKazOsOverview_() {
+  if(!isViewAllowed_('kaz-os')||activeMembershipContext?.role!=='admin'
+    ||selectedKazOsReadTransport_('overview')!=='DIRECT_V2')throw createHomeControlError('FORBIDDEN');
+  return callDirectKazOsRead_('overview');
+}
 async function callAuthenticatedKazOsAutonomousWork_() {
   if(!isViewAllowed_('kaz-os')||activeMembershipContext?.role!=='admin'
     ||selectedKazOsReadTransport_('autonomousWork')!=='DIRECT_V2')throw createHomeControlError('FORBIDDEN');

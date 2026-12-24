@@ -101,16 +101,27 @@
       ? max <= 6 ? count === max ? `${count}停留所手前` : `${count}〜${max}停留所手前`
         : `約${Math.round((count + max) / 2)}停留所手前` : '接近中';
     const waitLabel = wait === 0 ? 'まもなく' : `あと${age > 90 ? '約' : ''}${wait}分`;
-    const predictedDeparture = approach.retrievedAt + approach.waitMinutes * 60;
-    const delayMinutes = Math.round((predictedDeparture - row.scheduledDeparture) / 60);
-    const delayLabel = delayMinutes > 0 ? `約+${delayMinutes}分遅れ`
-      : delayMinutes < 0 ? `約${Math.abs(delayMinutes)}分早い予測` : '';
-    return { waitLabel, delayLabel, positionLabel: `次の${row.routeLabel.normalize('NFKC')}　${stops}` };
+    return { waitLabel, positionLabel: `次の${row.routeLabel.normalize('NFKC')}　${stops}` };
+  }
+
+  function scheduleSummary(data, ids = data.providers?.map(row => row.provider) || []) {
+    const labels = {kawasaki:'川崎市バス',tokyu:'東急バス',seibu:'西武バス'};
+    return ids.flatMap(id => {
+      const row = data.schedule?.[id];
+      if (!row || !labels[id]) return [];
+      const date = Number.isFinite(row.effectiveAt)
+        ? new Date(row.effectiveAt + 32400000).toISOString().slice(0,10).replaceAll('-', '/') : null;
+      const version = id === 'kawasaki' && date ? `${date}改正` : row.version ? `${row.version}版` : '版未確認';
+      const notice = row.status === 'update_failed' ? ' ⚠ 更新確認失敗'
+        : row.status === 'stale' ? ' ⚠ 最新版未確認' : '';
+      return [`${labels[id]}｜${version}${notice}`];
+    }).join(' / ');
   }
 
   function sourceSummary(data) {
     const tokyu = data.providers.find((value) => value.provider === 'tokyu' && Number.isFinite(value.retrievedAt));
-    return `${tokyu ? `東急時刻表取得 ${dateClock(tokyu.retrievedAt)} / ` : ''}出典: ${data.attributions
+    const schedule = scheduleSummary(data);
+    return `${schedule ? schedule + ' / ' : ''}${tokyu ? `東急時刻表取得 ${dateClock(tokyu.retrievedAt)} / ` : ''}出典: ${data.attributions
       .map((value) => value.providerName).join('・')}（${[...new Set(data.attributions.map((value) => value.distributor))].join('・')}）`;
   }
 
@@ -196,15 +207,13 @@
   function renderArrivalList(doc, group, hubId, positionShadowEnabled = false) {
     const list = element(doc, 'ol', 'bus-hub-board');
     const visible = group.arrivals.slice(0, 3);
-    const firstTokyuIndex = visible.findIndex((row) => row.provider === 'tokyu');
-    visible.forEach((row, index) => {
+    const approaches = new Map();
+    visible.forEach((row) => {
         const recommended = row.id === group.recommendedArrivalId;
-        const officialApproach = positionShadowEnabled && index === firstTokyuIndex
+        const officialApproach = positionShadowEnabled
           ? displayOfficialApproach(row.officialApproach, row) : null;
-        const baseShown = displayArrival(row);
-        const shown = officialApproach
-          ? { ...baseShown, note: officialApproach.waitLabel, delay: officialApproach.delayLabel, kind: 'live' }
-          : baseShown;
+        if (officialApproach) approaches.set(row.sourceId, officialApproach);
+        const shown = displayArrival(row);
         const item = element(doc, 'li', `bus-hub-row is-${shown.kind}${recommended ? ' is-recommended' : ''}`);
         const heading = element(doc, 'div', 'bus-hub-row-heading');
         heading.append(providerLabel(doc, row.provider), element(doc, 'span', 'bus-hub-route', row.routeLabel));
@@ -223,7 +232,6 @@
         if (shown.delay) timing.append(element(doc, 'span', 'bus-hub-delay', shown.delay));
       item.append(heading, element(doc, 'p', 'bus-hub-destination', `${row.destination} 行き`));
       item.append(timing);
-      if (officialApproach) item.append(element(doc, 'p', 'bus-hub-position-shadow', `🚌 ${officialApproach.positionLabel}`));
       if (row.provider === 'kawasaki' && row.isOrigin === true
         && ['kibukihoncho', 'mizonokuchi-minamiguchi'].includes(hubId)) {
         const notice = row.originNotice === 'likely_turnaround' ? '到着車両が折返す可能性高い'
@@ -236,6 +244,8 @@
         `🚌 ${displayShadowPosition(row.position)}`));
       list.append(item);
     });
+    for (const approach of approaches.values()) list.append(element(doc, 'li', 'bus-hub-position-shadow',
+      `🚌 東急の接近情報　${approach.positionLabel}・${approach.waitLabel}（便未照合）`));
     return list;
   }
 
@@ -339,7 +349,7 @@
     }
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', mount); else mount();
   }
-  return { install, validate, displayArrival, displayShadowPosition, sourceSummary, renderArrivalList, configuredHubs, apiUrl,
+  return { install, validate, displayArrival, displayShadowPosition, sourceSummary, scheduleSummary, renderArrivalList, configuredHubs, apiUrl,
     resolveSelectedHubId, createSelection,
     HUB_UI_DEFAULT_ENABLED, HUB_SELECTION_STORAGE_KEY,
     selectHub(hubId) { return selectHubFromRoute?.(hubId) ?? false; },

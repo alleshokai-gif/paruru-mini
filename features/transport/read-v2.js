@@ -14,6 +14,7 @@
     aiEngine: Object.freeze({ key: 'aiEngine', path: '/v2/read/ai-engine', action: 'kazOs.aiEngine.get' }),
     aiObservation: Object.freeze({ key: 'aiObservation', path: '/v2/ai-engine/progress', action: 'kazOs.progress.submit' }),
     aiProgressStatus: Object.freeze({ key: 'aiObservation', path: '/v2/ai-engine/progress/status', action: 'kazOs.progress.status' })
+    ,overview: Object.freeze({key:'overview',path:'/v2/read/overview',action:'kazOs.overview.get'})
     ,autonomousWork: Object.freeze({key:'autonomousWork',path:'/v2/read/autonomous-work',action:'kazOs.autonomousWork.get'})
     ,autonomousReview: Object.freeze({key:'autonomousReview',path:'/v2/autonomous-work/review',action:'kazOs.autonomousWork.review'})
   });
@@ -57,6 +58,7 @@
       context: requestedRoutes.context === MODES.DIRECT_V2 ? MODES.DIRECT_V2 : MODES.GAS,
       aiEngine: requestedRoutes.aiEngine === MODES.DIRECT_V2 ? MODES.DIRECT_V2 : MODES.GAS,
       aiObservation: requestedRoutes.aiObservation === MODES.DIRECT_V2 ? MODES.DIRECT_V2 : MODES.GAS,
+      overview: requestedRoutes.overview === MODES.DIRECT_V2 ? MODES.DIRECT_V2 : MODES.GAS,
       autonomousWork: requestedRoutes.autonomousWork === MODES.DIRECT_V2 ? MODES.DIRECT_V2 : MODES.GAS,
       autonomousReview: requestedRoutes.autonomousReview === MODES.DIRECT_V2 ? MODES.DIRECT_V2 : MODES.GAS
     });
@@ -261,6 +263,8 @@
       'conflict_resolution', 'stale_state_confirmation', 'calendar_event_impact',
       'calendar_partial_window', 'calendar_impact_triage', 'calendar_event_selection',
       'CONTEXT_CANDIDATE', 'CONFLICT_RESOLUTION',
+      'GARDENER_IMPROVEMENT', 'GARDENER_CONTROLLED_APPLY',
+      'GARDENER_APPLIED_CHANGE', 'GARDENER_PULL_REQUEST',
       'today_focus', 'daily_estimate', 'generic_candidate_review']);
     if (!value || value.schema_version !== schema
         || !['CURRENT', 'STALE', 'DEGRADED'].includes(value.status)
@@ -398,7 +402,7 @@
           controller = new AbortController();
           timer = setTimeout(function() { controller.abort(); }, timeoutMs);
           const baseUrl = route.key === 'dashboardV3' || route.key === 'inboxV3' || route.key === 'developmentMetrics'
-            || route.key === 'aiEngine' || route.key === 'autonomousWork'
+            || route.key === 'aiEngine' || route.key === 'autonomousWork' || route.key === 'overview'
             ? config.v3BaseUrl : config.baseUrl;
           const response = await fetchImpl(baseUrl + route.path, {
             method: 'GET',
@@ -608,6 +612,10 @@
       aiEngine: function() { return read_(ROUTES.aiEngine, validateAiEngine_); },
       aiObservation: submitObservation_,
       aiProgressStatus: progressStatus_,
+      overview: function(){return read_(ROUTES.overview,value=>{
+        if(!root.KazOverview)throw codedError_('OVERVIEW_CONTRACT_INVALID');
+        return root.KazOverview.validate(value);
+      });},
       autonomousWork: function(){return read_(ROUTES.autonomousWork,value=>{
         if(!root.KazAutonomousWork)throw codedError_('AUTONOMOUS_CONTRACT_INVALID');
         return root.KazAutonomousWork.validate(value);

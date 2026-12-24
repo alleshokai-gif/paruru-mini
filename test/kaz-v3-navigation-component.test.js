@@ -59,7 +59,7 @@ async function main() {
     kazOsV3PreviewLink: { hidden: true },
   };
   const context = vm.createContext({
-    location: { hash: '#kaz-os/v3' },
+    location: { hash: '#kaz-os/v3/work' },
     document: { hidden: false, getElementById: id => elements[id] || null,
       createElement: tag => ({ tag, textContent: '', className: '', children: [], dataset: {}, open: false,
         appendChild(node) { this.children.push(node); aiSections.push(node); },
@@ -85,13 +85,25 @@ async function main() {
     },
       render(_host, selection, data, _now, options) { rendered.push({ selection, data, options }); } },
   });
+  vm.runInContext(fs.readFileSync('features/kaz-os/overview.js', 'utf8'), context);
   vm.runInContext(fs.readFileSync('features/kaz-os/navigation.js', 'utf8'), context);
   emit('paruru:authenticated', {
     context: { role: 'admin', allowedViews: ['kaz-os'] },
     kazOsTodayApi: async () => { calls.v2++; return pair.dashboard.component_data.today; },
     kazOsV3DashboardApi: async () => { calls.dashboard++; return pair.dashboard; },
     kazOsV3InboxApi: async () => { calls.inbox++; return pair.inbox; },
-    kazOsDevelopmentMetricsApi: async () => { calls.metrics++; return { source: { status: 'empty' }, totals: {}, models: [] }; },
+    kazOsDevelopmentMetricsApi: async () => {
+      calls.metrics++;
+      const period = {
+        summary: { works: 1, outcomes: { partial: 1 }, completion_rate: { known: 0, total: 1 } }, linked_sessions: 1, sessions: 448,
+        models: [{ model: 'unknown', reasoning_level: 'unknown', works: 1,
+          api_cost_usd: { value: null, known: 0, total: 1 } }],
+        works: [{ work_id: 'WI-15', outcome: 'partial', github_links: [] }], trend: {},
+      };
+      return { source: { status: 'current' }, totals: {}, models: [],
+        productivity: { schema_version: 'kaz-development-productivity-v1',
+          periods: Object.fromEntries(['7', '30', '90', 'all'].map(key => [key, period])) } };
+    },
     kazOsContextApi: async () => { calls.context++; return { schema_version: 'kaz-context-observatory-v1', mode: 'read_only', totals: { raw: 1 }, source: { status: 'ok', complete: true } }; },
     kazOsAiEngineApi: async () => ({ judgments: [{ feature: 'daily_planner',
       judgment: 'FOCUS_REVIEW', status: 'review_pending' }] }),
@@ -106,10 +118,15 @@ async function main() {
   assert.equal(calls.dashboard, 2); // Authentication render plus opened render.
   assert.equal(rendered.at(-1).selection.page, 'today');
   assert.equal(typeof rendered.at(-1).options.answerApi, 'function');
-  assert(aiSections.some(section => section.className === 'kp-card kai-action-brief'
+  assert(aiSections.some(section => section.className === 'kp-card kai-action-brief panel'
     && JSON.stringify(section).includes('今、何をする？')));
   assert.deepEqual(rendered.at(-1).data, pair.dashboard.component_data.today,
     'TODAY uses the existing deterministic daily-plan projection rather than re-deriving it in the UI');
+  pair.dashboard.sources.work.quarantined = [{ work_id: 'WI-438', code: 'PROJECT_RELATION_MISSING' }];
+  assert.equal(rendered.at(-1).options.readWorkQuarantineSources()[0], pair.dashboard.sources.work,
+    'the live TODAY plan renderer receives Work quarantine from the dashboard snapshot');
+  assert(rendered.at(-1).options.readWorkQuarantineSources().includes(pair.dashboard.component_data.work.sources.work_items),
+    'older snapshots may place quarantine only in the component DTO');
   assert.deepEqual(anchors.filter(anchor => !anchor.hidden).map(anchor => anchor.dataset.kazPage),
     ['today', 'work', 'projects', 'capa', 'context']);
   for (const page of ['work', 'projects', 'capa', 'context']) {
@@ -117,7 +134,13 @@ async function main() {
     const reads = [];
     emit('kaz-os:opened', { waitUntil: promise => reads.push(promise) });
     await Promise.all(reads);
-    assert.equal(rendered.at(-1).selection.page, page);
+    if (page === 'today') {
+      assert(host.children.some(node => node.children?.some(child => child.children?.[0]?.textContent === '判断待ち')));
+    } else if (page === 'work') {
+      assert.equal(rendered.at(-2).selection.page, 'work');
+      assert.equal(rendered.at(-1).selection.page, 'today');
+      assert.equal(rendered.at(-1).data.schema_version, pair.dashboard.component_data.today.schema_version);
+    } else assert.equal(rendered.at(-1).selection.page, page);
   }
   assert.equal(calls.context, 1);
   for (const page of ['today', 'work', 'projects', 'capa', 'context']) {
@@ -125,10 +148,16 @@ async function main() {
     const normalReads = [];
     emit('kaz-os:opened', { waitUntil: promise => normalReads.push(promise) });
     await Promise.all(normalReads);
-    assert.equal(rendered.at(-1).selection.page, page);
+    if (page === 'today') {
+      assert(host.children.some(node => node.children?.some(child => child.children?.[0]?.textContent === '判断待ち')));
+    } else if (page === 'work') {
+      assert.equal(rendered.at(-2).selection.page, 'work');
+      assert.equal(rendered.at(-1).selection.page, 'today');
+      assert.equal(rendered.at(-1).data.schema_version, pair.dashboard.component_data.today.schema_version);
+    } else assert.equal(rendered.at(-1).selection.page, page);
   }
-  assert.equal(rendered.at(-5).data.schema_version, pair.dashboard.component_data.today.schema_version,
-    'normal TODAY route keeps the daily planning contract after navigation');
+  assert.equal(rendered.at(-4).data.schema_version, pair.dashboard.component_data.today.schema_version,
+    'normal work list keeps the daily planning contract after navigation');
   assert.deepEqual(anchors.filter(anchor => !anchor.hidden).map(anchor => anchor.dataset.kazPage),
     ['today', 'work', 'projects', 'capa', 'context']);
   assert.deepEqual(anchors.filter(anchor => !anchor.hidden).map(anchor => anchor.href),
@@ -142,8 +171,14 @@ async function main() {
     ['today', 'work', 'projects', 'capa', 'context'].map(page => `#kaz-os/${page}`),
     'development metrics must leave the five-tab navigation on normal routes');
   assert.equal(host.children[0].tag, 'h2', 'metrics share the Kaz OS page heading');
-  assert.equal(host.children[1].className, 'development-metrics-dashboard');
+  assert.equal(host.children[1].className, 'development-productivity');
+  assert.match(JSON.stringify(host.children[1]), /API費用 —/);
+  assert.match(JSON.stringify(host.children[1]), /収集 448セッション · Work紐付け 1セッション/);
+  assert.match(JSON.stringify(host.children[1]), /データ最終更新/);
+  assert.match(JSON.stringify(host.children[1]), /判定確定 0 \/ 1 Work/);
+  assert.match(JSON.stringify(host.children[1]), /判定未確定 1 Work/);
   assert.equal(host.children[2].className, 'development-metrics-details');
+  assert.equal(host.children[2].children[1].className, 'development-metrics-dashboard');
   assert.equal(host.children[2].open, false, 'technical details start collapsed');
   assert.equal(anchors.some(anchor => anchor.className === 'development-metrics-return'), false,
     'the shared five-tab navigation replaces the standalone return link');

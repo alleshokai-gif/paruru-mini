@@ -1,2 +1,2 @@
-// Family Inbox school print release.
-globalThis.BUILD_ID = "v20261103-autonomous-owner-review-v1";
+// PALURU daily study page (kaz-context#659).
+globalThis.BUILD_ID = "v20261224-daily-study-v2";

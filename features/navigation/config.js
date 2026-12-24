@@ -7,17 +7,28 @@
     ward: "宮前区",
     district: "宮前区:向丘地区",
   }).toString();
+  const ecoCuteMonitorUrl = "https://docs.google.com/spreadsheets/d/1YtQ51e0sslKqxgoXnEU4--zz4UuYHkoZxYXASwfzavQ/edit#gid=1466702603";
+  const cashflowDashboardUrl = "https://script.google.com/macros/s/AKfycbxOdedxLYb-uKHWbN5xPg-nSNq3jIGTYamfYbN_buBf3x12R4WCmqBw2h-DpqOSlmsG/exec";
 
   const items = Object.freeze([
     { id: "family-schedules", label: "家族予定", note: "学校・部活などの予定", icon: "📅", view: "family-schedules", home: true, menu: true, section: "毎日のこと" },
+    { id: "match-videos", label: "試合動画", note: "大会・試合ごとにYouTubeを開く", icon: "▶", view: "match-videos", home: true, menu: true, section: "毎日のこと" },
+    { id: "shopping", label: "買い物リスト", note: "家族LINEと共有", icon: "🛒", view: "shopping", home: true, menu: true, section: "毎日のこと" },
     { id: "inbox", label: "Inbox", note: "保存した項目", icon: "📥", view: "inbox", menu: true, section: "毎日のこと" },
+    { id: "notifications", label: "通知", icon: "🔔", view: "notifications", menu: true, section: "毎日のこと" },
     { id: "infection", label: "感染症ウォッチ", note: "川崎市の感染症情報", icon: "🦠", href: infectionWatchUrl.toString(), external: true, home: true, menu: true, section: "地域の情報" },
     { id: "bus", label: "バス", note: "バスの情報", icon: "🚌", view: "bus", home: true, menu: true, section: "地域の情報" },
     { id: "nurse", label: "ナースおかん", note: "健康記録", icon: "🌿", view: "nurse-okan", home: true, menu: true, section: "暮らし" },
+    { id: "family-health", label: "健康", note: "家族の薬・検査の記録", icon: "💊", view: "family-health", home: true, menu: true, section: "暮らし" },
     { id: "popio", label: "ぽぴお", note: "ペットの健康", icon: "🐶", view: "popio-health", home: true, menu: true, section: "暮らし" },
+    { id: "ecocute", label: "エコキュート", icon: "♨️", href: ecoCuteMonitorUrl, external: true, menu: true, section: "暮らし" },
+    { id: "cashflow", label: "キャッシュフロー", icon: "💰", href: cashflowDashboardUrl, external: true, menu: true, section: "暮らし" },
+    { id: "daily-study", label: "今日の学習", note: "化学・科学・公共の3問", icon: "✏️", view: "daily-study", home: true, menu: true, section: "毎日のこと" },
+    { id: "study-sapuri", label: "スタサプ学習", note: "学習の記録", icon: "📘", view: "study-sapuri", adminOnly: true, menu: true, section: "暮らし" },
     { id: "kaz-os", label: "Kaz OS", note: "やること・予定・確認", icon: "▦", view: "kaz-os", page: "today", menu: true, section: "やること・確認" },
     { id: "memo", label: "ぱるるメモ", note: "思いついたことを残す", icon: "📝", view: "home", capability: "memo.self.create", openMemo: true, menu: true, section: "その他" },
     { id: "settings", label: "設定", icon: "⚙️", view: "settings", menu: true, section: "その他" },
+    { id: "location-history", label: "訪問履歴", icon: "📍", view: "location-history", adminOnly: true, menu: true, section: "その他" },
   ]);
 
   function makeButton(item, className) {
@@ -27,6 +38,10 @@
     button.dataset.navigationId = item.id;
     button.dataset.targetView = item.view;
     if (item.capability) button.dataset.requiredCapability = item.capability;
+    if (item.adminOnly) {
+      button.dataset.requiredRole = "admin";
+      button.hidden = true;
+    }
     if (item.anchor) button.dataset.homeAnchor = item.anchor;
     if (item.openMemo) {
       button.dataset.openHomeMemo = "true";

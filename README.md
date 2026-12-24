@@ -59,7 +59,7 @@ Inbox一覧は作成日で絞らず、`Inbox`／`inbox`／空欄を未処理と�
 
 ## Deployment operation
 
-コデオはコード変更、テスト、Git、必要なGASの`clasp push`までを担当します。GAS Web App deploymentは所有者がApps Scriptエディタでソース反映を確認後、既存deploymentを手動更新します。通常運用で`clasp deploy`は使用しません。新規deploymentの重複、Library deploymentとの取り違えを避け、Web App URLは末尾`/exec`を使います。Property値だけの変更は通常、再deployment不要です。PWAは既存のGitHub Pages公開とService Worker更新手順に従います。
+本番反映まで依頼された通常リリースは、エージェントがGASのソース反映、照合済み不変版への既存Web App deployment更新、実動確認まで担当します。既存URL・実行者・アクセス範囲・認証・OAuthスコープを維持し、旧版を切り戻し用に残します。新規deployment、公開範囲や権限の変更、保存版の永久削除は別承認です。新規作成の `clasp deploy` と取り違えず、既存Web Appは同一deployment IDと `/exec` URLを維持します。Property値だけの変更は通常、再deployment不要です。PWAは既存のGitHub Pages公開とService Worker更新手順に従います。
 
 ## Home Agent Platform
 

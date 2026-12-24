@@ -93,14 +93,7 @@ function buildNurseOkanCommentAgentInput_(request, actor, commentContext) {
   return {
     clientRequestId: request.clientRequestId,
     responsePolicyId: (!actor.role || actor.role === 'guardian' || actor.role === 'self_record') ? 'concise' : 'normal',
-    actor: {
-      memberUserId: String(actor.memberUserId || '').trim().slice(0, 100),
-      displayName: String(actor.displayName || '').trim().slice(0, 100),
-      role: String(actor.role || '').trim().slice(0, 100),
-      capabilities: Array.isArray(actor.capabilities) ? actor.capabilities.slice() : [],
-      homeId: String(actor.homeId || '').trim().slice(0, 200),
-      authBindingKey: String(actor.authBindingKey || '').trim().slice(0, 200),
-    },
+    actor: buildAgentActorDto_(actor),
     commentContext: commentContext,
   };
 }
