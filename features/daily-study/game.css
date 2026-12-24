@@ -1,0 +1,449 @@
+#dailyStudyGame {
+  --dsg-text: #fcf5e8;
+  --dsg-muted: #ded0e6;
+  --dsg-gold: #ffd58d;
+  --dsg-line: #9a839e;
+  --dsg-card: #282236;
+  --dsg-ground: #191829;
+  --dsg-element: #a6ebd7;
+  position: fixed;
+  inset: var(--dsg-top, 0px) 0 auto;
+  z-index: 300;
+  width: 100%;
+  max-width: none;
+  height: var(--dsg-height, 100dvh);
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: #0d111c;
+  color: var(--dsg-text);
+  font: 400 16px/1.4 system-ui, "Yu Gothic", Meiryo, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+#dailyStudyGame::backdrop { background: #0d111c; }
+#dailyStudyGame *, #dailyStudyGame *::before, #dailyStudyGame *::after { box-sizing: border-box; min-width: 0; }
+#dailyStudyGame :is(h1, h2, p, dl, dd, ul) { margin: 0; }
+#dailyStudyGame .dsg-shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  container: dsg-game / size;
+  width: min(100%, 480px);
+  height: 100%;
+  margin-inline: auto;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  overflow: hidden;
+  background: var(--dsg-ground);
+}
+
+#dailyStudyGame .dsg-header {
+  display: grid;
+  grid-template-columns: minmax(68px, 1fr) auto minmax(68px, 1fr);
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border-bottom: 1px solid #766077;
+  background: #201b2f;
+  text-align: center;
+}
+#dailyStudyGame .dsg-title { color: var(--dsg-gold); font-size: clamp(20px, 5.5vw, 28px); font-weight: 850; letter-spacing: .06em; }
+#dailyStudyGame .dsg-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+#dailyStudyGame .dsg-screen > .dsg-note, #dailyStudyGame .dsg-screen > .dsg-error { padding: 4px 12px; }
+#dailyStudyGame .dsg-dock { display: grid; flex: none; gap: 8px; padding: 8px 12px 10px; }
+#dailyStudyGame .dsg-message { text-align: center; }
+#dailyStudyGame .dsg-note, #dailyStudyGame small { font-size: 14px; color: var(--dsg-muted); }
+#dailyStudyGame .dsg-emphasis { color: var(--dsg-gold); font-size: 22px; font-weight: 850; text-align: center; }
+#dailyStudyGame .dsg-error { color: #ffc9c4; }
+#dailyStudyGame .dsg-error:empty { display: none; }
+
+#dailyStudyGame .dsg-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 44px;
+  min-height: 48px;
+  margin: 0;
+  padding: 6px 11px;
+  border: 1px solid var(--dsg-line);
+  border-radius: 9px;
+  background: linear-gradient(#44364e, #29283f);
+  color: var(--dsg-text);
+  font: inherit;
+  font-weight: 750;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  box-shadow: inset 0 1px #fcf5e833, 0 2px #0d1220;
+  cursor: pointer;
+}
+#dailyStudyGame .dsg-primary {
+  border-color: #ffdfaa;
+  background: linear-gradient(#ffe0a1, #eead5f);
+  color: #302024;
+  box-shadow: inset 0 0 0 2px #8e582766, inset 0 3px #fff0bc, 0 3px #754932;
+  font-size: 18px;
+  letter-spacing: .04em;
+}
+#dailyStudyGame .dsg-button:active:not(:disabled) { transform: translateY(1px); }
+#dailyStudyGame .dsg-button:disabled { filter: saturate(.45); cursor: wait; }
+#dailyStudyGame .dsg-header .dsg-button { justify-self: start; min-height: 44px; padding-inline: 7px; background: #30283f; }
+#dailyStudyGame .dsg-header .dsg-close { justify-self: end; width: 44px; font-size: 24px; }
+#dailyStudyGame :focus-visible { outline: 2px solid #fff2af; outline-offset: 2px; }
+#dailyStudyGame .dsg-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+#dailyStudyGame .dsg-row .dsg-button { flex: 1 1 auto; }
+#dailyStudyGame .dsg-card {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 9px 12px;
+  border: 1px solid #866f8e;
+  border-radius: 10px;
+  background: var(--dsg-card);
+}
+#dailyStudyGame .dsg-card h2 { color: var(--dsg-gold); font-size: 18px; }
+#dailyStudyGame .dsg-progress, #dailyStudyGame .dsg-hp {
+  display: block;
+  width: 100%;
+  height: 7px;
+  appearance: none;
+  border: 0;
+  border-radius: 5px;
+  background: #131521;
+  color: var(--dsg-gold);
+  overflow: hidden;
+}
+#dailyStudyGame .dsg-progress::-webkit-progress-bar { background: #131521; }
+#dailyStudyGame .dsg-progress::-webkit-progress-value { background: linear-gradient(90deg, #dc9554, #ffda96); }
+#dailyStudyGame .dsg-progress::-moz-progress-bar { background: #ffda96; }
+#dailyStudyGame .dsg-icon { display: block; width: 28px; height: 28px; flex: none; }
+
+#dailyStudyGame .dsg-landscape {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 112px;
+  isolation: isolate;
+  background: #352c48;
+}
+#dailyStudyGame .dsg-tower, #dailyStudyGame .dsg-tower svg, #dailyStudyGame .dsg-landscape::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#dailyStudyGame .dsg-tower { overflow: hidden; }
+#dailyStudyGame .dsg-tower .dsg-tower-keep { inset-block-start: 5px; height: calc(100% - 5px); }
+#dailyStudyGame[data-screen="home"] .dsg-tower .dsg-tower-keep { inset-block-start: 60px; height: calc(100% - 60px); }
+#dailyStudyGame .dsg-landscape::after {
+  content: "";
+  background: linear-gradient(transparent 78%, var(--dsg-ground));
+  pointer-events: none;
+}
+#dailyStudyGame .dsg-hud {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 6px;
+  padding: 8px 10px;
+}
+#dailyStudyGame .dsg-chip {
+  display: grid;
+  justify-items: center;
+  padding: 4px 3px;
+  border: 1px solid #9e7b80;
+  border-radius: 9px;
+  background: #241e32;
+  box-shadow: inset 0 0 0 2px #3f3149, 0 3px 8px #120f2480;
+  text-align: center;
+}
+#dailyStudyGame .dsg-floor { color: var(--dsg-gold); font-size: clamp(23px, 6vw, 32px); font-weight: 900; line-height: 1.05; }
+#dailyStudyGame .dsg-streak { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; }
+#dailyStudyGame .dsg-streak .dsg-icon { width: 20px; height: 24px; }
+#dailyStudyGame .dsg-today .dsg-row { justify-content: center; gap: 4px; }
+#dailyStudyGame .dsg-star-glyphs { color: var(--dsg-gold); white-space: nowrap; }
+#dailyStudyGame .dsg-next-badge { display: grid; gap: 4px; padding: 0 3px; }
+#dailyStudyGame .dsg-stages, #dailyStudyGame .dsg-tabs { display: grid; gap: 6px; }
+#dailyStudyGame .dsg-stages { grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; }
+#dailyStudyGame .dsg-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#dailyStudyGame .dsg-tabs .dsg-button { min-height: 44px; }
+#dailyStudyGame .dsg-slime { --dsg-element: #a6ebd7; --dsg-halo: #285057; }
+#dailyStudyGame .dsg-golem { --dsg-element: #ffd194; --dsg-halo: #574236; }
+#dailyStudyGame .dsg-griffin { --dsg-element: #e6caff; --dsg-halo: #514068; }
+#dailyStudyGame .dsg-stage {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  padding: 5px 2px;
+  border-color: var(--dsg-element);
+  background: linear-gradient(165deg, var(--dsg-halo), #252134);
+}
+
+#dailyStudyGame .dsg-battle {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  flex: 1 1 0;
+  min-height: 106px;
+  padding: 0 10px 5px;
+  overflow: hidden;
+  isolation: isolate;
+}
+#dailyStudyGame .dsg-arena, #dailyStudyGame .dsg-burst, #dailyStudyGame .dsg-battle::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#dailyStudyGame .dsg-battle::before { content: ""; z-index: 0; background: linear-gradient(transparent 72%, var(--dsg-ground)); }
+#dailyStudyGame .dsg-guardian {
+  z-index: 1;
+  display: block;
+  justify-self: center;
+  align-self: end;
+  width: calc(100% + 26px);
+  height: min(90%, 40cqh);
+}
+#dailyStudyGame .dsg-sigil { stroke: var(--dsg-element); opacity: .75; }
+#dailyStudyGame .dsg-battle-status {
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+}
+#dailyStudyGame[data-screen="ready"] .dsg-guardian { align-self: center; }
+#dailyStudyGame .dsg-nameplate, #dailyStudyGame .dsg-timer-label {
+  padding: 1px 8px;
+  border: 1px solid #9a839e;
+  border-radius: 5px;
+  background: #211b30;
+  font-weight: 750;
+  text-align: center;
+}
+#dailyStudyGame .dsg-nameplate { color: var(--dsg-element); border-color: var(--dsg-element); }
+#dailyStudyGame .dsg-hp { width: min(48%, 180px); box-shadow: 0 0 0 1px #b4a1bc; }
+#dailyStudyGame .dsg-hp span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #68886b, var(--dsg-element));
+  transform-origin: left;
+}
+#dailyStudyGame .dsg-battle-defeated .dsg-hp span { transform: scaleX(0); }
+#dailyStudyGame .dsg-impact.dsg-battle-defeated .dsg-hp span { animation: dsg-drain 260ms 135ms ease-in both; }
+#dailyStudyGame .dsg-timer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(86%, 260px);
+}
+#dailyStudyGame .dsg-timer-label { flex: none; }
+#dailyStudyGame .dsg-urgent .dsg-timer-label { color: #ffd1bb; }
+#dailyStudyGame .dsg-urgent .dsg-progress { animation: dsg-pulse 850ms ease-in-out infinite; }
+#dailyStudyGame .dsg-urgent .dsg-progress::-webkit-progress-value { background: #ff9a7c; }
+#dailyStudyGame .dsg-urgent .dsg-progress::-moz-progress-bar { background: #ff9a7c; }
+
+#dailyStudyGame .dsg-character, #dailyStudyGame .dsg-eyes { transform-box: fill-box; transform-origin: center; }
+#dailyStudyGame .dsg-character { transform-origin: center bottom; }
+#dailyStudyGame .dsg-pose-idle .dsg-character { animation: dsg-idle 2.8s ease-in-out infinite; }
+#dailyStudyGame .dsg-pose-idle .dsg-eyes { animation: dsg-blink 4.8s ease-in-out infinite; }
+#dailyStudyGame .dsg-pose-defeated .dsg-character { transform: translateY(8px) rotate(-8deg) scaleY(.84); opacity: .78; }
+#dailyStudyGame .dsg-pose-escaping .dsg-character { transform: translate(24px, -8px) scale(.86) rotate(7deg); opacity: .82; }
+#dailyStudyGame .dsg-slash { opacity: 0; }
+#dailyStudyGame .dsg-attacking .dsg-character { animation: dsg-shake 240ms ease-out both; }
+#dailyStudyGame .dsg-impact .dsg-pose-defeated .dsg-character { animation: dsg-hit 380ms ease-out both; }
+#dailyStudyGame .dsg-impact .dsg-pose-escaping .dsg-character { animation: dsg-escape 510ms ease-out both; }
+#dailyStudyGame .dsg-attacking .dsg-slash, #dailyStudyGame .dsg-impact .dsg-pose-defeated .dsg-slash { animation: dsg-strike 220ms ease-out both; }
+
+#dailyStudyGame .dsg-verdict-banner {
+  position: absolute;
+  z-index: 2;
+  inset: 8px 0 auto;
+  width: fit-content;
+  max-width: calc(100% - 20px);
+  margin-inline: auto;
+  padding: 2px 18px;
+  border: 1px solid #d3a67b;
+  border-radius: 6px;
+  background: #342738;
+  color: #fff0c6;
+  box-shadow: inset 0 0 0 2px #573a4d, 0 3px 8px #181323;
+  font-size: clamp(27px, 8.5vw, 40px);
+  font-weight: 950;
+  text-align: center;
+}
+#dailyStudyGame .dsg-impact.dsg-battle-defeated .dsg-verdict-banner { animation: dsg-pop 230ms 395ms ease-out both; }
+#dailyStudyGame .dsg-burst { z-index: 0; opacity: 0; animation: dsg-burst 445ms 395ms ease-out both; }
+#dailyStudyGame .dsg-rays { opacity: .27; }
+#dailyStudyGame .dsg-particles { transform-origin: center; animation: dsg-sparks 445ms 395ms ease-out both; }
+#dailyStudyGame .dsg-judgement-details, #dailyStudyGame .dsg-result-details { display: grid; gap: 6px; max-height: 37cqh; overflow: auto; }
+#dailyStudyGame .dsg-facts { display: grid; gap: 3px; }
+#dailyStudyGame .dsg-facts dt { color: var(--dsg-gold); font-weight: 750; }
+#dailyStudyGame .dsg-facts dd { margin-bottom: 4px; white-space: pre-line; }
+
+#dailyStudyGame .dsg-question { max-height: 21cqh; overflow: auto; overscroll-behavior: contain; }
+#dailyStudyGame .dsg-ribbon { width: fit-content; padding: 0 8px; border: 1px solid #c7a5e6; border-radius: 4px; background: #432e56; font-weight: 750; }
+#dailyStudyGame .dsg-prompt { white-space: pre-line; font-weight: 650; }
+#dailyStudyGame .dsg-form, #dailyStudyGame .dsg-order { display: grid; gap: 5px; }
+#dailyStudyGame .dsg-form .dsg-row { flex-wrap: nowrap; }
+#dailyStudyGame .dsg-input {
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid #c3afd0;
+  border-radius: 7px;
+  background: #181827;
+  color: var(--dsg-text);
+  font: inherit;
+}
+#dailyStudyGame .dsg-order { max-height: 24cqh; overflow: auto; padding: 2px 3px 4px; }
+#dailyStudyGame .dsg-order .dsg-button { min-height: 44px; justify-content: flex-start; gap: 10px; text-align: left; }
+#dailyStudyGame .dsg-order [aria-pressed="true"] { border-color: var(--dsg-gold); background: #4d3652; }
+#dailyStudyGame .dsg-order b { color: var(--dsg-gold); }
+#dailyStudyGame .dsg-report {
+  justify-self: end;
+  min-height: 44px;
+  padding-inline: 7px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--dsg-muted);
+  font-size: 14px;
+  font-weight: 550;
+  box-shadow: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+#dailyStudyGame .dsg-result-scene {
+  display: grid;
+  flex: 1 0 auto;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  padding: 12px 10px;
+  background:
+    radial-gradient(ellipse at 50% 40%, #74523e, transparent 55%),
+    linear-gradient(#302640, var(--dsg-ground));
+  text-align: center;
+}
+#dailyStudyGame .dsg-result-scene > .dsg-icon { width: clamp(70px, 19cqh, 165px); height: clamp(70px, 19cqh, 165px); filter: drop-shadow(0 0 20px #ffcf7970); }
+#dailyStudyGame .dsg-stars { display: flex; justify-content: center; gap: 9px; }
+#dailyStudyGame .dsg-stars .dsg-icon { width: clamp(44px, 8cqh, 68px); height: clamp(44px, 8cqh, 68px); animation: dsg-pop 290ms ease-out both; }
+#dailyStudyGame .dsg-stars .dsg-icon:nth-child(2) { animation-delay: 130ms; }
+#dailyStudyGame .dsg-stars .dsg-icon:nth-child(3) { animation-delay: 260ms; }
+#dailyStudyGame .dsg-result-score { color: var(--dsg-gold); font-size: clamp(30px, 7cqh, 56px); font-weight: 950; line-height: 1.1; }
+#dailyStudyGame .dsg-results, #dailyStudyGame .dsg-history { list-style: none; padding: 0; }
+#dailyStudyGame .dsg-results li { padding: 7px 11px; border-bottom: 1px solid #786880; background: var(--dsg-card); }
+#dailyStudyGame .dsg-review-card { display: grid; gap: 8px; margin: auto; padding: 15px 12px; width: min(100%, 400px); text-align: center; }
+#dailyStudyGame .dsg-review-card .dsg-guardian { width: 100%; height: clamp(90px, 18cqh, 144px); }
+#dailyStudyGame .dsg-review-card .dsg-facts { text-align: start; }
+
+#dailyStudyGame[data-screen="badges"] .dsg-screen { gap: 12px; padding: 10px 12px 16px; }
+#dailyStudyGame .dsg-treasure {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 8px 12px 12px;
+  background: radial-gradient(ellipse at 50% 45%, #5c3e39, transparent 70%);
+  text-align: center;
+}
+#dailyStudyGame .dsg-treasure .dsg-icon { width: min(45cqw, 170px); height: min(45cqw, 170px); }
+#dailyStudyGame .dsg-treasure .dsg-button { width: min(100%, 260px); }
+#dailyStudyGame .dsg-history li { padding: 3px 0; }
+#dailyStudyGame .dsg-medal-group { display: grid; gap: 6px; }
+#dailyStudyGame .dsg-medal-group h2 { color: var(--dsg-gold); font-size: 18px; }
+#dailyStudyGame .dsg-medal-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+#dailyStudyGame .dsg-medal {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  padding: 6px 4px 7px;
+  border: 1px solid #62576e;
+  border-radius: 8px;
+  background: #211e30;
+  text-align: center;
+}
+#dailyStudyGame .dsg-medal-name { font-weight: 750; }
+#dailyStudyGame .dsg-medal .dsg-icon { width: min(100%, 73px); height: clamp(46px, 16cqw, 73px); color: #645871; }
+#dailyStudyGame .dsg-earned { border-color: #a37b67; background: radial-gradient(ellipse at 50% 35%, #513845, #2a2236 72%); }
+#dailyStudyGame .dsg-earned .dsg-icon { color: var(--dsg-gold); filter: drop-shadow(0 0 7px #eaa550a0); }
+#dailyStudyGame .dsg-medal .dsg-progress { width: 84%; }
+#dailyStudyGame .dsg-reveal { display: grid; gap: 6px; padding: 7px; border: 1px solid #b98a70; background: #35263b; }
+
+#dailyStudyGame .dsg-confirm-overlay {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: #0e1022d9;
+}
+#dailyStudyGame .dsg-confirm {
+  display: grid;
+  gap: 14px;
+  width: min(100%, 360px);
+  max-height: 100%;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--dsg-gold);
+  border-radius: 13px;
+  background: #2d253a;
+  box-shadow: inset 0 0 0 3px #4c3850, 0 12px 30px #0e1022;
+  overflow-wrap: anywhere;
+}
+#dailyStudyGame .dsg-confirm-question { text-align: center; }
+
+@keyframes dsg-idle { 50% { transform: scale(1.015, 1.035); } }
+@keyframes dsg-blink { 0%, 88%, 95%, 100% { transform: none; } 91% { transform: scaleY(.12); } }
+@keyframes dsg-shake { 25% { transform: translateX(-8px) rotate(-3deg); } 58% { transform: translateX(5px); } }
+@keyframes dsg-hit { 0% { transform: none; } 25% { transform: translateX(-8px) rotate(-5deg); } 55% { transform: translateX(5px); } }
+@keyframes dsg-escape { from { transform: none; opacity: 1; } 28% { transform: translate(-5px, 3px) scaleY(.9); } }
+@keyframes dsg-strike { 0% { opacity: 0; transform: translate(-15px, 9px); } 23% { opacity: 1; } 100% { opacity: 0; transform: translate(12px, -6px); } }
+@keyframes dsg-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes dsg-burst { 0%, 100% { opacity: 0; } 22%, 45% { opacity: 1; } }
+@keyframes dsg-sparks { from { transform: scale(.5); } to { transform: scale(1.22); } }
+@keyframes dsg-pop { from { opacity: 0; transform: scale(.65); } 68% { opacity: 1; transform: scale(1.07); } to { opacity: 1; transform: none; } }
+@keyframes dsg-pulse { 50% { box-shadow: 0 0 0 2px #ffb18a; } }
+
+@container dsg-game (height < 520px) {
+  #dailyStudyGame .dsg-header { padding: 0 7px; }
+  #dailyStudyGame .dsg-title { font-size: 20px; }
+  #dailyStudyGame .dsg-dock { gap: 5px; padding: 5px 9px 7px; }
+  #dailyStudyGame .dsg-quest-controls { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
+  #dailyStudyGame .dsg-question { max-height: none; padding: 5px 8px; }
+  #dailyStudyGame[data-screen="quest"] .dsg-battle {
+    flex: 0 0 54px;
+    min-height: 0;
+    grid-template: minmax(0, 1fr) / 54px minmax(0, 1fr);
+    align-items: center;
+    padding: 0 8px;
+  }
+  #dailyStudyGame[data-screen="quest"] .dsg-guardian { width: 54px; height: 54px; }
+  #dailyStudyGame[data-screen="quest"] .dsg-battle-status { display: flex; flex-wrap: nowrap; justify-content: space-between; }
+  #dailyStudyGame[data-screen="quest"] .dsg-nameplate { padding-inline: 4px; }
+  #dailyStudyGame[data-screen="quest"] .dsg-timer { width: auto; flex: none; }
+  #dailyStudyGame[data-screen="quest"] .dsg-timer-label { padding-inline: 4px; }
+  #dailyStudyGame[data-screen="quest"] :is(.dsg-hp, .dsg-timer .dsg-progress, .dsg-report, .dsg-form .dsg-note) { display: none; }
+  #dailyStudyGame .dsg-unlimited { font-size: 14px; max-width: 8em; }
+  #dailyStudyGame .dsg-order { max-height: 25cqh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #dailyStudyGame *, #dailyStudyGame *::before, #dailyStudyGame *::after { animation: none !important; transition: none !important; }
+  #dailyStudyGame .dsg-button:active { transform: none; }
+}

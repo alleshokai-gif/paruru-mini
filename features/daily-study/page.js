@@ -12,13 +12,14 @@
 
   const isBadges = b => b === null || b === undefined || (typeof b === 'object' && [b.yen, b.ready].every(Number.isInteger)
     && Array.isArray(b.requests) && b.requests.every(r => r && [r.number, r.count, r.yen].every(Number.isInteger) && ['open', 'paid', 'cancelled'].includes(r.state) && isText(r.at))
-    && Array.isArray(b.badges) && b.badges.every(x => x && isText(x.kind) && isText(x.label) && [x.now, x.goal].every(Number.isInteger) && (x.day === null || isText(x.day))));
+    && Array.isArray(b.badges) && b.badges.every(x => x && isText(x.id) && ['streak', 'solved', 'cured', 'unit'].includes(x.kind)
+      && isText(x.label) && [x.now, x.goal].every(Number.isInteger) && (x.day === null || isText(x.day))));
   function validate(data) {
     const ok = data && ['ready', 'preparing'].includes(data.status) && /^\d{4}-\d{2}-\d{2}$/.test(data.day) && Array.isArray(data.questions) && isBadges(data.badges)
       && data.questions.every(q => q && Number.isInteger(q.slot) && isText(q.subject) && isText(q.unit) && KINDS.includes(q.kind) && isText(q.prompt)
         && isText(q.unit_label) && Array.isArray(q.items) && q.items.every(isText)
-        && (q.result === null || (typeof q.result.correct === 'boolean' && isText(q.result.answer) && isText(q.result.explanation) && isText(q.result.given))));
-    if (!ok) throw Object.assign(new Error('DAILY_STUDY_INVALID_RESPONSE'), { code: 'DAILY_STUDY_INVALID_RESPONSE' });
+        && (q.result === null || (typeof q.result?.correct === 'boolean' && isText(q.result.answer) && isText(q.result.explanation) && isText(q.result.given))));
+    if (!ok) throw invalidResponse();
     return data;
   }
   function counts(questions) {
@@ -48,14 +49,6 @@
   }
   const money = request => `${request.count}枚・${request.yen}円`;
 
-  root.PALURUDailyStudy = Object.freeze({ validate, counts, period, dayText, badgeRows, badgeName });
-  if (typeof document === 'undefined') return;
-  const host = document.getElementById('dailyStudyPanel');
-  const status = document.getElementById('dailyStudyStatus');
-  const content = document.getElementById('dailyStudyContent');
-  const reload = document.getElementById('dailyStudyReload');
-  if (!host || !status || !content || !reload) return;
-
   function make(tag, className, text) {
     const el = document.createElement(tag);
     if (className) el.className = className;
@@ -80,86 +73,124 @@
     DAILY_STUDY_TIMEOUT: '時間がかかっています。', DAILY_STUDY_INVALID_RESPONSE: '受け取ったデータの形を確認できませんでした。',
     STUDY_ANSWER_NOT_NUMBER: '数字として読めませんでした。0.5 のように、数字だけで入れてください。',
     STUDY_ANSWER_INVALID: '答えを入れてから押してください（80文字まで）。',
+    STUDY_DAY_CHANGED: '20時を過ぎたので、新しい問題に変わりました。',
+    STUDY_BADGES_CHANGED: 'バッジの枚数が変わりました。確かめてから、もう一度押してください。',
   };
   const messageFor = error => messages[error?.code] || '通信できませんでした。';
-  const DENIED = ['FORBIDDEN', 'UNAUTHENTICATED', 'AUTH_TOKEN_INVALID'];
-
-  let call = null, isAdmin = false, last = null, record = null, busy = false, sequence = 0;
-  let drafts = new Map(), errors = new Map();
+  const denied = error => ['FORBIDDEN', 'UNAUTHENTICATED', 'AUTH_TOKEN_INVALID'].includes(error?.code);
+  const invalidResponse = () => Object.assign(new Error('DAILY_STUDY_INVALID_RESPONSE'), { code: 'DAILY_STUDY_INVALID_RESPONSE' });
+  const retryMessage = error => messageFor(error) + (/^STUDY_ANSWER_/.test(error?.code || '') ? '' : 'もう一度押してください。二重に記録されることはありません。');
+  const answerError = (question, value) => {
+    if (question.kind === 'order') return value?.length === question.items.length ? '' : '全部の順番を選んでから押してください。';
+    return typeof value === 'string' && value.trim() && value.length <= 80 ? '' : messages.STUDY_ANSWER_INVALID;
+  };
   const clock = at => new Date(at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const goHome = () => document.dispatchEvent(new CustomEvent('paruru:view-request', { detail: { viewName: 'home' } }));
 
-  function orderInput(question) {
-    const box = make('div', 'ds-order'), picked = drafts.get(question.slot) || [];
-    question.items.forEach((item, index) => {
-      const place = picked.indexOf(index), button = action('', '', () => {
-        drafts.set(question.slot, place < 0 ? [...picked, index] : picked.filter(i => i !== index));
-        errors.delete(question.slot); render();
-        content.querySelector(`[data-slot="${question.slot}"] .ds-order button:nth-child(${index + 1})`)?.focus({ preventScroll: true });
-      });
-      button.append(make('b', '', place < 0 ? '・' : place + 1), make('span', '', item));
-      button.setAttribute('aria-pressed', String(place >= 0)); button.disabled = busy;
-      box.append(button);
-    });
-    return box;
-  }
+  root.PALURUDailyStudy = Object.freeze({
+    validate, counts, period, dayText, badgeRows, badgeName, make, action, clock, money, goHome,
+    messageFor, denied, invalidResponse, retryMessage, answerError, hints: HINT, request,
+  });
+  if (typeof document === 'undefined') return;
+  const admin = document.getElementById('dailyStudyAdmin');
+  const host = document.getElementById('dailyStudyPanel');
+  const status = document.getElementById('dailyStudyStatus');
+  const content = document.getElementById('dailyStudyContent');
+  const reload = document.getElementById('dailyStudyReload');
+  if (!admin || !host || !status || !content || !reload) return;
 
-  function answerForm(question, isNext, report) {
-    const form = make('form', 'ds-field'), id = `dailyStudyAnswer${question.slot}`, hint = make('p', 'ds-sub', HINT[question.kind]);
-    hint.id = id + 'Hint'; form.noValidate = true;
-    if (question.kind === 'order') form.append(hint, orderInput(question));
-    else {
-      const label = make('label', '', 'あなたの答え'), input = make('input'), line = make('div', 'ds-line');
-      label.htmlFor = input.id = id; input.type = 'text'; input.maxLength = 80; input.autocomplete = 'off'; input.value = drafts.get(question.slot) || '';
-      input.setAttribute('autocapitalize', 'off'); input.setAttribute('autocorrect', 'off'); input.spellcheck = false;
-      if (question.kind === 'number') input.inputMode = 'decimal';
-      input.setAttribute('aria-describedby', `${id}Hint ${id}Error`); input.disabled = busy;
-      input.addEventListener('input', () => drafts.set(question.slot, input.value));
-      line.append(input); if (question.unit_label) line.append(make('span', 'ds-unit', question.unit_label));
-      form.append(label, line, hint);
+  let call = null, role = '', member, epoch = 0, inFlight = null;
+  let record = null, receivedAt = null, recordError = '', busy = false;
+  const game = () => root.PALURUStudyGame;
+
+  async function request(payload) {
+    const current = epoch;
+    // A new session may open while the preceding transport is winding down.
+    while (inFlight) await inFlight.catch(() => {});
+    if (current !== epoch) return null;
+    if (!call || (['status', 'settle'].includes(payload.action) && role !== 'admin')) {
+      throw Object.assign(new Error('FORBIDDEN'), { code: 'FORBIDDEN' });
     }
-    const error = make('p', 'ds-error', errors.get(question.slot) || ''); error.id = id + 'Error'; error.setAttribute('role', 'alert');
-    const submit = make('button', isNext ? 'is-main' : '', '答える'); submit.type = 'submit'; submit.disabled = busy;
-    const buttons = make('div', 'ds-buttons'); buttons.append(submit, report);
-    form.append(error, buttons);
-    form.addEventListener('submit', event => {
-      event.preventDefault();
-      const value = drafts.get(question.slot);
-      const empty = question.kind === 'order' ? (value || []).length !== question.items.length : !String(value || '').trim();
-      if (empty) { errors.set(question.slot, question.kind === 'order' ? '全部の順番を選んでから押してください。' : messages.STUDY_ANSWER_INVALID); render(); return; }
-      void send(question.slot, { action: 'answer', day: last.data.day, slot: question.slot, value });
-    });
-    return form;
-  }
-
-  function resultBox(question) {
-    const { result } = question, box = make('div', 'ds-result'), facts = make('dl', 'ds-facts');
-    box.append(make('p', `ds-mark ${result.correct ? 'is-ok' : 'is-ng'}`, result.correct ? '○ 正解' : `× 不正解${result.note ? `（${result.note}）` : ''}`));
-    const unit = question.kind === 'number' && question.unit_label && !result.given.endsWith(question.unit_label) ? ` ${question.unit_label}` : '';
-    facts.append(make('dt', '', 'あなたの答え'), make('dd', '', result.given + unit), make('dt', '', '正しい答え'), make('dd', '', result.answer));
-    box.append(facts, make('p', 'ds-explain', result.explanation));
-    if (!result.correct) box.append(make('p', 'ds-sub', 'この問題は、また後の日に出ます。'));
-    return box;
-  }
-
-  function questionPanel(question, isNext) {
-    const state = question.reported ? '指摘ずみ' : question.result ? '回答ずみ' : '未回答';
-    const body = [make('p', 'ds-sub', question.unit + (question.review ? '・前に出た問題の復習' : '')), make('p', 'ds-prompt', question.prompt)];
-    const report = action('この問題おかしい', '', () => {
-      if (root.confirm('この問題を「おかしい」と知らせます。今後は出なくなります。')) void send(question.slot, { action: 'report', day: last.data.day, slot: question.slot });
-    });
-    report.disabled = busy;
-    if (question.result) body.push(resultBox(question));
-    else if (!question.reported) body.push(answerForm(question, isNext, report));
-    if (question.reported) body.push(make('p', 'ds-sub', '問題がおかしいと受け付けました。この問題は、もう出ません。'));
-    else if (question.result) {
-      if (errors.get(question.slot)) body.push(make('p', 'ds-error', errors.get(question.slot)));
-      const buttons = make('div', 'ds-buttons'); buttons.append(report); body.push(buttons);
+    const transport = call;
+    const pending = Promise.resolve().then(() => current === epoch ? transport(payload) : null);
+    inFlight = pending;
+    try {
+      const data = await pending;
+      if (current !== epoch) return null;
+      if (['status', 'settle'].includes(payload.action)) {
+        if (!Array.isArray(data?.days) || !isBadges(data.badges)) throw invalidResponse();
+      } else {
+        validate(data);
+        if (Boolean(data.trial) !== (role === 'admin')) throw invalidResponse();
+      }
+      return data;
+    } catch (error) {
+      if (current === epoch) throw error;
+      return null;
+    } finally {
+      inFlight = null;
     }
-    const section = panel(`${question.slot}. ${question.subject}`, state, ...body);
-    section.setAttribute('data-slot', question.slot);
-    return section;
   }
 
+  function renderRecord() {
+    const nodes = [];
+    if (record?.data?.badges) nodes.push(moneyPanel(record.data.badges));
+    if (record) nodes.push(recordPanel());
+    const trial = action('本人の画面を試す', '', () => { if (role === 'admin' && !busy) void game()?.open(); });
+    trial.disabled = busy;
+    nodes.push(trial);
+    if (receivedAt) nodes.push(make('p', 'ds-sub', `最後に読み込んだ時刻：${clock(receivedAt)}`));
+    content.replaceChildren(...nodes);
+  }
+
+  function setBusy(value) {
+    busy = value;
+    reload.disabled = value;
+    host.setAttribute('aria-busy', String(value));
+  }
+
+  function reset() {
+    epoch++;
+    record = receivedAt = null;
+    recordError = '';
+    admin.hidden = true;
+    setBusy(false);
+    content.replaceChildren();
+    status.textContent = '';
+    game()?.reset();
+  }
+
+  async function loadRecord(payload = { action: 'status' }) {
+    if (busy || role !== 'admin') return;
+    const current = epoch;
+    const settling = payload.action === 'settle';
+    recordError = '';
+    setBusy(true);
+    status.textContent = settling ? '保存中…' : '読み込み中…';
+    renderRecord();
+    try {
+      const data = await request(payload);
+      if (!data || current !== epoch) return;
+      record = { data };
+      receivedAt = Date.now();
+      status.textContent = '';
+    } catch (error) {
+      if (current !== epoch) return;
+      if (denied(error)) {
+        record = receivedAt = null;
+        status.textContent = messageFor(error);
+      } else if (settling) {
+        recordError = retryMessage(error);
+        status.textContent = '';
+      } else {
+        if (!record?.data) record = { error: messageFor(error) };
+        status.textContent = receivedAt
+          ? `${messageFor(error)}再読み込みを押してください。下は ${clock(receivedAt)} の内容です。` : '';
+      }
+    } finally {
+      if (current === epoch) { setBusy(false); renderRecord(); }
+    }
+  }
   function table(names, rows) {
     const el = make('table', 'ds-table'), thead = make('thead'), head = make('tr'), body = make('tbody');
     for (const name of names) { const th = make('th', '', name); th.scope = 'col'; head.append(th); }
@@ -177,29 +208,13 @@
     const closed = badges.requests.filter(r => r.state !== 'open').slice(0, 5);
     return closed.length ? [make('p', 'ds-sub', `これまでの換金：${closed.map(r => `${clock(r.at)} ${money(r)}（${r.state === 'paid' ? '受け渡しずみ' : '取り消し'}）`).join('、')}`)] : [];
   }
-  function badgeError() { return errors.get('badges') ? [make('p', 'ds-error', errors.get('badges'))] : []; }
-
-  function badgePanel(data, isMain) {
-    const badges = data.badges, open = badges.requests.find(r => r.state === 'open'), line = make('p', 'ds-progress'), number = make('span'), body = [line];
-    number.append(make('strong', '', badges.ready), document.createTextNode(` 枚 = ${badges.ready * badges.yen}円`));
-    line.append(number, make('span', '', `1枚 ${badges.yen}円`));
-    if (open) body.push(make('p', 'ds-note', `換金を申請中です：${money(open)}（${clock(open.at)}）。受け取ると、次の申請ができます。`));
-    else if (badges.ready) {
-      const button = action('換金する', isMain ? 'is-main' : '', () => {
-        if (root.confirm(`バッジ${badges.ready}枚を${badges.ready * badges.yen}円に換金します。Kazに知らせます。`)) void send('badges', { action: 'redeem', day: data.day, count: badges.ready, number: badges.requests.length + 1 });
-      }), buttons = make('div', 'ds-buttons');
-      button.disabled = busy; buttons.append(button); body.push(buttons);
-    }
-    const section = panel('バッジ', open ? '申請中' : badges.ready ? '換金できます' : '', ...body, ...badgeError(), badgeTable(badges), ...requestList(badges));
-    section.setAttribute('data-slot', 'badges');
-    return section;
-  }
+  function badgeError() { return recordError ? [make('p', 'ds-error', recordError)] : []; }
 
   function moneyPanel(badges) {
     const open = badges.requests.find(r => r.state === 'open'), body = [];
     if (open) {
       const settle = (label, className, result, question) => {
-        const button = action(label, className, () => { if (root.confirm(question)) void send('badges', { action: 'settle', number: open.number, result }); });
+        const button = action(label, className, () => { if (root.confirm(question)) void loadRecord({ action: 'settle', number: open.number, result }); });
         button.disabled = busy; return button;
       };
       const buttons = make('div', 'ds-buttons');
@@ -224,95 +239,26 @@
       ? `問題バンク ${record.data.bank_total}問。日付は、問題が出た日です。` : `問題バンク ${record.data.bank_total}問。内容の確認が終わるまで、本人には「準備中」と出ます。`), table(['日', '結果'], days));
   }
 
-  function render() {
-    const { data, receivedAt } = last, nodes = [], theirs = record?.data?.badges, asked = Boolean(theirs?.requests.some(r => r.state === 'open'));
-    if (asked) nodes.push(moneyPanel(theirs)); // the owner arrives here from the LINE notice
-    if (data.trial) nodes.push(make('p', 'ds-note', '管理者の試し解きです。本人の記録には入りません。'));
-    if (data.status === 'preparing') nodes.push(panel('今日の学習', '準備中', make('p', '', '問題を準備しています。今日の学習は、LINEの「学習チャットを開く」から進めてください。')));
-    else {
-      const count = counts(data.questions), next = data.questions.find(q => !q.result && !q.reported), line = make('p', 'ds-progress'), number = make('span');
-      number.append(make('strong', '', `${count.answered}/${count.total}`), document.createTextNode(' 問 回答ずみ'));
-      line.append(number, make('span', '', count.answered ? `正解 ${count.correct}問` : 'まだ答えていません'));
-      const summary = [line, make('p', 'ds-sub', `この3問の期間：${period(data.day)}`)];
-      const fresh = data.trial || !data.badges ? [] : data.badges.badges.filter(b => b.day === data.day);
-      if (fresh.length) summary.push(make('p', 'ds-new', `今日もらったバッジ：${fresh.map(badgeName).join('、')}`));
-      if (!next) summary.push(make('p', '', '今日の分は終わりです。おつかれさま。'));
-      nodes.push(panel('今日の3問', next ? '' : '完了', ...summary), ...data.questions.map(q => questionPanel(q, q === next && !asked)));
-      if (data.badges && !data.trial) nodes.push(badgePanel(data, !next));
-    }
-    const chat = make('a', 'ds-link', 'ChatGPTを開く'); chat.href = 'https://chatgpt.com/'; chat.target = '_blank'; chat.rel = 'noopener noreferrer';
-    nodes.push(panel('英検の2問', 'ChatGPT', make('p', '', '英検は、いつもの学習チャットで解きます。'), chat));
-    if (theirs && !asked) nodes.push(moneyPanel(theirs));
-    if (record) nodes.push(recordPanel());
-    nodes.push(make('p', 'ds-sub', `最後に読み込んだ時刻：${clock(receivedAt)}`));
-    content.replaceChildren(...nodes);
-  }
-
-  function reset() {
-    sequence++; last = record = null; busy = false; drafts = new Map(); errors = new Map();
-    content.replaceChildren(); status.textContent = ''; reload.disabled = false; host.setAttribute('aria-busy', 'false');
-  }
-  function setBusy(value) { busy = value; reload.disabled = value; host.setAttribute('aria-busy', String(value)); }
-  function accept(data) {
-    if (last && last.data.day !== data.day) { drafts = new Map(); errors = new Map(); }
-    last = { data, receivedAt: Date.now() };
-  }
-
-  async function load() {
-    if (!call) { content.replaceChildren(); status.textContent = messages.FORBIDDEN; return; }
-    if (busy) return;
-    const current = ++sequence;
-    setBusy(true); status.textContent = '読み込み中…';
-    try {
-      const [today, days] = await Promise.all([call({ action: 'today' }).then(validate),
-        isAdmin ? call({ action: 'status' }).then(data => ({ data }), error => ({ error: messageFor(error) })) : null]);
-      if (current !== sequence) return;
-      accept(today); record = days; status.textContent = '';
-    } catch (error) {
-      if (current !== sequence) return;
-      if (DENIED.includes(error?.code)) { last = null; content.replaceChildren(); status.textContent = messageFor(error); }
-      else status.textContent = `${messageFor(error)}再読み込みを押してください。${last ? `下は ${clock(last.receivedAt)} の内容です。` : ''}`;
-    } finally {
-      if (current === sequence) { setBusy(false); if (last) render(); }
-    }
-  }
-
-  async function send(slot, payload) {
-    if (!call || busy) return;
-    const current = ++sequence;
-    errors.delete(slot); setBusy(true); status.textContent = '保存中…'; render();
-    let changed = '';
-    try {
-      const data = await call(payload);
-      if (payload.action !== 'settle') validate(data);
-      if (current !== sequence) return;
-      if (payload.action === 'settle') record = { data };
-      else accept(data);
-      drafts.delete(slot); status.textContent = '';
-    } catch (error) {
-      if (current !== sequence) return;
-      status.textContent = '';
-      if (error?.code === 'STUDY_DAY_CHANGED') changed = '20時を過ぎたので、新しい問題に変わりました。';
-      else if (error?.code === 'STUDY_BADGES_CHANGED') changed = 'バッジの枚数が変わりました。確かめてから、もう一度押してください。';
-      else if (DENIED.includes(error?.code)) { reset(); status.textContent = messageFor(error); return; }
-      // The first stored answer always wins, so pressing again is safe.
-      else errors.set(slot, messageFor(error) + (/^STUDY_ANSWER_/.test(error?.code || '') ? '' : 'もう一度押してください。二重に記録されることはありません。'));
-    } finally {
-      if (current === sequence) { setBusy(false); if (last) render(); }
-    }
-    if (changed) { await load(); status.textContent = changed; }
-    else content.querySelector(`[data-slot="${slot}"]`)?.scrollIntoView?.({ block: 'nearest' });
-  }
-
-  reload.addEventListener('click', () => { void load(); });
-  document.getElementById('dailyStudyBack')?.addEventListener('click', () => document.dispatchEvent(new CustomEvent('paruru:view-request', { detail: { viewName: 'home' } })));
-  // A token refresh re-sends this event: keep what is already on screen.
+  reload.addEventListener('click', () => { void loadRecord(); });
+  document.getElementById('dailyStudyBack')?.addEventListener('click', goHome);
   document.addEventListener('paruru:authenticated', event => {
-    const detail = event.detail || {}, role = detail.context?.role;
-    isAdmin = role === 'admin';
-    call = ['admin', 'self_record'].includes(role) && typeof detail.dailyStudyApi === 'function' ? detail.dailyStudyApi : null;
-    if (!call) reset();
+    const detail = event.detail || {}, nextRole = detail.context?.role, nextMember = detail.context?.memberUserId;
+    const nextCall = ['admin', 'self_record'].includes(nextRole) && typeof detail.dailyStudyApi === 'function' ? detail.dailyStudyApi : null;
+    if (!nextCall || nextRole !== role || nextMember !== member) reset();
+    role = nextCall ? nextRole : '';
+    member = nextCall ? nextMember : undefined;
+    call = nextCall;
   });
-  document.addEventListener('daily-study:opened', event => { const pending = load(); event.detail?.waitUntil?.(pending); });
-  document.addEventListener('kaz-os:locked', () => { call = null; reset(); });
+  document.addEventListener('daily-study:opened', event => {
+    admin.hidden = role !== 'admin';
+    const pending = role === 'admin' ? loadRecord() : game()?.open();
+    if (pending) event.detail?.waitUntil?.(pending);
+  });
+  document.addEventListener('paruru:view-request', event => {
+    if (event.detail?.viewName && event.detail.viewName !== 'daily-study') game()?.hide();
+  });
+  document.addEventListener('visibilitychange', () => game()?.visibility());
+  root.visualViewport?.addEventListener('resize', () => game()?.resize());
+  root.visualViewport?.addEventListener('scroll', () => game()?.resize());
+  document.addEventListener('kaz-os:locked', () => { call = null; role = ''; member = undefined; reset(); });
 })(globalThis);
