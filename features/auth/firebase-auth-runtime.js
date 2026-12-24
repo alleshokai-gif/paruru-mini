@@ -3,6 +3,8 @@
 
   const FIREBASE_VERSION = '12.19.0';
   const READ_ONLY_REQUEST_TIMEOUT_MS = 8000;
+  const PUBLIC_CONFIG_CACHE_KEY = 'paluru-auth-public-config-v1';
+  const PUBLIC_CONFIG_CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
   async function createRuntime(options) {
     const settings = options || {};
@@ -40,20 +42,70 @@
         resolveActor: function(auth) { return resolveActor_(gasWebAppUrl, auth); },
         registerUser: function(auth, profile) { return registerUser_(gasWebAppUrl, auth, profile); },
         invalidateSession: function(auth) { return invalidateSession_(gasWebAppUrl, auth); },
-        onState: settings.onState,
+        onState: function(value) {
+          // Sign-in errors may come from outdated identifiers; refetch on the next start.
+          if (value && value.state === 'error' && value.safeCode !== 'TRANSPORT_FAILURE') clearCachedPublicConfig_();
+          if (typeof settings.onState === 'function') settings.onState(value);
+        },
       });
       await service.initialize();
     } catch (_) {
+      // A stale config must not survive the user's reload.
+      clearCachedPublicConfig_();
       throw codedError_('AUTH_INITIALIZE_FAILED');
     }
     return service;
   }
 
+  // auth.config.get only returns public client identifiers, but every GAS round
+  // trip has a multi-second tail. Start from the last good copy and refresh it
+  // in the background; the actor is still resolved by the server every time.
   async function loadPublicConfig_(url) {
+    const cached = readCachedPublicConfig_(url);
+    if (!cached) return fetchPublicConfig_(url);
+    fetchPublicConfig_(url).catch(function(error) {
+      if (safeCode_(error) !== 'TRANSPORT_FAILURE') clearCachedPublicConfig_();
+    });
+    return cached;
+  }
+
+  async function fetchPublicConfig_(url) {
     const payload = await readOnlyRequest_(url, { action: 'auth.config.get' }, 'AUTH_CONFIGURATION_ERROR');
     const value = payload.data || {};
     if (!value.firebaseConfig || !value.googleClientId) throw codedError_('AUTH_CONFIGURATION_ERROR');
+    writeCachedPublicConfig_(url, value);
     return value;
+  }
+
+  function readCachedPublicConfig_(url) {
+    try {
+      const entry = JSON.parse(root.localStorage.getItem(PUBLIC_CONFIG_CACHE_KEY) || 'null');
+      const age = Date.now() - Number(entry && entry.savedAt);
+      if (!entry || entry.url !== url || !(age >= 0 && age <= PUBLIC_CONFIG_CACHE_MAX_AGE_MS)) return null;
+      const config = entry.firebaseConfig;
+      if (!config || !config.apiKey || !config.authDomain || !config.projectId || !config.appId
+          || !entry.googleClientId) return null;
+      return { firebaseConfig: config, googleClientId: entry.googleClientId };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeCachedPublicConfig_(url, value) {
+    try {
+      root.localStorage.setItem(PUBLIC_CONFIG_CACHE_KEY, JSON.stringify({
+        url: url,
+        savedAt: Date.now(),
+        firebaseConfig: value.firebaseConfig,
+        googleClientId: value.googleClientId,
+      }));
+    } catch (_) {
+      // Storage is optional; the next start simply fetches again.
+    }
+  }
+
+  function clearCachedPublicConfig_() {
+    try { root.localStorage.removeItem(PUBLIC_CONFIG_CACHE_KEY); } catch (_) {}
   }
 
   async function resolveActor_(url, auth) {

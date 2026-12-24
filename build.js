@@ -1,2 +1,2 @@
-// PALURU memo menu and test baseline (kaz-context#648).
-globalThis.BUILD_ID = "v20261224-memo-menu-v2";
+// PALURU auth config cache (paruru-mini#263).
+globalThis.BUILD_ID = "v20261224-auth-config-cache-v2";
