@@ -60,7 +60,7 @@ context.hasMembershipCapability_ = capability => context.activeMembershipContext
 vm.runInContext(appSource.slice(start, end), context);
 
 const navigation = id => document.querySelectorAll('[data-target-view], [data-visibility-view]').filter(item => item.dataset.navigationId === id);
-const kazSection = menu.children.find(child => child.className === 'drawer-menu-section' && child.children.some(item => item.dataset.navigationId === 'kaz-today'));
+const kazSection = menu.children.find(child => child.className === 'drawer-menu-section' && child.children.some(item => item.dataset.navigationId === 'kaz-os'));
 assert(kazSection && kazSection.previousElementSibling?.textContent === 'やること・確認', 'Kaz category fixture missing');
 
 function apply(role, allowedViews, capabilities = ['home.read', 'memo.self.create']) {
@@ -69,17 +69,19 @@ function apply(role, allowedViews, capabilities = ['home.read', 'memo.self.creat
 }
 
 apply('self_record', ['home', 'inbox', 'bus', 'nurse-okan', 'popio-health', 'kaz-os']);
-assert(['kaz-today', 'kaz-work', 'kaz-projects', 'kaz-questions'].every(id => navigation(id).every(item => item.hidden)), 'non-admin saw Kaz OS items');
+assert(navigation('kaz-os').length === 1 && navigation('kaz-os')[0].hidden, 'non-admin saw Kaz OS');
 assert(kazSection.hidden && kazSection.previousElementSibling.hidden, 'empty Kaz category remained visible');
 assert(navigation('infection').length === 2 && navigation('infection').every(item => !item.hidden), 'available external link was hidden');
-assert(launcher.children.length === 4 && launcher.children.every(item => !item.hidden), 'available launcher items were hidden');
+assert(launcher.children.length === context.PALURU_NAVIGATION_CONFIG.filter(item => item.home).length
+  && launcher.children.every(item => item.hidden === (item.dataset.navigationId === 'daily-study')), 'available launcher items were hidden, or the daily study page was shown to someone other than its learner');
+assert(['study-sapuri', 'location-history'].every(id => navigation(id).length === 1 && navigation(id)[0].hidden), 'non-admin saw an admin-only item');
 
 apply('admin', ['home', 'inbox', 'bus', 'nurse-okan', 'popio-health', 'settings', 'kaz-os']);
-assert(['kaz-today', 'kaz-work', 'kaz-projects', 'kaz-questions'].every(id => navigation(id).every(item => !item.hidden)), 'authorized admin cannot see Kaz OS');
+assert(navigation('kaz-os').every(item => !item.hidden), 'authorized admin cannot see Kaz OS');
 assert(!kazSection.hidden && !kazSection.previousElementSibling.hidden, 'authorized Kaz category remained hidden');
 
 apply('admin', ['home', 'inbox', 'bus', 'nurse-okan', 'popio-health', 'settings']);
-assert(navigation('kaz-today').every(item => item.hidden), 'feature-unavailable admin saw Kaz OS');
+assert(navigation('kaz-os').every(item => item.hidden), 'feature-unavailable admin saw Kaz OS');
 
 apply('self_record', ['inbox', 'bus', 'nurse-okan', 'popio-health']);
 assert(navigation('infection').every(item => item.hidden) && navigation('today').every(item => item.hidden), 'Home-dependent launcher or external link ignored Home visibility');

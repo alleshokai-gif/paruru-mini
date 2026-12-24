@@ -387,6 +387,8 @@ main,
 
 .home-memo-quick {
   margin: 0 0 16px;
+  scroll-margin-top: 80px;
+  scroll-margin-bottom: 112px;
 }
 
 .home-memo-quick h2 {

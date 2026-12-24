@@ -117,7 +117,30 @@ assert(css.includes('.nurse-inline-edit') && css.includes('.nurse-weight-correct
 assert(!css.match(/\.nurse-weight-correction[^}]*overflow-x\s*:\s*(auto|scroll)/s), 'Weight correction introduces horizontal scrolling');
 const correctionOpen = source.slice(source.indexOf('function openSlotFromProgress_'), source.indexOf('function openWeightCorrection_'));
 assert(correctionOpen.includes("state.editingSlot=selection.isCorrection?selection.slot:''") && !correctionOpen.includes('paruru:view-request') && !correctionOpen.includes('switchView('), 'M7: correction must render in Nurse Okan without requesting Home navigation');
-assert(/rememberViewForControllerChange_\(\);\s*location\.reload\(\);/.test(appSource) && /if \(restoredView\) activeView = restoredView;\s*const initialViewLoad = switchView\(activeView\);/.test(appSource), 'M8: a controller-change reload must restore the active Nurse Okan view');
+assert(/rememberViewForControllerChange_\(\);\s*location\.reload\(\);/.test(appSource), 'M8: a controller-change reload must remember the active view first');
+{
+  const slice = (start, end) => {
+    const from = appSource.indexOf(start), to = appSource.indexOf(end, from);
+    assert(from >= 0 && to > from, `M8: source boundary missing: ${start}`);
+    return appSource.slice(from, to);
+  };
+  const stored = new Map();
+  const reload = {
+    activeView: 'nurse-okan', CONTROLLER_CHANGE_VIEW_STORAGE_KEY: 'view', URLSearchParams, location: { hash: '', search: '' },
+    isViewAllowed_: () => true, switchView: (view) => { reload.opened = view; }, scheduleAuthenticatedBackgroundReads_() {}, membershipContext: {},
+    sessionStorage: { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: (key) => stored.delete(key) },
+  };
+  vm.createContext(reload);
+  vm.runInContext(slice('function rememberViewForControllerChange_()', 'const form = document.querySelector("#inboxForm")'), reload);
+  const start = '(() => {' + slice('if (/^#kaz-os(?:\\/|$)/.test(globalThis.location?.hash || "")) activeView = "kaz-os";', 'return initialViewLoad;') + '})()';
+  reload.rememberViewForControllerChange_();
+  reload.activeView = 'home';
+  vm.runInContext(start, reload);
+  assert.strictEqual(reload.opened, 'nurse-okan', 'M8: a controller-change reload must restore the active Nurse Okan view');
+  reload.activeView = 'home';
+  vm.runInContext(start, reload);
+  assert.strictEqual(reload.opened, 'home', 'M8: the remembered view must be used only once');
+}
 assert(source.includes('reReadDailyAfterSlotSave_') && source.includes('clearDailySelection_();document.dispatchEvent') && source.includes('void loadRecentHistory_();') && source.includes('render_();focusRecordList_();'), 'M9: correction save must re-read, update the current state, and return to the record list');
 assert(css.includes('.nurse-progress-summary') && css.includes('.nurse-history-summary') && css.includes('overflow-wrap: anywhere'), 'M10: summary layout must wrap rather than horizontally scroll');
 assert(source.includes('const nurseFormSaveFlows_=new WeakMap()') && source.includes('if(isNurseFormSaving_(form)||(slotKey&&state.savingSlots[slotKey]))return') && source.includes('setNurseFormSaving_(form,true)') && source.includes('setNurseFormSaving_(form,false)'), 'M11-M15: Nurse form and slot scoped saving guard is missing');

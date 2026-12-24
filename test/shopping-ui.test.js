@@ -36,6 +36,8 @@ const storage = new Map();
 const context = {
   console, Date, Intl, JSON, Math, Number, Object, Array, String, RegExp, Error,
   Uint8Array, URL, Promise,
+  // The notification read is bounded by an abort timer.
+  AbortController, setTimeout, clearTimeout,
   crypto: { randomUUID: () => '11111111-1111-4111-8111-111111111111', getRandomValues: (bytes) => bytes.fill(1) },
   localStorage: { getItem: (key) => storage.get(key) || null, setItem: (key, value) => storage.set(key, String(value)) },
   navigator: {}, location: { reload() {} },

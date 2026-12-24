@@ -1,2 +1,2 @@
-// PALURU daily study page (kaz-context#659).
-globalThis.BUILD_ID = "v20261224-daily-study-v2";
+// PALURU memo menu and test baseline (kaz-context#648).
+globalThis.BUILD_ID = "v20261224-memo-menu-v2";
