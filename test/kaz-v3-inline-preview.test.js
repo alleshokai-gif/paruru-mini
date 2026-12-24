@@ -36,6 +36,7 @@ const projected = componentData.dashboard(dashboard, 'today');
 assert.deepEqual(projected.today, {
   ...views.today.today,
   confirmations: dashboard.today.confirmations,
+  unassigned: dashboard.today.unassigned || [],
 });
 assert.equal(personal.health(projected.sources.work_items, now), 'ok');
 assert.equal(personal.health(projected.sources.work_items, now + 2 * 60 * 60 * 1000), 'ok',
@@ -54,11 +55,11 @@ const transport = fs.readFileSync(path.join(__dirname, '..', 'features/transport
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 assert.match(navigation, /KazV3ComponentData\.dashboard/);
 assert.match(navigation, /KazV3ComponentData\.inbox/);
-assert.match(navigation, /KazPersonalView\.render\(plannerHost, selection, data, Date\.now\(\), options\)/,
+assert.match(navigation, /KazPersonalView\.render\(plannerHost, plannerSelection, plannerData\(\), Date\.now\(\), plannerOptions\)/,
   'TODAY may render the existing daily planner projection in its dedicated plan host');
 assert.match(navigation, /dailyPlan\?\.schema_version === 'kaz-today-plan-v2'/,
   'TODAY only substitutes a validated existing Dynamic Daily Planning v2 response');
-assert.match(navigation, /selection\.page === 'today' \? \{[\s\S]*answerApi:/,
+assert.match(navigation, /const plannerOptions = \{\s*answerApi: typeof inboxAnswerApi === 'function' \? inboxAnswerApi : null/,
   'V3 TODAY must receive the shared Human Answer API');
 const personalSource = fs.readFileSync(path.join(__dirname, '..', 'features/kaz-os/personal.js'), 'utf8');
 assert.match(personalSource, /gardener-phase-review-1/);
@@ -76,7 +77,7 @@ assert.match(navigation, /const metricsOnly = location\.hash === '#kaz-os\/v3\/m
   'the metrics page must open without the general v3 preview flag');
 assert.match(navigation, /if \(!globalThis\.PALURU_KAZ_OS_V3_PREVIEW_ENABLED\) return;[\s\S]*const anchor = event\.target\.closest/,
   'metrics-only access must not rewrite normal tab links to unavailable V3 preview routes');
-assert.match(navigation, /最終収集/);
+assert.match(navigation, /データ最終更新/);
 assert.match(navigation, /収集状態/);
 assert.match(navigation, /GitHub成果の明示リンク/);
 assert.match(navigation, /context_comparison/);

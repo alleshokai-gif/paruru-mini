@@ -32,7 +32,7 @@ assert.throws(()=>ctx.getKazOsProgressReadToken_(),error=>error&&error.code==='K
 
 const manifest=JSON.parse(fs.readFileSync(path.join(root,'gas/appsscript.json'),'utf8'));
 assert(manifest.oauthScopes.includes('https://www.googleapis.com/auth/cloud-platform'));
-for(const file of ['KazOsProgress.js','KazOsProjects.js','KazOsWork.js','KazOsCapa.js','KazOsToday.js','KazOsInbox.js']){
+for(const file of ['KazOsProgress.js','KazOsProjects.js','KazOsWork.js','KazOsCapa.js','KazOsToday.js','KazOsInbox.js','KazOsInboxAnswer.js']){
   const text=fs.readFileSync(path.join(root,'gas',file),'utf8');
   assert(!text.includes("getProperty('KAZ_OS_PROGRESS_READ_TOKEN')"),file+' still reads gateway token from Script Properties');
   assert(text.includes('getKazOsProgressReadToken_()'),file+' does not use centralized secret helper');
