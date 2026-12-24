@@ -1,14 +1,52 @@
 (function (root) {
   'use strict';
-  // kaz-context#659: three questions a day for one learner; graded and stored by the server.
+  // kaz-context#659: daily quests for one learner; graded and stored by the server.
   // Study data stays in memory only: never browser storage, Service Worker cache or logs.
   // Every payload string is rendered through textContent.
-  const KINDS = ['term', 'formula', 'number', 'order'];
+  const KINDS = ['term', 'formula', 'number', 'order', 'choice'];
+  const SESSION_IDS = ['am', 'pm'];
+  const MAX_SUBJECTS = 3, MAX_ROUNDS_PER_SUBJECT = 3;
   const HINT = Object.freeze({
     term: '漢字でもひらがなでも大丈夫。', formula: '半角の英数字で。大文字と小文字は区別します（例：H2O）。',
     number: '数字だけで大丈夫（例：0.5）。', order: '正しい順にタップしてください。もう一度タップすると外せます。',
+    choice: 'いちばん合うものを1つ選んでください。',
   });
   const isText = v => typeof v === 'string';
+
+  function validInstant(value) {
+    if (!isText(value) || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+      || !Number.isFinite(Date.parse(value))) return false;
+    const day = value.slice(0, 10), midnight = new Date(`${day}T00:00:00Z`);
+    return Number.isFinite(midnight.getTime()) && midnight.toISOString().slice(0, 10) === day;
+  }
+
+  function validSchedule(schedule, questions) {
+    if (!Array.isArray(schedule?.sessions) || schedule.sessions.length !== 2
+      || !validInstant(schedule.next_at) || !validInstant(schedule.closes_at)) return false;
+    const sessions = new Map(), released = new Map(questions.map(q => [q.slot, q]));
+    if (released.size !== questions.length) return false;
+    for (const session of schedule.sessions) {
+      if (!session || !SESSION_IDS.includes(session.id) || sessions.has(session.id)
+        || !validInstant(session.at) || typeof session.released !== 'boolean' || !Array.isArray(session.slots)) return false;
+      if (!Number.isInteger(session.count) || session.count < 1 || session.count > MAX_SUBJECTS * MAX_ROUNDS_PER_SUBJECT
+        || session.slots.length !== (session.released ? session.count : 0)) return false;
+      const subjects = new Map();
+      for (const slot of session.slots) {
+        const q = released.get(slot);
+        if (!Number.isInteger(slot) || slot < 1 || !q) return false;
+        released.delete(slot);
+        const rounds = (subjects.get(q.subject) ?? 0) + 1;
+        subjects.set(q.subject, rounds);
+        if (subjects.size > MAX_SUBJECTS || rounds > MAX_ROUNDS_PER_SUBJECT) return false;
+      }
+      sessions.set(session.id, session);
+    }
+    const am = sessions.get('am'), pm = sessions.get('pm');
+    const nextAt = Date.parse(schedule.next_at), closesAt = Date.parse(schedule.closes_at);
+    return released.size === 0 && am.released && Date.parse(am.at) < Date.parse(pm.at) && Date.parse(pm.at) < closesAt
+      && (!pm.released || Math.max(...am.slots) < Math.min(...pm.slots))
+      && (pm.released ? schedule.next === 'day' && nextAt >= closesAt : schedule.next === 'session' && nextAt === Date.parse(pm.at));
+  }
 
   const isBadges = b => b === null || b === undefined || (typeof b === 'object' && [b.yen, b.ready].every(Number.isInteger)
     && Array.isArray(b.requests) && b.requests.every(r => r && [r.number, r.count, r.yen].every(Number.isInteger) && ['open', 'paid', 'cancelled'].includes(r.state) && isText(r.at))
@@ -18,7 +56,9 @@
     const ok = data && ['ready', 'preparing'].includes(data.status) && /^\d{4}-\d{2}-\d{2}$/.test(data.day) && Array.isArray(data.questions) && isBadges(data.badges)
       && data.questions.every(q => q && Number.isInteger(q.slot) && isText(q.subject) && isText(q.unit) && KINDS.includes(q.kind) && isText(q.prompt)
         && isText(q.unit_label) && Array.isArray(q.items) && q.items.every(isText)
-        && (q.result === null || (typeof q.result?.correct === 'boolean' && isText(q.result.answer) && isText(q.result.explanation) && isText(q.result.given))));
+        && (q.kind !== 'choice' || (q.items.length === 4 && q.items.every(item => item.trim()) && new Set(q.items).size === 4))
+        && (q.result === null || (typeof q.result?.correct === 'boolean' && isText(q.result.answer) && isText(q.result.explanation) && isText(q.result.given))))
+      && (!Object.hasOwn(data, 'schedule') || validSchedule(data.schedule, data.questions));
     if (!ok) throw invalidResponse();
     return data;
   }
@@ -27,15 +67,16 @@
     return { total: questions.length, answered: answered.length, correct: answered.filter(q => q.result.correct).length };
   }
   const shortDay = day => `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
-  // One study day runs from 20:00 to 20:00, so the period is always written out.
+  // Legacy study days use a 20:00 cutoff.
   function period(day) {
     const next = new Date(Date.parse(day + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
     return `${shortDay(day)} 20:00 〜 ${shortDay(next)} 20:00`;
   }
   function dayText(row) {
     if (!row.opened_at) return '未開封';
-    return row.results.map(r => `${r.subject} ${r.correct === null ? '未回答' : r.correct ? '正解' : r.note ? `不正解（${r.note}）` : '不正解'}${r.reported ? '・問題に指摘あり' : ''}`).join('、');
+    return row.results.map(recordResult).join('、');
   }
+  const recordResult = r => `${r.subject} ${r.correct === null ? '未回答' : r.correct ? '正解' : r.note ? `不正解（${r.note}）` : '不正解'}${r.reported ? '・問題に指摘あり' : ''}`;
 
   const KIND = { streak: ['連続で学習', '日'], solved: ['正解した問題', '問'], cured: ['まちがいを克服', '問'] };
   const badgeName = badge => badge.kind === 'unit' ? `${badge.label} 全問正解` : `${KIND[badge.kind][0]} ${badge.goal}${KIND[badge.kind][1]}`;
@@ -82,6 +123,7 @@
   const retryMessage = error => messageFor(error) + (/^STUDY_ANSWER_/.test(error?.code || '') ? '' : 'もう一度押してください。二重に記録されることはありません。');
   const answerError = (question, value) => {
     if (question.kind === 'order') return value?.length === question.items.length ? '' : '全部の順番を選んでから押してください。';
+    if (question.kind === 'choice') return Number.isInteger(value) && value >= 0 && value < question.items.length ? '' : '1つ選んでから押してください。';
     return typeof value === 'string' && value.trim() && value.length <= 80 ? '' : messages.STUDY_ANSWER_INVALID;
   };
   const clock = at => new Date(at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -238,7 +280,13 @@
     if (record.error) return panel('本人の記録', '', make('p', 'ds-error', `${record.error}再読み込みで、もう一度確かめられます。`));
     const days = record.data.days.map(row => {
       const tr = make('tr'), th = make('th', '', shortDay(row.day)); th.scope = 'row';
-      tr.append(th, make('td', row.opened_at ? '' : 'ds-stale', dayText(row)));
+      const result = make('td', row.opened_at ? '' : 'ds-stale');
+      if (row.opened_at && row.results.length > 3) {
+        const list = make('ul', 'ds-day-results');
+        list.append(...row.results.map(item => make('li', '', recordResult(item))));
+        result.append(list);
+      } else result.textContent = dayText(row);
+      tr.append(th, result);
       return tr;
     });
     return panel('本人の記録（14日分）', record.data.released ? '公開中' : '公開前', make('p', 'ds-sub', record.data.released

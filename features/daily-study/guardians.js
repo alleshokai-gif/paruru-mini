@@ -15,6 +15,7 @@
     言語文化: { id: 'classics', name: '墨の妖狐 スミギツネ', short: '言文', figure: 'sumi-fox', figureSize: [900, 864], room: 'moonlit-study', floorY: .645, icon: 'sumi-fox-icon', accent: '#E0B0FF' },
     現代の国語: { id: 'japanese', name: '本の怪 ブックミミック', short: '現国', figure: 'book-mimic', figureSize: [879, 900], room: 'book-maze', floorY: .64, icon: 'book-mimic-icon', accent: '#FFB98A' },
     英語コミュニケーションI: { id: 'english', name: '文の飛竜 レタードレイク', short: '英コミュ', figure: 'letter-drake', figureSize: [900, 821], room: 'harbor-tower', floorY: .61, icon: 'letter-drake-icon', accent: '#8AD8FF' },
+    英検: { id: 'eiken', name: '語彙の獅子 レキシオン', short: '英検', figure: 'lexion-lion', figureSize: [881, 900], room: 'eiken-trial-hall', floorY: .565, icon: 'lexion-lion-icon', accent: '#F2C063' },
     歴史総合: { id: 'history', name: '時の騎士 クロノナイト', short: '歴史', figure: 'chrono-knight', figureSize: [640, 900], room: 'clockwork-ruins', floorY: .65, icon: 'chrono-knight-icon', accent: '#E8CC80' },
     保健: { id: 'health', name: '薬草の鹿 ハーブディア', short: '保健', figure: 'herb-deer', figureSize: [748, 900], room: 'herbal-greenhouse', floorY: .63, icon: 'herb-deer-icon', accent: '#A8E08A' },
     情報I: { id: 'informatics', name: '水晶の蜘蛛 バグスパイダー', short: '情報', figure: 'bug-spider', figureSize: [900, 835], room: 'crystal-circuit-cave', floorY: .65, icon: 'bug-spider-icon', accent: '#9CC8FF' },

@@ -31,5 +31,7 @@
 .ds-stale {color:var(--ds-stale);}
 #dailyStudyView .ds-table tbody th.is-wrap {white-space:normal;}
 .ds-table td:nth-child(2):not(:last-child) {white-space:nowrap;}
+#dailyStudyView .ds-day-results {margin:0;padding:0;list-style:none;}
+#dailyStudyView .ds-day-results li + li {margin-top:4px;}
 .ds-table .is-ok {color:var(--ds-ok);font-weight:600;}
 #dailyStudyView button.is-danger {color:var(--ds-error);}
