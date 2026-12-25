@@ -120,7 +120,7 @@
     DAILY_STUDY_DISPLAY: '画面を表示できませんでした。（D1）',
     STUDY_ANSWER_NOT_NUMBER: '数字として読めませんでした。0.5 のように、数字だけで入れてください。',
     STUDY_ANSWER_INVALID: '答えを入れてから押してください（80文字まで）。',
-    STUDY_DAY_CHANGED: '20時を過ぎたので、新しい問題に変わりました。',
+    STUDY_DAY_CHANGED: '新しいクエストの時間になりました。',
     STUDY_BADGES_CHANGED: 'バッジの枚数が変わりました。確かめてから、もう一度押してください。',
   };
   const messageFor = error => Object.hasOwn(messages, error?.code) ? messages[error.code] : '通信できませんでした。（U1）';
@@ -137,7 +137,7 @@
   const goHome = () => document.dispatchEvent(new CustomEvent('paruru:view-request', { detail: { viewName: 'home' } }));
 
   root.PALURUDailyStudy = Object.freeze({
-    validate, counts, period, dayText, badgeRows, badgeName, make, action, clock, money, goHome,
+    validate, validInstant, counts, period, dayText, badgeRows, badgeName, make, action, clock, money, goHome,
     messageFor, denied, invalidResponse, displayError, retryMessage, answerError, hints: HINT, request,
   });
   if (typeof document === 'undefined') return;
