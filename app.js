@@ -5949,23 +5949,71 @@ async function callAuthenticatedFamilyHealth_() {
 
 async function callAuthenticatedDailyStudy_(payload) {
   if (!isViewAllowed_("daily-study") || !firebaseAuthService) throw createHomeControlError("FORBIDDEN");
+  const { role, memberUserId } = activeMembershipContext;
+  const checkAccess = () => {
+    if (!isViewAllowed_("daily-study") || activeMembershipContext?.role !== role
+        || activeMembershipContext?.memberUserId !== memberUserId) throw createHomeControlError("UNAUTHENTICATED");
+  };
   const auth = await firebaseAuthService.getAuthEnvelope(false);
-  if (!auth?.idToken || !isViewAllowed_("daily-study")) throw createHomeControlError("UNAUTHENTICATED");
+  if (!auth?.idToken) throw createHomeControlError("UNAUTHENTICATED");
+  checkAccess();
+  const url = globalThis.PALURU_READ_TRANSPORT_V2_CONFIG.v3BaseUrl + "/v2/family/study";
+  const body = JSON.stringify(payload);
+  const headers = () => ({ Authorization: "Bearer " + auth.idToken, "Content-Type": "application/json", "X-Paluru-Request-Id": crypto.randomUUID() });
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 25000);
+  const { signal } = controller;
+  let received = false;
+  const read = async () => {
+    let answer;
+    try {
+      const response = await fetch(url, { method: "POST", redirect: "error", signal, headers: headers(), body });
+      received = true;
+      answer = { ok: response.ok, data: await response.json() };
+    } catch (_) {
+      signal.throwIfAborted();
+      checkAccess();
+      // Study writes are create-only. Retry the exact body through an independent browser API.
+      try {
+        const response = await postDailyStudyXhr_(url, headers(), body, signal, () => { received = true; });
+        answer = { ok: response.status >= 200 && response.status < 300, data: JSON.parse(response.responseText) };
+      } catch (cause) {
+        signal.throwIfAborted();
+        checkAccess();
+        throw createHomeControlError(received ? "DAILY_STUDY_UNREADABLE" : "DAILY_STUDY_NETWORK", { cause });
+      }
+    }
+    checkAccess();
+    if (!answer.ok) throw createHomeControlError(answer.data?.error?.code || "STUDY_UNAVAILABLE");
+    return answer.data;
+  };
+  const timeout = createHomeControlError("DAILY_STUDY_TIMEOUT");
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(timeout);
+      controller.abort(timeout);
+    }, 25000);
+  });
   try {
-    const response = await fetch(globalThis.PALURU_READ_TRANSPORT_V2_CONFIG.v3BaseUrl + "/v2/family/study", {
-      method: "POST", cache: "no-store", redirect: "error", signal: controller.signal,
-      headers: { Authorization: "Bearer " + auth.idToken, "Content-Type": "application/json", "X-Paluru-Request-Id": crypto.randomUUID() },
-      body: JSON.stringify(payload),
-    });
-    const body = await response.json();
-    if (!response.ok) throw createHomeControlError(body?.error?.code || "STUDY_UNAVAILABLE");
-    return body;
-  } catch (error) {
-    if (controller.signal.aborted) throw createHomeControlError("DAILY_STUDY_TIMEOUT");
-    throw error;
+    return await Promise.race([read(), deadline]);
   } finally { clearTimeout(timer); }
+}
+
+async function postDailyStudyXhr_(url, headers, body, signal, onResponse) {
+  const xhr = new XMLHttpRequest();
+  const abort = () => xhr.abort();
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    return await new Promise((resolve, reject) => {
+      xhr.open("POST", url);
+      for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
+      xhr.onreadystatechange = () => { if (xhr.status !== 0) onResponse(); };
+      xhr.onload = () => resolve(xhr);
+      xhr.onerror = () => reject(new Error("Study XHR failed"));
+      xhr.onabort = () => reject(signal.reason);
+      xhr.send(body);
+    });
+  } finally { signal.removeEventListener("abort", abort); }
 }
 
 async function callAuthenticatedFamilySchedule_(payload) {
