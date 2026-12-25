@@ -148,7 +148,7 @@ function navigation({read, dashboard, plan, ai, candidate = true} = {}) {
   const work = {id:'synthetic-work',title:'架空の次の行動',state:'DOING',next_action:'資料を読む'};
   const snapshot = {status:'CURRENT',generated_at:iso(0),
     sources:Object.fromEntries(['work','today','calendar'].map(key => [key,{status:'current',valid_until:iso(60)}])),
-    work:[work],today:{now:candidate ? [{id:work.id,plan_start:iso(-1),plan_end:iso(60)}] : [],next:[],scheduled:[]}};
+    work:[work],today:{now:candidate ? [{id:work.id,plan_start:iso(-1),plan_end:iso(60)}] : [],next:[],scheduled:[],confirmations:[]}};
   let nightReads = 0;
   Object.assign(sandbox,{location:{hash:'#kaz-os/today'},setTimeout:() => 1,clearTimeout(){},
     KazWorkTimeFit:{reason:()=>'確認済みの優先順',availability:()=>({confirmed:false,windows:[]})},

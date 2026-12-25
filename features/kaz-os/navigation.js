@@ -8,6 +8,7 @@
   let autonomousWorkApi=null,autonomousReviewApi=null,overviewApi=null;
   let projectEpoch = 0, workEpoch = 0, capaEpoch = 0, todayEpoch = 0, inboxEpoch = 0, contextEpoch = 0, projectExpiry = null, workExpiry = null, capaExpiry = null, todayExpiry = null, inboxExpiry = null;
   let targetViewHashChangePending = false;
+  const gardenerAnswers = new Map();
   const allowed = () => context?.role === 'admin' && context.allowedViews?.includes('kaz-os');
   const isKazHash = () => /^#kaz-os(?:\/|$)/.test(location.hash);
   const active = () => byId('kazOsView')?.classList.contains('is-active');
@@ -1044,7 +1045,7 @@
     }
   }
 
-  function clear() {
+  function clearView() {
     projectEpoch++;
     workEpoch++;
     capaEpoch++;
@@ -1066,8 +1067,14 @@
     capaExpiry = null;
     todayExpiry = null;
     inboxExpiry = null;
+    for (const state of gardenerAnswers.values()) delete state.paint;
     globalThis.KazInboxView?.dispose(byId('kazPersonalContent'));
     byId('kazPersonalContent')?.replaceChildren();
+  }
+
+  function clear() {
+    clearView();
+    gardenerAnswers.clear();
   }
 
   async function renderProjects(selection) {
@@ -1351,12 +1358,58 @@
     }
   }
 
-  async function render() {
+  function renderGardenerReviews(host, confirmations, review, current) {
+    const personal = globalThis.KazPersonalView;
+    const available = Array.isArray(confirmations);
+    const pending = available ? confirmations.filter(item =>
+      item?.contract === personal.GARDENER_REVIEW && item.decision_status === 'pending')
+      .map(item => ({ item, key: JSON.stringify([item.id, item.question_revision]) })) : [];
+    if (available) {
+      const keys = new Set(pending.map(({ key }) => key));
+      for (const [key, state] of gardenerAnswers) {
+        state.listed = keys.has(key);
+        if (!state.listed && state.status !== 'saving') gardenerAnswers.delete(key);
+      }
+      if (!pending.length) return;
+    }
+
+    const add = (parent, tag, text = '', className = '') => {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      if (className) node.className = className;
+      parent.append(node);
+      return node;
+    };
+    const panel = add(host, 'section', '', 'panel kp-gardener-panel');
+    add(panel, 'h2', '記憶の整理', 'panel-head');
+    const body = add(panel, 'div', '', 'panel-body');
+    if (!available) {
+      add(body, 'p', '確認できませんでした（0件ではありません）', 'overview-stale').setAttribute('role', 'status');
+      return;
+    }
+
+    add(body, 'p', `${pending.length}件 · 急ぎではありません`);
+    const details = add(body, 'details');
+    details.open = review.details?.open ?? false;
+    review.details = details;
+    add(details, 'summary', '確認する');
+    for (const { item, key } of pending) {
+      const state = gardenerAnswers.get(key) || { listed: true };
+      gardenerAnswers.set(key, state);
+      personal.renderConfirmationCard(details, item, { answerApi: inboxAnswerApi, current, state,
+        onSettled: () => {
+          if (!state.listed && gardenerAnswers.get(key) === state) gardenerAnswers.delete(key);
+        },
+      });
+    }
+  }
+
+  async function render(review = { details: null }) {
     if (!allowed()) {
       clear();
       return;
     }
-    clear();
+    clearView();
     const metricsOnly = location.hash === '#kaz-os/v3/metrics';
     if (!metricsOnly && /^#kaz-os\/(today|work|projects|capa|context)(?:\/[^/]+)?$/.test(location.hash)) {
       lastKazRoute = location.hash;
@@ -1415,6 +1468,7 @@
           Promise.resolve().then(() => todayApi()),
         ]);
         if (!current()) return;
+        if (!preview) renderGardenerReviews(host, dashboard.value?.today?.confirmations, review, current);
         if (dashboard.status !== 'fulfilled') { summary.unknown('unavailable'); return; }
         const detached = document.createElement('div');
         const dailyPlan = plan.status === 'fulfilled' ? plan.value : null;
@@ -1424,7 +1478,7 @@
         const updateCandidate = () => {
           if (!current()) return;
           if (dailySourcesExpired(dashboard.value, dailyPlan)) {
-            void render();
+            void render(review);
             return;
           }
           brief.update();
@@ -1498,6 +1552,7 @@
         } : {};
         const plannerOptions = {
           answerApi: typeof inboxAnswerApi === 'function' ? inboxAnswerApi : null,
+          current,
           readWorkQuarantineSources: () => [snapshot.sources?.work, snapshot.sources?.today,
             snapshot.component_data?.work?.sources?.work_items, snapshot.component_data?.today?.sources?.work_items],
         };
@@ -2152,15 +2207,15 @@
       if (allowed()) window.scrollTo(0, 0);
     } else {
       targetViewHashChangePending = false;
-      clear();
+      clearView();
     }
   });
   document.querySelectorAll('[data-target-view]').forEach(button => button.addEventListener('click', () => {
-    if (button.dataset.targetView !== 'kaz-os') clear();
+    if (button.dataset.targetView !== 'kaz-os') clearView();
   }));
-  window.addEventListener('pagehide', clear);
+  window.addEventListener('pagehide', clearView);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) clear();
+    if (document.hidden) clearView();
     else if (allowed() && active()) render();
   });
 })();
