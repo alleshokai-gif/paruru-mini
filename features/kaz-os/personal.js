@@ -179,7 +179,7 @@
   const GARDENER_REVIEW = 'gardener-phase-review-1';
   const gardenerChoiceLabels = new Map([['ACCEPT', '承認'], ['REJECT', '却下'], ['HOLD', '保留']]);
 
-  function renderConfirmationCard(parent, item, { answerApi, current = () => true, state = {} } = {}) {
+  function renderConfirmationCard(parent, item, { answerApi, current = () => true, state = {}, onSettled } = {}) {
     const add = (host, tag, text, className = '') => {
       const node = parent.ownerDocument.createElement(tag);
       node.textContent = text;
@@ -201,8 +201,11 @@
       add(row, 'p', '現在は回答できません。', 'kp-muted');
       return;
     }
-    const choices = item.answer_contract?.choices;
-    if (!Array.isArray(choices) || !choices.length) return;
+    const rawChoices = item.answer_contract?.choices;
+    if (!Array.isArray(rawChoices)) return;
+    const choices = rawChoices.filter(choice => choice && typeof choice === 'object'
+      && typeof choice.value === 'string' && choice.value.trim());
+    if (!choices.length) return;
 
     const actions = add(row, 'div', '', 'kp-confirm-actions');
     const status = add(row, 'p', '', 'kp-confirm-status');
@@ -228,7 +231,8 @@
         } catch (_) {
           state.status = 'failed';
         }
-        state.paint();
+        state.paint?.();
+        onSettled?.();
       });
       return button;
     });

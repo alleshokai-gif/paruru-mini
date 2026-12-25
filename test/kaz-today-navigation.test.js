@@ -457,3 +457,96 @@ test('Today discards read and answer rendering after leaving the route', async (
   assert.equal(panelFor(harness), undefined);
   assert.equal(childrenOf(card, 'p').at(-1).textContent, '保存中…');
 });
+
+test('Today keeps a Gardener answer across routes until its card disappears or auth changes', async () => {
+  let confirmations = [reviewFixture];
+  const answers = [];
+  const harness = await openToday({
+    dashboardApi: () => ({ today: { confirmations } }),
+    answerApi: () => new Promise(resolve => answers.push(resolve)),
+  });
+  const navigate = async hash => {
+    harness.context.location.hash = hash;
+    harness.emitHashChange();
+    await harness.settle();
+  };
+  const revisit = async () => {
+    await navigate('#kaz-os/work');
+    await navigate('#kaz-os/today');
+  };
+  const controls = () => {
+    const { cards: [card] } = cardsFor(harness);
+    const actions = childrenOf(card, 'div')[0];
+    return { actions, button: childrenOf(actions, 'button')[0], status: childrenOf(card, 'p').at(-1) };
+  };
+  const saved = { answer: { persistence_status: 'DURABLE_PERSISTED' } };
+
+  const firstAnswer = controls().button.click();
+  await revisit();
+  const returned = controls();
+  assert.equal(returned.status.dataset.phase, 'saving');
+  assert.equal(returned.button.disabled, true);
+  const duplicateInFlight = returned.button.click();
+  assert.equal(answers.length, 1);
+  await duplicateInFlight;
+  answers[0](saved);
+  await firstAnswer;
+  assert.equal(returned.status.dataset.phase, 'saved');
+  assert.equal(returned.actions.hidden, true);
+  await revisit();
+  assert.equal(controls().status.dataset.phase, 'saved');
+  const duplicateSaved = controls().button.click();
+  assert.equal(answers.length, 1);
+  await duplicateSaved;
+
+  confirmations = [];
+  await revisit();
+  assert.equal(panelFor(harness), undefined);
+  confirmations = [reviewFixture];
+  await revisit();
+  assert.equal(controls().button.disabled, false);
+
+  const secondAnswer = controls().button.click();
+  confirmations = [];
+  await revisit();
+  confirmations = [reviewFixture];
+  await revisit();
+  assert.equal(controls().status.dataset.phase, 'saving');
+  confirmations = [];
+  await revisit();
+  answers[1](saved);
+  await secondAnswer;
+  confirmations = [reviewFixture];
+  await revisit();
+  assert.equal(controls().button.disabled, false);
+
+  const beforeAuthChange = controls().button.click();
+  harness.authenticate();
+  await harness.settle();
+  const afterAuthChange = controls();
+  assert.equal(afterAuthChange.button.disabled, false);
+  answers[2](saved);
+  await beforeAuthChange;
+  assert.equal(afterAuthChange.status.dataset.phase, '');
+});
+
+test('Today renders only Gardener choices with a nonempty string value', async () => {
+  const invalid = [null, false, 'ACCEPT', [], {}, { value: 1 }, { value: '' }, { value: '  ' }];
+  const choices = [invalid[0], { label: 'ACCEPT', value: 'accept-value' }, ...invalid.slice(1),
+    { value: 'later-value' }];
+  const confirmations = [{ ...reviewFixture, answer_contract: { choices } },
+    { ...reviewFixture, id: 'all-invalid', answer_contract: { choices: invalid } }];
+  const submitted = [];
+  const harness = await openToday({ dashboardApi: () => ({ today: { confirmations } }),
+    answerApi: async answer => {
+      submitted.push(answer.selected_option);
+      return { answer: { persistence_status: 'DURABLE_PERSISTED' } };
+    },
+  });
+  const { cards: [mixed, invalidOnly] } = cardsFor(harness);
+  const buttons = childrenOf(childrenOf(mixed, 'div')[0], 'button');
+  assert.deepEqual(buttons.map(button => button.textContent), ['承認', 'later-value']);
+  assert.equal(childrenOf(invalidOnly, 'div').length, 0);
+  await buttons[1].click();
+  assert.deepEqual(submitted, ['later-value']);
+});
