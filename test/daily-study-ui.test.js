@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const build = 'v20261225-study-game-v8';
+const build = 'v20261226-study-transport-v9';
 const context = {}; context.globalThis = context;
 vm.runInNewContext(read('features/daily-study/page.js'), context);
 vm.runInNewContext(read('features/daily-study/guardians.js'), context);
@@ -44,10 +44,146 @@ test('only the learner and the administrator see it', () => {
   assert(!allowed('self_record', 'x')); assert(!allowed('guardian', 'second_son')); assert(!allowed('viewer', 'second_son'));
 });
 
+function studyTransport(fetchReply, xhrReply) {
+  const calls = [], timers = new Map();
+  let now = 0, requestId = 0, aborts = 0;
+  const c = vm.createContext({
+    appAuthenticationState: 'active_member', activeMembershipContext: {role: 'self_record', memberUserId: 'second_son', allowedViews: ['home']},
+    firebaseAuthService: {getAuthEnvelope: async () => ({idToken: 'fixture-token'})},
+    PALURU_READ_TRANSPORT_V2_CONFIG: {v3BaseUrl: 'https://fixture.invalid'},
+    AbortController, crypto: {randomUUID: () => `fixture-${++requestId}`},
+    setTimeout(callback, delay) { timers.set(callback, now + delay); return callback; },
+    clearTimeout: callback => timers.delete(callback),
+    fetch(url, options) { calls.push({url, ...options, transport: 'fetch'}); return fetchReply(options, c); },
+    XMLHttpRequest: class {
+      status = 0;
+      headers = {};
+      open(method, url) { Object.assign(this, {method, url}); }
+      setRequestHeader(name, value) { this.headers[name] = value; }
+      send(body) {
+        calls.push({body, url: this.url, method: this.method, headers: this.headers, transport: 'xhr'});
+        xhrReply(this, body);
+      }
+      reply(text, status = 200) {
+        this.status = status;
+        this.onreadystatechange();
+        this.responseText = text;
+        this.onload();
+      }
+      abort() { aborts++; this.onabort(); }
+    },
+  });
+  const source = read('app.js');
+  for (const [start, end] of [
+    ['function isViewAllowed_(', '\nfunction getViewNavigationItems_'],
+    ['function createHomeControlError(', '\nfunction buildHomeAgentPayload'],
+    ['async function callAuthenticatedDailyStudy_(', '\nasync function callAuthenticatedFamilySchedule_'],
+  ]) vm.runInContext(source.slice(source.indexOf(start), source.indexOf(end)), c);
+  return {
+    call: c.callAuthenticatedDailyStudy_, calls, timers, aborts: () => aborts,
+    async advance(ms) {
+      now += ms;
+      for (const [callback, at] of timers) if (at <= now) { timers.delete(callback); callback(); }
+      await new Promise(resolve => setImmediate(resolve));
+    },
+  };
+}
+
+const linkFailed = () => Promise.reject(new TypeError('fixture network error'));
+const bodyFailed = () => ({ok: true, json: linkFailed});
+const todayRequest = {action: 'today'};
+
+for (const [failure, fetchReply] of [['rejects', linkFailed], ['body is unreadable', bodyFailed]]) {
+  test(`study fetch ${failure}, then XHR succeeds with identical body and a fresh request ID`, async () => {
+    const payload = {action: 'answer', day: '2026-12-31', slot: 1, value: '架空'};
+    const transport = studyTransport(fetchReply, xhr => xhr.reply('{"saved":true}'));
+    assert.equal((await transport.call(payload)).saved, true);
+    const [first, second] = transport.calls;
+    assert.deepEqual(transport.calls.map(call => call.transport), ['fetch', 'xhr']);
+    assert.equal(first.redirect, 'error');
+    assert.equal(first.cache, undefined);
+    assert.equal(first.signal.aborted, false);
+    for (const key of ['url', 'method', 'body']) assert.equal(first[key], second[key]);
+    assert.equal(second.body, JSON.stringify(payload));
+    assert.deepEqual({...first.headers, 'X-Paluru-Request-Id': 'fixture-2'}, {...second.headers});
+    assert.equal(first.headers['X-Paluru-Request-Id'], 'fixture-1');
+    assert.equal(transport.timers.size, 0);
+  });
+}
+
+test('study transport maps no response to N1 and unreadable JSON to R1, preserving a cause', async () => {
+  for (const [fetchReply, xhrReply, code, support] of [
+    [linkFailed, xhr => xhr.onerror(), 'DAILY_STUDY_NETWORK', /（N1）$/],
+    [() => new Response('{'), xhr => xhr.reply('{'), 'DAILY_STUDY_UNREADABLE', /（R1）$/],
+    [bodyFailed, xhr => xhr.onerror(), 'DAILY_STUDY_UNREADABLE', /（R1）$/],
+    [linkFailed, xhr => { xhr.status = 200; xhr.onreadystatechange(); xhr.status = 0; xhr.onerror(); }, 'DAILY_STUDY_UNREADABLE', /（R1）$/],
+  ]) {
+    const transport = studyTransport(fetchReply, xhrReply);
+    await assert.rejects(transport.call(todayRequest), error => {
+      assert.equal(error.code, code);
+      assert(error.cause);
+      assert.match(api.messageFor(error), support);
+      return true;
+    });
+  }
+});
+
+test('a decoded HTTP failure preserves its server code and does not retry', async () => {
+  const dayChanged = '{"error":{"code":"STUDY_DAY_CHANGED"}}';
+  for (const [body, code] of [[dayChanged, 'STUDY_DAY_CHANGED'], ['{}', 'STUDY_UNAVAILABLE']]) {
+    const transport = studyTransport(() => new Response(body, {status: 409}));
+    await assert.rejects(transport.call(todayRequest), {code});
+    assert.equal(transport.calls.length, 1);
+  }
+  const transport = studyTransport(linkFailed, xhr => xhr.reply(dayChanged, 409));
+  await assert.rejects(transport.call(todayRequest), {code: 'STUDY_DAY_CHANGED'});
+  assert.equal(transport.calls.length, 2);
+  assert.match(api.messageFor({code: 'STUDY_UNAVAILABLE'}), /（S1）$/);
+  assert.match(api.messageFor({code: 'constructor'}), /（U1）$/);
+});
+
+test('the same 25-second deadline covers fetch, response reads and XHR', async () => {
+  let rejectFetch;
+  const transport = studyTransport(() => new Promise((_, reject) => { rejectFetch = reject; }), () => {});
+  const timedOut = assert.rejects(transport.call(todayRequest), {code: 'DAILY_STUDY_TIMEOUT'});
+  await transport.advance(0);
+  await transport.advance(20000);
+  rejectFetch(new Error('fixture fetch failed'));
+  await transport.advance(4999);
+  assert.equal(transport.calls.length, 2);
+  assert.equal(transport.aborts(), 0);
+  await transport.advance(1);
+  await timedOut;
+  assert.equal(transport.aborts(), 1);
+  assert.equal(transport.calls[0].signal.aborted, true);
+
+  let rejectBody;
+  const stalled = studyTransport(() => ({ok: true, json: () => new Promise((_, reject) => { rejectBody = reject; })}));
+  const bodyTimedOut = assert.rejects(stalled.call(todayRequest), {code: 'DAILY_STUDY_TIMEOUT'});
+  await stalled.advance(0);
+  await stalled.advance(25000);
+  await bodyTimedOut;
+  rejectBody(new Error('fixture late rejection'));
+  await stalled.advance(0);
+  assert.equal(stalled.calls.length, 1);
+});
+
+test('sign-out, role change and loss of view access block a retry', async () => {
+  for (const change of [
+    c => { c.appAuthenticationState = 'signed_out'; },
+    c => { c.activeMembershipContext.role = 'admin'; },
+    c => { c.activeMembershipContext.allowedViews = []; },
+  ]) {
+    const transport = studyTransport((_, c) => { change(c); return linkFailed(); });
+    await assert.rejects(transport.call(todayRequest), {code: 'UNAUTHENTICATED'});
+    assert.equal(transport.calls.length, 1);
+  }
+});
+
 function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z') {
   const listeners = {}, nodes = {}, timers = new Map();
   const images = [];
-  let now = Date.parse(startsAt), timerId = 0;
+  let now = Date.parse(startsAt), timerId = 0, failingTag;
   const addTimer = (callback, delay, interval = 0) => {
     timers.set(++timerId, { callback, at: now + delay, interval });
     return timerId;
@@ -94,7 +230,14 @@ function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z') {
   const c = {
     BUILD_ID: build,
     document: {
-      hidden: false, body: element('body'), getElementById: id => nodes[id], createElement: element,
+      hidden: false, body: element('body'), getElementById: id => nodes[id],
+      createElement(tag) {
+        if (failingTag === tag) {
+          failingTag = null;
+          throw new Error('fixture render exception');
+        }
+        return element(tag);
+      },
       createElementNS: (_, tag) => element(tag),
       addEventListener: (name, callback) => { listeners[name] = callback; },
       dispatchEvent(event) { view.events.push(event.type); emit(event.type, event.detail); },
@@ -115,6 +258,7 @@ function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z') {
   const flush = () => new Promise(resolve => setImmediate(resolve));
   const view = {
     calls: [], confirms: [], events: [], images, respond: async () => today(), confirm: () => true,
+    failNextElement: tag => { failingTag = tag; },
     signIn: role => emit('paruru:authenticated', {
       context: {role}, dailyStudyApi: p => { view.calls.push(p); return view.respond(p); },
     }),
@@ -188,6 +332,75 @@ async function begin(v) {
   await v.press('冒険に出る');
   if (v.stage() === 'ready') await v.press('スタート');
 }
+
+test('a valid Today response with failed rendering shows the D1 title and can be reloaded', async () => {
+  const v = screen();
+  v.respond = async () => { v.failNextElement('img'); return today(); };
+  v.signIn('self_record');
+  await v.open();
+  assert.equal(v.heading(), '塔を表示できません');
+  assert.match(v.text(), /（D1）/);
+  v.respond = async () => today();
+  await v.press('もう一度');
+  assert.equal(v.stage(), 'home');
+});
+
+test('admin record distinguishes a display failure from a transport error', async () => {
+  const v = screen();
+  v.signIn('admin');
+  v.respond = async () => { throw {code: 'DAILY_STUDY_NETWORK'}; };
+  await v.open();
+  assert.match(v.adminText(), /（N1）/);
+  v.respond = async () => { v.failNextElement('table'); return {days: []}; };
+  await v.open();
+  assert.match(v.status(), /（D1）$/);
+  assert.doesNotMatch(v.adminText(), /（N1）/);
+  v.respond = async () => ({days: []});
+  await v.open();
+  assert.equal(v.status(), '');
+  assert.match(v.adminText(), /本人の記録（14日分）/);
+  assert.doesNotMatch(v.adminText(), /（N1）|（D1）/);
+});
+
+test('an answer whose first response was lost is sent twice and applied once', async () => {
+  const v = screen(), questions = sampleQuestions(), saved = new Map();
+  const transport = studyTransport(options => {
+    const payload = JSON.parse(options.body);
+    if (payload.action === 'today') return Response.json(today(questions));
+    saved.set(options.body, today(questions.map(q => q.slot === payload.slot ? {...q, result: result(true)} : q)));
+    return linkFailed();
+  }, (xhr, body) => xhr.reply(JSON.stringify(saved.get(body))));
+  v.respond = transport.call;
+  await begin(v);
+  v.type('架空の答え');
+  await v.submit();
+  assert.deepEqual(v.calls.map(payload => payload.action), ['today', 'answer']);
+  assert.deepEqual(transport.calls.map(call => call.transport), ['fetch', 'fetch', 'xhr']);
+  assert.equal(transport.calls[1].body, transport.calls[2].body);
+  assert.equal(saved.size, 1);
+  assert.equal(v.stage(), 'judgement');
+  assert.equal(v.text().match(/撃破！/g)?.length, 1);
+});
+
+test('an answer display failure shows D1 and reloads the saved answer without resubmitting', async () => {
+  const v = screen(), questions = sampleQuestions();
+  let saved = today(questions);
+  v.respond = async payload => {
+    if (payload.action === 'answer') {
+      saved = today(questions.map(q => q.slot === payload.slot ? {...q, result: result(true)} : q));
+      v.failNextElement('dl');
+    }
+    return saved;
+  };
+  await begin(v);
+  v.type('架空の答え');
+  await v.submit();
+  assert.equal(v.heading(), '塔を表示できません');
+  assert.match(v.text(), /（D1）/);
+  await v.press('もう一度');
+  assert.equal(v.stage(), 'home');
+  assert.deepEqual(v.calls.map(payload => payload.action), ['today', 'answer', 'today']);
+});
 
 test('pure limits, floors from units, nearest badge and retained admin badge rows', () => {
   const game = context.PALURUStudyGame;
@@ -326,7 +539,7 @@ test('empty submissions, a lost send, and token refresh preserve the input and r
   await v.advance(30000);
   assert.equal(v.calls.length, 2);
   reject(new TypeError('network')); await v.advance(0);
-  assert.match(v.text(), /通信できませんでした。もう一度押してください。二重に記録されることはありません/);
+  assert.match(v.text(), /通信できませんでした。（U1）もう一度押してください。二重に記録されることはありません/);
   v.signIn('self_record');
   await v.advance(30000);
   assert.equal(v.find('input')[0].value, '架空入力');

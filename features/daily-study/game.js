@@ -25,7 +25,7 @@
   }
 
   const {
-    make, action, messageFor, denied, invalidResponse, retryMessage, answerError, hints, clock, money, goHome,
+    make, action, messageFor, denied, invalidResponse, displayError, retryMessage, answerError, hints, clock, money, goHome,
   } = root.PALURUDailyStudy;
   const roomSize = [941, 1672];
   const tower = ['tower-night', ...roomSize];
@@ -425,6 +425,11 @@
     feedback.append(button('再読み込み', () => void refreshToday(currentRefresh() || point)));
   }
 
+  function showTodayError(error, retry) {
+    const title = error?.code === 'DAILY_STUDY_DISPLAY' ? '塔を表示できません' : '塔につながりません';
+    show('error', title, body => towerScreen(body, text(messageFor(error)), button('もう一度', retry, true)));
+  }
+
   async function refreshToday(point = null, banner = '') {
     if (!dialog.open || busy) return;
     const current = generation, requestedAt = Date.now();
@@ -443,13 +448,19 @@
       const next = await root.PALURUDailyStudy.request({ action: 'today' });
       if (current !== generation || !next || !dialog.open) return;
       if (morningProbe && next.day === data.day) return;
-      applyToday(next, requestedAt, point, banner);
+      try {
+        applyToday(next, requestedAt, point, banner);
+      } catch (cause) {
+        throw displayError(cause);
+      }
     } catch (error) {
-      if (current !== generation || !dialog.open || morningProbe) return;
+      if (current !== generation || !dialog.open) return;
+      const failedDisplay = error?.code === 'DAILY_STUDY_DISPLAY';
+      if (morningProbe && !failedDisplay) return;
       if (point) refreshWait = { kind: point.kind, at: Infinity, error };
       if (denied(error)) showDenied(error);
-      else if (foreground) show('error', '塔につながりません', body => towerScreen(body,
-        text(messageFor(error)), button('もう一度', () => void refreshToday(point && (currentRefresh() || point), banner), true)));
+      else if (failedDisplay) showTodayError(error, () => void refreshToday(null, banner));
+      else if (foreground) showTodayError(error, () => void refreshToday(point && (currentRefresh() || point), banner));
       else showRefreshError(error, point);
     } finally {
       if (current === generation) { setBusy(false); watchDay(); resumeClock(); }
@@ -865,18 +876,23 @@
           || (payload.action === 'redeem' && !next.badges?.requests.some(r => r.number === payload.number && r.count === payload.count))) {
           throw invalidResponse();
         }
-        accept(next);
-        reward = null;
-        if (payload.action === 'answer') showSavedAnswer(updated, expired, oldFloor, owned);
-        else if (payload.slot !== undefined) {
-          rounds.delete(payload.slot);
-          judgement();
-        } else badgesRoom();
+        try {
+          accept(next);
+          reward = null;
+          if (payload.action === 'answer') showSavedAnswer(updated, expired, oldFloor, owned);
+          else if (payload.slot !== undefined) {
+            rounds.delete(payload.slot);
+            judgement();
+          } else badgesRoom();
+        } catch (cause) {
+          throw displayError(cause);
+        }
       }
     } catch (error) {
       if (current !== generation) return;
       if (['STUDY_DAY_CHANGED', 'STUDY_BADGES_CHANGED'].includes(error?.code)) changed = error.code;
       else if (denied(error)) showDenied(error);
+      else if (error?.code === 'DAILY_STUDY_DISPLAY' && dialog.open) showTodayError(error, () => void refreshToday());
       else if (before === 'quest' && dialog.open) {
         const round = roundFor(questionAt());
         round.failed = true;

@@ -114,14 +114,19 @@
   const messages = {
     FORBIDDEN: 'このページを使える人が決まっています。', UNAUTHENTICATED: 'ログインし直してから開いてください。', AUTH_TOKEN_INVALID: 'ログインし直してから開いてください。',
     DAILY_STUDY_TIMEOUT: '時間がかかっています。', DAILY_STUDY_INVALID_RESPONSE: '受け取ったデータの形を確認できませんでした。',
+    DAILY_STUDY_NETWORK: '塔から返事が来ません。（N1）',
+    DAILY_STUDY_UNREADABLE: '塔からの返事を読み取れませんでした。（R1）',
+    STUDY_UNAVAILABLE: '今は塔を利用できません。（S1）',
+    DAILY_STUDY_DISPLAY: '画面を表示できませんでした。（D1）',
     STUDY_ANSWER_NOT_NUMBER: '数字として読めませんでした。0.5 のように、数字だけで入れてください。',
     STUDY_ANSWER_INVALID: '答えを入れてから押してください（80文字まで）。',
     STUDY_DAY_CHANGED: '20時を過ぎたので、新しい問題に変わりました。',
     STUDY_BADGES_CHANGED: 'バッジの枚数が変わりました。確かめてから、もう一度押してください。',
   };
-  const messageFor = error => messages[error?.code] || '通信できませんでした。';
+  const messageFor = error => Object.hasOwn(messages, error?.code) ? messages[error.code] : '通信できませんでした。（U1）';
   const denied = error => ['FORBIDDEN', 'UNAUTHENTICATED', 'AUTH_TOKEN_INVALID'].includes(error?.code);
   const invalidResponse = () => Object.assign(new Error('DAILY_STUDY_INVALID_RESPONSE'), { code: 'DAILY_STUDY_INVALID_RESPONSE' });
+  const displayError = cause => Object.assign(new Error('DAILY_STUDY_DISPLAY', { cause }), { code: 'DAILY_STUDY_DISPLAY' });
   const retryMessage = error => messageFor(error) + (/^STUDY_ANSWER_/.test(error?.code || '') ? '' : 'もう一度押してください。二重に記録されることはありません。');
   const answerError = (question, value) => {
     if (question.kind === 'order') return value?.length === question.items.length ? '' : '全部の順番を選んでから押してください。';
@@ -133,7 +138,7 @@
 
   root.PALURUDailyStudy = Object.freeze({
     validate, counts, period, dayText, badgeRows, badgeName, make, action, clock, money, goHome,
-    messageFor, denied, invalidResponse, retryMessage, answerError, hints: HINT, request,
+    messageFor, denied, invalidResponse, displayError, retryMessage, answerError, hints: HINT, request,
   });
   if (typeof document === 'undefined') return;
   const admin = document.getElementById('dailyStudyAdmin');
@@ -218,12 +223,9 @@
     setBusy(true);
     status.textContent = settling ? '保存中…' : '読み込み中…';
     renderRecord();
+    let data;
     try {
-      const data = await request(payload);
-      if (!data || current !== epoch) return;
-      record = { data };
-      receivedAt = Date.now();
-      status.textContent = '';
+      data = await request(payload);
     } catch (error) {
       if (current !== epoch) return;
       if (denied(error)) {
@@ -238,7 +240,21 @@
           ? `${messageFor(error)}再読み込みを押してください。下は ${clock(receivedAt)} の内容です。` : '';
       }
     } finally {
-      if (current === epoch) { setBusy(false); renderRecord(); }
+      if (current === epoch) setBusy(false);
+    }
+    if (current !== epoch) return;
+    if (!data) return renderRecord();
+    const previousRecord = record, previousReceivedAt = receivedAt;
+    try {
+      record = { data };
+      receivedAt = Date.now();
+      status.textContent = '';
+      renderRecord();
+    } catch (cause) {
+      record = previousRecord?.data ? previousRecord : null;
+      receivedAt = previousReceivedAt;
+      status.textContent = messageFor(displayError(cause));
+      renderRecord();
     }
   }
   function table(names, rows) {
