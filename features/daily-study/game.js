@@ -25,7 +25,7 @@
   }
 
   const {
-    make, action, messageFor, denied, invalidResponse, displayError, retryMessage, answerError, hints, clock, money, goHome,
+    make, action, messageFor, denied, invalidResponse, displayError, retryMessage, answerError, hints, clock, money, goHome, validInstant,
   } = root.PALURUDailyStudy;
   const roomSize = [941, 1672];
   const tower = ['tower-night', ...roomSize];
@@ -67,12 +67,15 @@
   const dayProgress = () => `今日 ${closed(data.questions)}/${planned()}`;
   const jstTime = at => new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at));
   const jstDay = at => new Date(at + 9 * 3600000).toISOString().slice(0, 10);
-  function nextQuestTime() {
-    if (!data.schedule) return '20:00';
+  const dayMs = 24 * 3600000;
+  const announcedQuestTime = plan => !plan.schedule && validInstant(plan.next_at) ? plan.next_at : null;
+  function nextQuestAt() {
+    if (!data.schedule) return announcedQuestTime(data);
     const evening = scheduleSession('pm');
-    if (sessionPending(evening)) return jstTime(evening.at);
-    const { next_at: at, next } = data.schedule;
-    return `${next === 'day' && jstDay(Date.parse(at)) > jstDay(Date.now()) ? '明日 ' : ''}${jstTime(at)}`;
+    return sessionPending(evening) ? evening.at : data.schedule.next_at;
+  }
+  function nextQuestTime(at = nextQuestAt(), now = Date.now()) {
+    return at ? `${jstDay(Date.parse(at)) > jstDay(now) ? '明日 ' : ''}${jstTime(at)}` : '20:00';
   }
   const eveningPlan = () => `夜は ${jstTime(scheduleSession('pm').at)} に${scheduleSession('pm').count}問`;
   const remainingLabel = (id, count) => `${sessionNames[id]}の残り ${count}問`;
@@ -273,8 +276,10 @@
         earlier: sessionPending(evening) ? { kind: 'session', at: Date.parse(evening.at) } : null,
       };
     }
+    const announced = announcedQuestTime(next);
+    if (announced) return { day: { kind: 'day', at: Date.parse(announced), announced: true } };
     const todayClose = Date.parse(jstDay(requestedAt) + 'T20:00:00+09:00');
-    const close = requestedAt < todayClose ? todayClose : todayClose + 86400000;
+    const close = requestedAt < todayClose ? todayClose : todayClose + dayMs;
     const morning = Date.parse(jstDay(close) + 'T07:00:00+09:00');
     return {
       day: { kind: 'day', at: close },
@@ -300,8 +305,15 @@
     const now = Date.now();
     const point = refreshPoint(refreshWindow, now);
     if (!point) return;
+    let midnight = Infinity;
+    const nextQuest = dialog.querySelector('.dsg-next-quest');
+    if (nextQuest) {
+      const at = nextQuestAt();
+      nextQuest.textContent = `次のクエストは ${nextQuestTime(at, now)}`;
+      if (at && jstDay(Date.parse(at)) > jstDay(now)) midnight = Date.parse(`${jstDay(now)}T00:00:00+09:00`) + dayMs;
+    }
     let alarmAt = point.at;
-    if (point.due) {
+    if (point.due || (point.announced && resumeCheck)) {
       if (!learnerAction && currentScreen === 'judgement' && point.kind !== 'session') {
         if (point.kind === 'morning') dayAlarm = setTimeout(watchDay, refreshWindow.day.at - now);
         return;
@@ -315,13 +327,8 @@
       // Revisit the decision at closing time even if evening is deferred or a fetch failed.
       if (point.kind === 'session') alarmAt = alarmAt > now ? Math.min(alarmAt, refreshWindow.day.at) : refreshWindow.day.at;
     }
-    const nextQuest = dialog.querySelector('.dsg-next-quest');
-    if (nextQuest && data?.schedule?.next === 'day') {
-      nextQuest.textContent = `次のクエストは ${nextQuestTime()}`;
-      const midnight = Date.parse(`${jstDay(now)}T00:00:00+09:00`) + 86400000;
-      alarmAt = Math.min(alarmAt, midnight);
-    }
-    if (Number.isFinite(alarmAt)) dayAlarm = setTimeout(watchDay, alarmAt - now);
+    alarmAt = Math.min(alarmAt, midnight);
+    if (Number.isFinite(alarmAt)) dayAlarm = setTimeout(watchDay, Math.min(alarmAt - now, dayMs));
   }
 
   function accept(response) {
@@ -394,29 +401,35 @@
     feedback.textContent = '';
     if (changedDay && point) {
       notice = previous.schedule
-        ? `新しい日のクエストに変わりました。${jstTime(previousWindow.day.at)}に前の日は終了しました。`
+        ? `新しい日のクエストに変わりました。${jstTime(previous.schedule.closes_at)}に前の日は終了しました。`
         : next.schedule ? `新しい日のクエストに変わりました。${jstTime(scheduleSession('am').at)}から始まりました。`
           : messageFor({ code: 'STUDY_DAY_CHANGED' });
     } else if (banner) notice = banner;
-    if (changedDay || next.status === 'preparing' || currentScreen === 'loading') return showPlan();
-
     const upcoming = currentRefresh();
-    const stillWaiting = (point.kind === 'session' && refreshWindow.earlier?.kind === 'session')
-      || (point.kind === 'day' && upcoming?.due && upcoming.kind === 'day');
-    if (stillWaiting) {
-      // The server owns the release decision when the device clock is ahead.
-      const step = previousWait?.kind === point.kind && Number.isInteger(previousWait.step)
-        ? Math.min(previousWait.step + 1, scheduleRetryDelays.length - 1) : 0;
-      refreshWait = { kind: point.kind, step, at: Date.now() + scheduleRetryDelays[step] };
-    } else if (point.kind === 'session' && roomsBySession.has('pm')) {
+    const waitingForSession = point?.kind === 'session' && refreshWindow?.earlier?.kind === 'session';
+    const waitingForDay = upcoming?.due && upcoming.kind === 'day'
+      && (point?.kind === 'day' || (point?.kind === 'morning' && upcoming.announced));
+    const stillWaiting = !changedDay && (waitingForSession || waitingForDay);
+    if (stillWaiting) deferRefresh(waitingForSession ? point : upcoming, previousWait);
+    if (changedDay || previous.status !== next.status || currentScreen === 'loading'
+      || (previousWindow?.day.announced && next.schedule)) return showPlan();
+
+    if (!stillWaiting && point?.kind === 'session' && roomsBySession.has('pm')) {
       selectEveningOnHome = true;
     }
 
     if (pendingAnswer && questionAt()?.result) {
       showSavedAnswer(questionAt(), pendingAnswer.expired, oldFloor, owned);
-    } else if (currentScreen === 'home' && point.kind === 'session' && !stillWaiting) {
+    } else if (currentScreen === 'home' && point?.kind === 'session' && !stillWaiting) {
       home();
     }
+  }
+
+  function deferRefresh(point, previousWait, error) {
+    // The server owns the release decision when the device clock is ahead.
+    const step = previousWait?.kind === point.kind && Number.isInteger(previousWait.step)
+      ? Math.min(previousWait.step + 1, scheduleRetryDelays.length - 1) : 0;
+    refreshWait = { kind: point.kind, step, at: Date.now() + scheduleRetryDelays[step], error };
   }
 
   function showRefreshError(error, point) {
@@ -434,7 +447,7 @@
     if (!dialog.open || busy) return;
     const current = generation, requestedAt = Date.now();
     const morningProbe = point?.kind === 'morning';
-    const foreground = !point || (point.kind === 'day' && !data.schedule);
+    const foreground = !point || (point.kind === 'day' && !point.announced && !data.schedule);
     if (morningProbe) {
       // The optional legacy probe runs once. The 20:00 cutoff still applies.
       refreshWindow.earlier = null;
@@ -447,7 +460,7 @@
     try {
       const next = await root.PALURUDailyStudy.request({ action: 'today' });
       if (current !== generation || !next || !dialog.open) return;
-      if (morningProbe && next.day === data.day) return;
+      if (morningProbe && next.day === data.day && !announcedQuestTime(next)) return;
       try {
         applyToday(next, requestedAt, point, banner);
       } catch (cause) {
@@ -457,7 +470,8 @@
       if (current !== generation || !dialog.open) return;
       const failedDisplay = error?.code === 'DAILY_STUDY_DISPLAY';
       if (morningProbe && !failedDisplay) return;
-      if (point) refreshWait = { kind: point.kind, at: Infinity, error };
+      if (point?.announced && !failedDisplay) deferRefresh(point, refreshWait, error);
+      else if (point) refreshWait = { kind: point.kind, at: Infinity, error };
       if (denied(error)) showDenied(error);
       else if (failedDisplay) showTodayError(error, () => void refreshToday(null, banner));
       else if (foreground) showTodayError(error, () => void refreshToday(point && (currentRefresh() || point), banner));
@@ -508,7 +522,9 @@
       pauseClock();
       clearTimeout(dayAlarm);
     } else {
-      if (dialog.open && currentRefresh()?.due && !keepJudgement) resumeCheck = true;
+      const point = currentRefresh();
+      // The local clock can still be before next_at when the server has already released it.
+      if (dialog.open && (point?.due || point?.announced) && !keepJudgement) resumeCheck = true;
       watchDay();
       resumeClock();
     }
@@ -858,7 +874,7 @@
 
   async function mutate(payload, expired = false) {
     if (busy || checkBeforePlay()) return;
-    const current = generation, oldFloor = floor(data.badges).now;
+    const current = generation, oldFloor = floor(data.badges).now, requestedAt = Date.now();
     const owned = new Set(badgeList().filter(b => b.day).map(b => b.id));
     const before = currentScreen;
     pauseClock();
@@ -877,6 +893,7 @@
           throw invalidResponse();
         }
         try {
+          if (announcedQuestTime(next) || refreshWindow?.day.announced) refreshWindow = todayWindow(next, requestedAt);
           accept(next);
           reward = null;
           if (payload.action === 'answer') showSavedAnswer(updated, expired, oldFloor, owned);
@@ -911,7 +928,7 @@
     }
     if (current !== generation) return;
     if (changed === 'STUDY_DAY_CHANGED') {
-      await refreshToday({ kind: 'day', at: refreshWindow?.day.at }, messageFor({ code: changed }));
+      await refreshToday({ ...refreshWindow?.day, kind: 'day' }, messageFor({ code: changed }));
     } else if (changed) await refreshToday(null, messageFor({ code: changed }));
     else watchDay();
   }
