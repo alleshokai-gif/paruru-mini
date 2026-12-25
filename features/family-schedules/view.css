@@ -16,6 +16,26 @@
 .family-schedule-controls [hidden] {display:none;}
 #familySchedulePanel[data-freshness="unavailable"] {border-color:#b47c20;}
 .family-schedule-event p {margin:8px 0 0;line-height:1.6;}
+.family-schedule-links {
+  display:flex;
+  flex-wrap:wrap;
+  column-gap:16px;
+}
+.family-schedule-link {
+  display:inline-flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  align-content:center;
+  column-gap:8px;
+  min-height:48px;
+  min-width:0;
+  max-width:100%;
+  font-size:16px;
+  color:#c2410c;
+  text-decoration:none;
+}
+.family-schedule-link-label {text-decoration:underline;}
+.family-schedule-link-host {min-width:0;font-size:14px;color:#59595f;}
 #familySchedulePanel[data-freshness="stale"],#familySchedulePanel[data-freshness="updating"] {border-color:#b47c20;}
 .family-schedule-signage .app-topbar,.family-schedule-signage #homeView,.family-schedule-signage .app-drawer,.family-schedule-signage .bottom-nav,.family-schedule-signage #familyScheduleBack {display:none!important;}
 .family-schedule-signage #familySchedulePanel {margin:0;font-size:20px;}

@@ -1,6 +1,15 @@
 (function(root) {
   'use strict';
   const schema='family-schedule.snapshot.v1';
+  const maxScheduleLinks = 20;
+  const maxScheduleLinkLength = 500;
+  const scheduleLinkLabels = new Map([
+    ['video', '試合の動画'],
+    ['live', '試合の配信'],
+    ['document', '対戦表・資料'],
+    ['result', '試合結果'],
+    ['page', '大会のページ']
+  ]);
   const tokyoToday=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Tokyo'});
   function dateWindow(mode,month,today=tokyoToday()) {
     if(!/^\d{4}-\d{2}-\d{2}$/.test(today)||!['7','30','month'].includes(mode))throw Error('INVALID_PERIOD');
@@ -22,7 +31,44 @@
     return data.events.filter(e=>(!filters.memberId||e.memberId===filters.memberId)&&(!filters.organizationId||e.organizationId===filters.organizationId)&&(!filters.from||e.date>=filters.from)&&(!filters.to||e.date<=filters.to))
       .slice().sort((a,b)=>a.date.localeCompare(b.date)||(a.startTime||'99:99').localeCompare(b.startTime||'99:99')||a.eventId.localeCompare(b.eventId));
   }
-  root.PALURUFamilySchedules=Object.freeze({selectEvents,eventReference,dateWindow,windowMonths,schemaVersion:schema});
+  function normalizeEventLinks(links) {
+    if (!Array.isArray(links)) return [];
+
+    const accepted = [];
+    const seen = new Set();
+    const counts = new Map();
+    for (const link of links) {
+      const raw = link?.url;
+      if (typeof raw !== 'string' || raw.length > maxScheduleLinkLength) continue;
+
+      // URL parsing removes an explicit default port and empty userinfo.
+      const authority = /^https:\/\/([^/?#\\]+)/i.exec(raw)?.[1];
+      if (!authority || /[@:]/.test(authority) || /[\t\r\n\\]/.test(raw)) continue;
+      let url;
+      try {
+        url = new URL(raw);
+      } catch {
+        continue;
+      }
+      if (url.protocol !== 'https:' || url.username || url.password || url.port) continue;
+      const { href, hostname } = url;
+      const host = hostname.replace(/\.$/, '');
+      if (!host.includes('.') || host.endsWith('.localhost') || /^[\d.]+$/.test(host)) continue;
+      if (href.length > maxScheduleLinkLength || seen.has(href)) continue;
+
+      const label = scheduleLinkLabels.get(link.kind) ?? '関連リンク';
+      const number = (counts.get(label) ?? 0) + 1;
+      counts.set(label, number);
+      seen.add(href);
+      accepted.push({ url: href, hostname: hostname.replace(/^www\./, ''), label, number });
+      if (accepted.length === maxScheduleLinks) break;
+    }
+
+    return accepted.map(({ url, hostname, label, number }) => ({
+      url, hostname, label: counts.get(label) > 1 ? `${label} ${number}` : label
+    }));
+  }
+  root.PALURUFamilySchedules=Object.freeze({selectEvents,eventReference,dateWindow,windowMonths,normalizeEventLinks,schemaVersion:schema});
   if(typeof document==='undefined')return;
   if(new URLSearchParams(root.location.search).get('familyScheduleSignage')==='1')document.documentElement.classList.add('family-schedule-signage');
   const panel=document.getElementById('familySchedulePanel'),month=document.getElementById('familyScheduleMonth'),status=document.getElementById('familyScheduleStatus');
@@ -35,6 +81,31 @@
   month.value=/^\d{4}-(0[1-9]|1[0-2])$/.test(requested||preferred)?(requested||preferred):tokyoToday().slice(0,7);
   period.value=requested?'month':'7';
   const make=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
+  function appendEventLinks(row, links) {
+    if (document.documentElement.classList.contains('family-schedule-signage')) return;
+    const items = normalizeEventLinks(links);
+    if (!items.length) return;
+
+    const group = make('div');
+    group.className = 'family-schedule-links';
+    for (const { url, hostname, label } of items) {
+      const anchor = make('a');
+      anchor.className = 'family-schedule-link';
+      anchor.setAttribute('href', url);
+      anchor.setAttribute('target', '_blank');
+      anchor.setAttribute('rel', 'noopener noreferrer');
+      anchor.setAttribute('referrerpolicy', 'no-referrer');
+      anchor.setAttribute('aria-label', `${label} ${hostname}（外部リンク、新しいタブで開きます）`);
+
+      const title = make('span', label);
+      title.className = 'family-schedule-link-label';
+      const host = make('span', hostname);
+      host.className = 'family-schedule-link-host';
+      anchor.append(title, host);
+      group.append(anchor);
+    }
+    row.append(group);
+  }
   const currentWindow=()=>dateWindow(period.value,month.value);
   const key=()=>JSON.stringify(currentWindow());
   function controls(){monthControl.hidden=period.value!=='month';month.disabled=monthControl.hidden;}
@@ -58,6 +129,7 @@
       const change=university?notes.filter(note=>!['終日','休講','ポータル掲載終了'].includes(note)).join('・'):event.changeNote;
       const universityWarning=university&&last.universityStaleMonths.has(event.date.slice(0,7))?'大学ポータルの前回取得分':'';
       row.append(make('p',[orgs.get(event.organizationId),time,event.location,state,change,universityWarning,event.needsReview?'要確認':''].filter(Boolean).join(' · ')));
+      appendEventLinks(row, event.links);
       const details=make('details');details.append(make('summary','詳細・更新情報'));
       details.append(make('p',`第${event.revision}版 · 更新 ${new Date(event.updatedAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})}`));
       if(event.reviewReason)details.append(make('p','未確定の情報は原本または変更連絡の確認が必要です。'));

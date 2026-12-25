@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261226-next-quest-v10");
+importScripts("./build.js?v=v20261226-schedule-links-v11");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
