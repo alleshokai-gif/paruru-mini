@@ -366,6 +366,18 @@
 #kazPersonalContent details > summary {box-sizing:border-box;min-height:44px;padding-block:10px}
 #kazPersonalContent a.kp-button {display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box}
 #kazOsView .overview-next {display:flex;align-items:center;min-height:44px;font-size:20px;font-weight:700;color:#1A1A1C}
+.kp-gardener-panel .panel-body > p {margin:0;font-variant-numeric:tabular-nums}
+.kp-gardener-panel summary {cursor:pointer;font-weight:650}
+.kp-gardener-panel .kp-confirm-card {border-top:1px solid #D8DCE3;border-bottom:0}
+.kp-confirm-card {min-width:0;font-size:16px;overflow-wrap:anywhere}
+.kp-confirm-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.kp-confirm-actions[hidden] {display:none}
+.kp-confirm-button {min-width:64px;max-width:100%;min-height:44px;padding:8px;border:1px solid #80858E;border-radius:4px;background:#FFFFFF;color:#1A1A1C;font:inherit;font-size:16px;line-height:1.4;overflow-wrap:anywhere;cursor:pointer}
+.kp-confirm-button:focus-visible {outline:2px solid #C2410C;outline-offset:2px}
+.kp-confirm-button:disabled {background:#F4F5F7;color:#59595F;cursor:default}
+.kp-confirm-status:empty {margin:0}
+.kp-confirm-status[data-phase='saved'] {color:#1E7A46}
+.kp-confirm-status[data-phase='failed'] {color:#B42318}
 #kazOsView .kp-work-summary {flex-wrap:wrap}
 #kazOsView .kp-card {border-radius:4px;box-shadow:none}
 #kazOsView #kazPersonalContent {background:#F4F5F7}

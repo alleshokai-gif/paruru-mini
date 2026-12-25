@@ -1351,7 +1351,44 @@
     }
   }
 
-  async function render() {
+  function renderGardenerReviews(host, confirmations, review, current) {
+    const personal = globalThis.KazPersonalView;
+    const available = Array.isArray(confirmations);
+    const pending = available ? confirmations.filter(item =>
+      item?.contract === personal.GARDENER_REVIEW && item.decision_status === 'pending') : [];
+    if (available && !pending.length) return;
+
+    const add = (parent, tag, text = '', className = '') => {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      if (className) node.className = className;
+      parent.append(node);
+      return node;
+    };
+    const panel = add(host, 'section', '', 'panel kp-gardener-panel');
+    add(panel, 'h2', '記憶の整理', 'panel-head');
+    const body = add(panel, 'div', '', 'panel-body');
+    if (!available) {
+      add(body, 'p', '確認できませんでした（0件ではありません）', 'overview-stale').setAttribute('role', 'status');
+      return;
+    }
+
+    add(body, 'p', `${pending.length}件 · 急ぎではありません`);
+    const details = add(body, 'details');
+    details.open = review.details?.open ?? false;
+    review.details = details;
+    add(details, 'summary', '確認する');
+    const answers = new Map();
+    for (const item of pending) {
+      const key = JSON.stringify([item.id, item.question_revision]);
+      const state = review.answers.get(key) || {};
+      answers.set(key, state);
+      personal.renderConfirmationCard(details, item, { answerApi: inboxAnswerApi, current, state });
+    }
+    review.answers = answers;
+  }
+
+  async function render(review = { details: null, answers: new Map() }) {
     if (!allowed()) {
       clear();
       return;
@@ -1415,6 +1452,7 @@
           Promise.resolve().then(() => todayApi()),
         ]);
         if (!current()) return;
+        if (!preview) renderGardenerReviews(host, dashboard.value?.today?.confirmations, review, current);
         if (dashboard.status !== 'fulfilled') { summary.unknown('unavailable'); return; }
         const detached = document.createElement('div');
         const dailyPlan = plan.status === 'fulfilled' ? plan.value : null;
@@ -1424,7 +1462,7 @@
         const updateCandidate = () => {
           if (!current()) return;
           if (dailySourcesExpired(dashboard.value, dailyPlan)) {
-            void render();
+            void render(review);
             return;
           }
           brief.update();
@@ -1498,6 +1536,7 @@
         } : {};
         const plannerOptions = {
           answerApi: typeof inboxAnswerApi === 'function' ? inboxAnswerApi : null,
+          current,
           readWorkQuarantineSources: () => [snapshot.sources?.work, snapshot.sources?.today,
             snapshot.component_data?.work?.sources?.work_items, snapshot.component_data?.today?.sources?.work_items],
         };
