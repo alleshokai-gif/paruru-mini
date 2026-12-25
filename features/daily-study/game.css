@@ -281,6 +281,11 @@
   white-space: normal;
   overflow: hidden;
 }
+#dailyStudyGame .dsg-subject-rooms .dsg-stage { align-items: center; }
+#dailyStudyGame .dsg-stage-copy { display: grid; align-content: center; gap: 1px; }
+#dailyStudyGame .dsg-subject-rooms .dsg-stage-subject { white-space: normal; }
+#dailyStudyGame .dsg-day-progress { color: var(--dsg-gold); font-weight: 750; }
+#dailyStudyGame .dsg-full-row { grid-column: 1 / -1; }
 
 #dailyStudyGame .dsg-battle {
   position: relative;
@@ -373,8 +378,10 @@
   background: linear-gradient(90deg, #68886b, var(--dsg-element));
   transform-origin: left;
 }
-#dailyStudyGame .dsg-battle-defeated .dsg-hp span { transform: scaleX(0); }
+#dailyStudyGame .dsg-hp[aria-valuenow="0"] span { transform: scaleX(0); }
 #dailyStudyGame .dsg-impact.dsg-battle-defeated .dsg-hp span { animation: dsg-drain 260ms 135ms ease-in both; }
+#dailyStudyGame .dsg-hp.dsg-hp-rounds span { transform: scaleX(var(--dsg-hp-after)); }
+#dailyStudyGame .dsg-impact .dsg-hp-rounds span { animation: dsg-round-drain 300ms ease-out both; }
 #dailyStudyGame .dsg-timer {
   display: flex;
   align-items: center;
@@ -472,6 +479,21 @@
 #dailyStudyGame .dsg-ribbon { width: fit-content; padding: 0 8px; border: 1px solid #c7a5e6; border-radius: 4px; background: #432e56; font-weight: 750; }
 #dailyStudyGame .dsg-prompt { white-space: pre-line; font-weight: 650; }
 #dailyStudyGame .dsg-form, #dailyStudyGame .dsg-order { display: grid; gap: 5px; }
+#dailyStudyGame .dsg-choice-label { color: var(--dsg-gold); font-weight: 750; }
+#dailyStudyGame .dsg-choice-controls .dsg-question { max-height: 18cqh; }
+#dailyStudyGame .dsg-choices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+#dailyStudyGame .dsg-choices-short { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#dailyStudyGame .dsg-choices .dsg-button {
+  justify-content: start;
+  gap: 6px;
+  min-height: 44px;
+  padding: 4px 8px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+#dailyStudyGame .dsg-choice-mark { flex: 0 0 1em; color: var(--dsg-gold); }
+#dailyStudyGame .dsg-choices [aria-pressed="true"] { border-color: var(--dsg-gold); }
 #dailyStudyGame .dsg-form .dsg-row { flex-wrap: nowrap; }
 #dailyStudyGame .dsg-input {
   width: 100%;
@@ -522,7 +544,11 @@
 #dailyStudyGame .dsg-stars .dsg-icon { width: clamp(44px, 8cqh, 68px); height: clamp(44px, 8cqh, 68px); animation: dsg-pop 290ms var(--dsg-star-delay) ease-out both; }
 #dailyStudyGame .dsg-result-score { color: var(--dsg-gold); font-size: clamp(30px, 7cqh, 56px); font-weight: 950; line-height: 1.1; }
 #dailyStudyGame .dsg-results, #dailyStudyGame .dsg-history { list-style: none; padding: 0; }
-#dailyStudyGame .dsg-results li { padding: 7px 11px; border-bottom: 1px solid #786880; background: var(--dsg-card); }
+#dailyStudyGame .dsg-results > li { padding: 7px 11px; border-bottom: 1px solid #786880; background: var(--dsg-card); }
+#dailyStudyGame .dsg-result-session { margin: 0 0 4px; font-size: 16px; color: var(--dsg-gold); }
+#dailyStudyGame .dsg-result-rounds { padding: 0; list-style: none; }
+#dailyStudyGame .dsg-result-rounds li { padding-block: 3px; }
+#dailyStudyGame .dsg-result-scene .dsg-progress { width: min(55%, 220px); }
 #dailyStudyGame .dsg-review-card { display: grid; gap: 8px; margin: auto; padding: 15px 12px; width: min(100%, 400px); text-align: center; }
 #dailyStudyGame .dsg-review-card .dsg-fighter-space {
   --dsg-room-overlap: 0px;
@@ -727,6 +753,7 @@
 @keyframes dsg-escape { from { transform: none; } 28% { transform: translate(-5px, 0) scaleY(.9); } }
 @keyframes dsg-strike { 0% { opacity: 0; transform: translate(-15px, 9px); } 23% { opacity: 1; } 100% { opacity: 0; transform: translate(12px, -6px); } }
 @keyframes dsg-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes dsg-round-drain { from { transform: scaleX(var(--dsg-hp-before)); } to { transform: scaleX(var(--dsg-hp-after)); } }
 @keyframes dsg-burst { 0%, 100% { opacity: 0; } 22%, 45% { opacity: 1; } }
 @keyframes dsg-sparks { from { transform: scale(.5); } to { transform: scale(1.22); } }
 @keyframes dsg-pop { from { opacity: 0; transform: scale(.65); } 68% { opacity: 1; transform: scale(1.07); } to { opacity: 1; transform: none; } }
@@ -754,9 +781,30 @@
   #dailyStudyGame[data-screen="quest"] .dsg-nameplate { padding-inline: 4px; }
   #dailyStudyGame[data-screen="quest"] .dsg-timer { width: auto; flex: none; }
   #dailyStudyGame[data-screen="quest"] .dsg-timer-label { padding-inline: 4px; }
-  #dailyStudyGame[data-screen="quest"] :is(.dsg-hp, .dsg-timer .dsg-progress, .dsg-report, .dsg-form .dsg-note) { display: none; }
+  #dailyStudyGame[data-screen="quest"] :is(.dsg-hp:not(.dsg-hp-rounds), .dsg-timer .dsg-progress, .dsg-report, .dsg-quest-controls:not(.dsg-choice-controls) .dsg-form .dsg-note) { display: none; }
   #dailyStudyGame .dsg-unlimited { font-size: 14px; max-width: 8em; }
   #dailyStudyGame .dsg-order { max-height: 25cqh; }
+}
+
+@container dsg-game (height <= 660px) {
+  #dailyStudyGame .dsg-subject-home { gap: 5px; padding: 5px 9px 7px; }
+  #dailyStudyGame .dsg-subject-home .dsg-pair { gap: 5px; }
+  #dailyStudyGame .dsg-choice-battle { flex: 0 0 auto; min-height: 0; }
+  #dailyStudyGame .dsg-choice-battle .dsg-fighter-space { height: 56px; }
+  #dailyStudyGame .dsg-choice-battle .dsg-guardian { width: 56px; height: 56px; bottom: 0; }
+  #dailyStudyGame .dsg-choice-battle .dsg-battle-status { display: flex; flex-wrap: wrap; justify-content: center; }
+  #dailyStudyGame .dsg-choice-battle .dsg-timer { width: auto; }
+  #dailyStudyGame .dsg-choice-battle .dsg-timer .dsg-progress { display: none; }
+  #dailyStudyGame .dsg-choice-controls {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-rows: minmax(56px, 1fr) minmax(0, max-content) auto;
+    gap: 3px;
+    padding-block: 5px 7px;
+  }
+  #dailyStudyGame .dsg-choice-controls .dsg-question { max-height: none; }
+  #dailyStudyGame .dsg-choice-controls .dsg-form { display: flex; flex-direction: column; min-height: 0; gap: 3px; }
+  #dailyStudyGame .dsg-choice-controls .dsg-choices { min-height: 0; max-height: 42cqh; gap: 3px; overflow: auto; overscroll-behavior: contain; }
 }
 
 @media (prefers-reduced-motion: reduce) {

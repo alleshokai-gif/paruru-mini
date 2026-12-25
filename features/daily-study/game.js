@@ -1,6 +1,6 @@
 (function (root) {
   'use strict';
-  const limits = Object.freeze({ term: 30, formula: 60, order: 60, number: null });
+  const limits = Object.freeze({ term: 30, formula: 60, order: 60, number: null, choice: 60 });
   const floor = badges => (badges?.badges || []).reduce((sum, badge) => {
     if (badge.kind === 'unit') {
       sum.now += Math.min(badge.now, badge.goal);
@@ -25,7 +25,7 @@
   }
 
   const {
-    make, action, counts, messageFor, denied, invalidResponse, retryMessage, answerError, hints, clock, money, goHome,
+    make, action, messageFor, denied, invalidResponse, retryMessage, answerError, hints, clock, money, goHome,
   } = root.PALURUDailyStudy;
   const roomSize = [941, 1672];
   const tower = ['tower-night', ...roomSize];
@@ -33,20 +33,66 @@
   const sceneFor = q => Object.hasOwn(scenes, q.subject) ? scenes[q.subject]
     : { name: `${q.subject}の守護者`, floorY: .76, accent: '#d9d9ed' };
   const groups = { streak: '連続', solved: '正解', cured: 'リベンジ', unit: '単元制覇' };
-  const kinds = { term: '用語', formula: '化学式', order: '並べ替え' };
+  const kinds = { term: '用語', formula: '化学式', order: '並べ替え', choice: '4択' };
   const kindTime = q => `${kinds[q.kind]}は${limits[q.kind]}秒。`;
   const timeRule = q => `${limits[q.kind]}秒をすぎると、逃げられるよ`;
   const scoreTitle = (score, total) => !score ? '作戦を立て直そう' : score === total ? '完全制覇！'
     : score === total - 1 ? 'あと一歩！' : '突破口をひらいた';
   const isOpen = q => !q.result && !q.reported;
+  const isHit = q => q.result?.correct === true;
+  const closed = questions => questions.filter(q => !isOpen(q)).length;
+  const hits = questions => questions.filter(isHit).length;
+  function groupRooms(questions) {
+    const grouped = new Map();
+    for (const q of [...questions].sort((a, b) => a.slot - b.slot)) {
+      if (!grouped.has(q.subject)) grouped.set(q.subject, []);
+      grouped.get(q.subject).push(q);
+    }
+    return [...grouped.values()];
+  }
+  const sessionNames = { am: '朝', pm: '夜' };
+  const scheduleRetryDelays = [5000, 15000, 60000];
+  const activeSession = () => selectedSession ?? (roomsBySession.has('pm') ? 'pm' : roomsBySession.has('am') ? 'am' : null);
+  const sessionRooms = () => roomsBySession.get(activeSession());
+  const roomFor = q => sessionRooms().find(room => room.includes(q));
+  function nextRoomQuestion(room) {
+    const rooms = sessionRooms();
+    const index = rooms.indexOf(room);
+    return [...rooms.slice(index + 1), ...rooms.slice(0, index)].flat().find(isOpen);
+  }
+  const subjectRooms = () => data.schedule || sessionRooms().some(room => room.length > 1);
+  const sessionPending = session => !session.released || session.slots.length < session.count;
+  const planned = () => data.questions.length + (data.schedule?.sessions.find(sessionPending)?.count ?? 0);
+  const scheduleSession = id => data.schedule.sessions.find(session => session.id === id);
+  const dayProgress = () => `今日 ${closed(data.questions)}/${planned()}`;
+  const jstTime = at => new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at));
+  const jstDay = at => new Date(at + 9 * 3600000).toISOString().slice(0, 10);
+  function nextQuestTime() {
+    if (!data.schedule) return '20:00';
+    const evening = scheduleSession('pm');
+    if (sessionPending(evening)) return jstTime(evening.at);
+    const { next_at: at, next } = data.schedule;
+    return `${next === 'day' && jstDay(Date.parse(at)) > jstDay(Date.now()) ? '明日 ' : ''}${jstTime(at)}`;
+  }
+  const eveningPlan = () => `夜は ${jstTime(scheduleSession('pm').at)} に${scheduleSession('pm').count}問`;
+  const remainingLabel = (id, count) => `${sessionNames[id]}の残り ${count}問`;
   const missed = () => data.questions.filter(q => q.result && !q.result.correct);
-  const badgeList = () => data.badges?.badges || [];
+  const badgeList = () => data?.badges?.badges || [];
   const earnedToday = () => badgeList().filter(b => b.day === data.day);
   const streakBadges = () => badgeList().filter(b => b.kind === 'streak');
   const streak = () => Math.max(0, ...streakBadges().map(b => b.now));
   const badgeTitle = b => b.kind === 'unit' ? b.label : `${groups[b.kind]}${b.goal}${b.kind === 'streak' ? '日' : '問'}`;
   const badgeDistance = b => `あと${b.goal - b.now}${b.kind === 'streak' ? '日' : '問'}で『${badgeTitle(b)}』の紋章`;
-  const stageState = q => q.result ? (q.result.correct ? '撃破' : '逃げられた') : q.reported ? '指摘済み' : '挑戦できる';
+  function stageState(q) {
+    if (q.reported && (data.schedule || !q.result)) return '指摘済み';
+    return q.result ? (isHit(q) ? '撃破' : '逃げられた') : '挑戦できる';
+  }
+  function roomState(room, answered) {
+    if (room.length === 1) return stageState(room[0]);
+    if (!answered) return '挑戦できる';
+    if (answered < room.length) return '途中';
+    return hits(room) === room.length ? '撃破' : '逃げられた';
+  }
   const shortState = { 挑戦できる: '挑戦', 撃破: '撃破', 逃げられた: '逃亡', 指摘済み: '確認中' };
   const openRequest = badges => badges?.requests.find(r => r.state === 'open');
   const redeemGuide = '集めた紋章、交換する？';
@@ -69,11 +115,14 @@
     else close();
   });
 
-  let data = null, currentScreen = '', slot, reviewIndex = 0, revealed = false;
+  let data = null, roomsBySession = new Map(), selectedSession = null;
+  let currentScreen = '', slot, reviewIndex = 0, revealed = false;
   const rounds = new Map(), readySeen = new Set(), timedOutSlots = new Set();
   const nudgedDays = new Set(), battleArt = new Map();
   let reward = null, climbedToday = 0, pendingConfirmation = null, badgeGuide = '';
-  let busy = false, generation = 0, dayDeadline = 0, dayAlarm = null;
+  let busy = false, generation = 0, dayAlarm = null;
+  let refreshWindow = null, refreshWait = null, resumeCheck = false;
+  let keepJudgement = false, selectEveningOnHome = false;
   let roundAlarm = null, running = null, timerView = null, notice, feedback;
 
   const button = (label, run, main = false) => action(label, main ? 'dsg-button dsg-primary' : 'dsg-button', run);
@@ -110,7 +159,8 @@
   const questionAt = () => data.questions.find(q => q.slot === slot);
   function roundFor(q) {
     if (!rounds.has(q.slot)) {
-      rounds.set(q.slot, { left: limits[q.kind] * 1000, draft: q.kind === 'order' ? [] : '', failed: false, error: '' });
+      const draft = q.kind === 'order' ? [] : q.kind === 'choice' ? null : '';
+      rounds.set(q.slot, { left: limits[q.kind] * 1000, draft, retry: null, failed: false, error: '' });
     }
     return rounds.get(q.slot);
   }
@@ -139,6 +189,10 @@
   }
 
   function clearDay() {
+    roomsBySession.clear();
+    selectedSession = null;
+    refreshWindow = refreshWait = null;
+    resumeCheck = keepJudgement = selectEveningOnHome = false;
     rounds.clear();
     readySeen.clear();
     timedOutSlots.clear();
@@ -156,7 +210,6 @@
     hide();
     data = null;
     notice = feedback = null;
-    dayDeadline = 0;
     busy = false;
     clearDay();
   }
@@ -198,51 +251,118 @@
   function setBusy(value) {
     busy = value;
     dialog.setAttribute('aria-busy', String(value));
-    for (const control of dialog.querySelectorAll('button, input')) control.disabled = value;
+    const locked = currentScreen === 'quest' && rounds.get(slot)?.retry;
+    for (const control of dialog.querySelectorAll('button, input')) {
+      control.disabled = value || Boolean(locked && control.dataset.answerValue);
+    }
   }
 
-  // Study days turn over at 20:00 JST. Translate the local cutoff to UTC for scheduling.
-  const studyDay = now => new Date(now - 11 * 3600000).toISOString().slice(0, 10);
-  function watchDay() {
-    clearTimeout(dayAlarm);
-    if (!dialog.open || document.hidden || !dayDeadline || busy) return;
-    if (Date.now() >= dayDeadline) {
-      void load(messageFor({ code: 'STUDY_DAY_CHANGED' }), true);
-    } else {
-      dayAlarm = setTimeout(watchDay, dayDeadline - Date.now());
+  function refreshPoint(times, now) {
+    if (!times) return null;
+    // A missed evening release must never hide the following day's cutoff.
+    const point = now >= times.day.at ? times.day : times.earlier || times.day;
+    return { ...point, due: now >= point.at };
+  }
+
+  function todayWindow(next, requestedAt) {
+    if (next.schedule) {
+      if (next.status === 'preparing') return null;
+      const evening = next.schedule.sessions.find(session => session.id === 'pm');
+      return {
+        day: { kind: 'day', at: Date.parse(next.schedule.closes_at) },
+        earlier: sessionPending(evening) ? { kind: 'session', at: Date.parse(evening.at) } : null,
+      };
     }
+    const todayClose = Date.parse(jstDay(requestedAt) + 'T20:00:00+09:00');
+    const close = requestedAt < todayClose ? todayClose : todayClose + 86400000;
+    const morning = Date.parse(jstDay(close) + 'T07:00:00+09:00');
+    return {
+      day: { kind: 'day', at: close },
+      earlier: next.status !== 'preparing' && requestedAt < morning ? { kind: 'morning', at: morning } : null,
+    };
+  }
+
+  const currentRefresh = () => refreshPoint(refreshWindow, Date.now());
+  function refreshBlocksPlay() {
+    const point = currentRefresh();
+    return resumeCheck || Boolean(point?.due && point.kind !== 'session');
+  }
+
+  function checkBeforePlay() {
+    if (!refreshBlocksPlay()) return false;
+    watchDay(true);
+    return true;
+  }
+
+  function watchDay(learnerAction = false) {
+    clearTimeout(dayAlarm);
+    if (!dialog.open || document.hidden || busy) return;
+    const now = Date.now();
+    const point = refreshPoint(refreshWindow, now);
+    if (!point) return;
+    let alarmAt = point.at;
+    if (point.due) {
+      if (!learnerAction && currentScreen === 'judgement' && point.kind !== 'session') {
+        if (point.kind === 'morning') dayAlarm = setTimeout(watchDay, refreshWindow.day.at - now);
+        return;
+      }
+      const wait = refreshWait?.kind === point.kind ? refreshWait : null;
+      if (point.kind !== 'session' || resumeCheck || currentScreen === 'home') {
+        if (!wait || now >= wait.at) return refreshToday(point);
+        if (wait.error && currentScreen !== 'error') showRefreshError(wait.error, point);
+        alarmAt = wait.at;
+      }
+      // Revisit the decision at closing time even if evening is deferred or a fetch failed.
+      if (point.kind === 'session') alarmAt = alarmAt > now ? Math.min(alarmAt, refreshWindow.day.at) : refreshWindow.day.at;
+    }
+    const nextQuest = dialog.querySelector('.dsg-next-quest');
+    if (nextQuest && data?.schedule?.next === 'day') {
+      nextQuest.textContent = `次のクエストは ${nextQuestTime()}`;
+      const midnight = Date.parse(`${jstDay(now)}T00:00:00+09:00`) + 86400000;
+      alarmAt = Math.min(alarmAt, midnight);
+    }
+    if (Number.isFinite(alarmAt)) dayAlarm = setTimeout(watchDay, alarmAt - now);
   }
 
   function accept(response) {
     const next = response.trial ? { ...response, badges: null } : response;
-    const correct = counts(next.questions).correct;
+    const changedDay = data?.day !== next.day;
+    if (changedDay) clearDay();
+    const correct = hits(next.questions);
     const places = floor(next.badges);
-    if (data?.day !== next.day) {
-      clearDay();
+    if (changedDay) {
       // On a cold open, today's stored correct answers are the available daily baseline.
       climbedToday = Math.min(places.now, correct);
     } else {
-      const newCorrect = Math.max(0, correct - counts(data.questions).correct);
+      const newCorrect = Math.max(0, correct - hits(data.questions));
       const rise = Math.max(0, places.now - floor(data.badges).now);
       climbedToday += Math.min(newCorrect, rise);
     }
     // The trial can greet from its own record without exposing learner rewards or redemption.
     badgeGuide = guideLine(response.badges, response.day);
     data = next;
+    if (next.schedule) {
+      roomsBySession = new Map();
+      for (const id of Object.keys(sessionNames)) {
+        const session = scheduleSession(id);
+        if (!sessionPending(session)) roomsBySession.set(id, groupRooms(next.questions.filter(q => session.slots.includes(q.slot))));
+      }
+    } else roomsBySession = new Map([[null, groupRooms(next.questions)]]);
+    if (!roomsBySession.has(selectedSession)) selectedSession = null;
   }
 
   async function open() {
     if (dialog.open) return;
+    selectedSession = null;
     dialog.showModal();
     resize();
     if (busy) loading();
-    else await load();
+    else await refreshToday();
   }
 
   function showDenied(error) {
     clearDay();
     data = null;
-    dayDeadline = 0;
     show('denied', '塔に入れません', body => towerScreen(body, text(messageFor(error)), button('ホームへ', close, true)));
   }
 
@@ -250,30 +370,87 @@
     show('loading', '塔へ移動中…', body => towerScreen(body, text('クエストを読み込み中…'), button('ホームへ', close)));
   }
 
-  async function load(banner = '', newDay = false) {
+  function showPlan() {
+    if (data.status === 'preparing') {
+      show('preparing', '塔の準備中', body => towerScreen(body, text('クエストを準備しているよ。'),
+        ...(data.schedule ? [] : [note('英検はいつもの学習チャットへ。')]), button('もう一度', () => void refreshToday(), true),
+        ...(data.schedule ? [] : [chatLink()])));
+    } else if (dialog.open) {
+      if (Number.isInteger(data.nudge) && data.nudge > 0 && !data.trial && !nudgedDays.has(data.day)) nudge();
+      else home();
+    }
+  }
+
+  function applyToday(next, requestedAt, point, banner) {
+    const previous = data, previousWindow = refreshWindow, previousWait = refreshWait;
+    const changedDay = previous?.day !== next.day;
+    const pendingAnswer = currentScreen === 'quest' && rounds.get(slot)?.retry;
+    const oldFloor = floor(previous?.badges).now;
+    const owned = new Set(badgeList().filter(b => b.day).map(b => b.id));
+    accept(next);
+    refreshWindow = todayWindow(next, requestedAt);
+    resumeCheck = false;
+    refreshWait = null;
+    feedback.textContent = '';
+    if (changedDay && point) {
+      notice = previous.schedule
+        ? `新しい日のクエストに変わりました。${jstTime(previousWindow.day.at)}に前の日は終了しました。`
+        : next.schedule ? `新しい日のクエストに変わりました。${jstTime(scheduleSession('am').at)}から始まりました。`
+          : messageFor({ code: 'STUDY_DAY_CHANGED' });
+    } else if (banner) notice = banner;
+    if (changedDay || next.status === 'preparing' || currentScreen === 'loading') return showPlan();
+
+    const upcoming = currentRefresh();
+    const stillWaiting = (point.kind === 'session' && refreshWindow.earlier?.kind === 'session')
+      || (point.kind === 'day' && upcoming?.due && upcoming.kind === 'day');
+    if (stillWaiting) {
+      // The server owns the release decision when the device clock is ahead.
+      const step = previousWait?.kind === point.kind && Number.isInteger(previousWait.step)
+        ? Math.min(previousWait.step + 1, scheduleRetryDelays.length - 1) : 0;
+      refreshWait = { kind: point.kind, step, at: Date.now() + scheduleRetryDelays[step] };
+    } else if (point.kind === 'session' && roomsBySession.has('pm')) {
+      selectEveningOnHome = true;
+    }
+
+    if (pendingAnswer && questionAt()?.result) {
+      showSavedAnswer(questionAt(), pendingAnswer.expired, oldFloor, owned);
+    } else if (currentScreen === 'home' && point.kind === 'session' && !stillWaiting) {
+      home();
+    }
+  }
+
+  function showRefreshError(error, point) {
+    if (feedback.querySelector('button')) return;
+    feedback.textContent = messageFor(error);
+    feedback.append(button('再読み込み', () => void refreshToday(currentRefresh() || point)));
+  }
+
+  async function refreshToday(point = null, banner = '') {
     if (!dialog.open || busy) return;
-    const current = generation;
-    if (newDay) { clearDay(); data = null; dayDeadline = 0; }
+    const current = generation, requestedAt = Date.now();
+    const morningProbe = point?.kind === 'morning';
+    const foreground = !point || (point.kind === 'day' && !data.schedule);
+    if (morningProbe) {
+      // The optional legacy probe runs once. The 20:00 cutoff still applies.
+      refreshWindow.earlier = null;
+      resumeCheck = false;
+      dayAlarm = setTimeout(watchDay, Math.max(0, refreshWindow.day.at - requestedAt));
+    }
+    pauseClock();
+    if (foreground) loading();
     setBusy(true);
-    loading();
     try {
       const next = await root.PALURUDailyStudy.request({ action: 'today' });
-      if (current !== generation || !next) return;
-      accept(next);
-      dayDeadline = Date.parse(studyDay(Date.now()) + 'T11:00:00Z') + 86400000;
-      notice = banner;
-      if (data.status === 'preparing') {
-        show('preparing', '塔の準備中', body => towerScreen(body,
-          text('クエストを準備しているよ。'), note('英検はいつもの学習チャットへ。'), button('もう一度', () => void load(), true), chatLink()));
-      } else if (data.status === 'ready' && dialog.open) {
-        if (Number.isInteger(data.nudge) && data.nudge > 0 && !data.trial && !nudgedDays.has(data.day)) nudge();
-        else home();
-      }
+      if (current !== generation || !next || !dialog.open) return;
+      if (morningProbe && next.day === data.day) return;
+      applyToday(next, requestedAt, point, banner);
     } catch (error) {
-      if (current !== generation) return;
+      if (current !== generation || !dialog.open || morningProbe) return;
+      if (point) refreshWait = { kind: point.kind, at: Infinity, error };
       if (denied(error)) showDenied(error);
-      else show('error', '塔につながりません', body => towerScreen(body,
-        text(messageFor(error)), button('もう一度', () => void load(banner), true)));
+      else if (foreground) show('error', '塔につながりません', body => towerScreen(body,
+        text(messageFor(error)), button('もう一度', () => void refreshToday(point && (currentRefresh() || point), banner), true)));
+      else showRefreshError(error, point);
     } finally {
       if (current === generation) { setBusy(false); watchDay(); resumeClock(); }
     }
@@ -289,7 +466,7 @@
   }
 
   function resumeClock() {
-    if (currentScreen !== 'quest' || !dialog.open || document.hidden || busy || running || pendingConfirmation) return;
+    if (currentScreen !== 'quest' || !dialog.open || document.hidden || busy || running || pendingConfirmation || refreshBlocksPlay()) return;
     const q = questionAt(), round = roundFor(q);
     if (limits[q.kind] === null || round.failed) return;
     running = { round, since: performance.now() };
@@ -303,8 +480,7 @@
     paintTimer(left);
     if (!left) {
       pauseClock();
-      if (Date.now() >= dayDeadline) watchDay();
-      else submit(questionAt(), true);
+      submit(questionAt(), true);
     }
   }
 
@@ -321,13 +497,14 @@
       pauseClock();
       clearTimeout(dayAlarm);
     } else {
+      if (dialog.open && currentRefresh()?.due && !keepJudgement) resumeCheck = true;
       watchDay();
       resumeClock();
     }
   }
 
   function confirmation(trigger, message, yes, onToggle) {
-    if (busy || pendingConfirmation) return;
+    if (busy || pendingConfirmation || checkBeforePlay()) return;
     pauseClock();
     const shell = dialog.firstElementChild;
     const question = text(message, 'dsg-confirm-question');
@@ -351,6 +528,7 @@
       onToggle?.(false);
       trigger.focus({ preventScroll: true });
       if (confirmed) yes();
+      watchDay();
       resumeClock();
     }
 
@@ -385,36 +563,71 @@
   }
 
   function home() {
+    keepJudgement = false;
+    if (selectEveningOnHome) {
+      selectedSession = null;
+      selectEveningOnHome = false;
+    }
     show('home', '知恵の塔', body => {
-      const places = floor(data.badges), { correct: score, total } = counts(data.questions), next = nextBadge(data.badges);
-      const first = data.questions.find(isOpen);
+      const places = floor(data.badges), total = planned(), next = nextBadge(data.badges);
+      const rooms = sessionRooms(), session = activeSession();
+      const grouped = subjectRooms(), score = hits(data.questions);
+      const first = rooms.flat().find(isOpen);
+      const other = session === 'am' ? 'pm' : 'am';
+      const otherRooms = session && roomsBySession.get(other);
+      const otherOpen = otherRooms ? otherRooms.flat().filter(isOpen).length : 0;
+      const switchSession = () => { selectedSession = other; home(); };
       const level = stat('現在の階', `${places.now}階`,
         note(places.total ? `全 ${places.total} 階` : '塔の入口'));
       const goals = streakBadges(), nextStreak = goals.find(b => !b.day);
       const streakDetail = nextStreak ? `つぎは ${nextStreak.goal}日` : goals.length ? '最高の紋章' : '—';
       const streakLine = stat('連続日数', `${streak()}日`, note(streakDetail), icon('flame'));
-      const stars = text('★'.repeat(score) + '☆'.repeat(total - score), 'dsg-note dsg-star-glyphs');
-      stars.setAttribute('aria-hidden', 'true');
-      const todayStars = stat('今日の正解', `${score}/${total}`, stars);
+      const marks = total > 3 ? bar('今日の正解', total, score)
+        : text('★'.repeat(score) + '☆'.repeat(total - score), 'dsg-note dsg-star-glyphs');
+      marks.setAttribute('aria-hidden', 'true');
+      const todayStars = stat('今日の正解', `${score}/${total}`, marks);
       body.append(section('dsg-landscape dsg-home-landscape', towerArt(places, first), section('dsg-hud', level, streakLine, todayStars)));
-      const dock = section('dsg-dock');
+      const dock = section(grouped ? 'dsg-dock dsg-subject-home' : 'dsg-dock');
       if (next) dock.append(section('dsg-next-badge', note(badgeDistance(next)), bar('次の紋章まで', next.goal, next.now)));
-      const compact = total >= 4;
+      const compact = rooms.length >= 4;
       const stages = make('div', compact ? 'dsg-stages dsg-stages-compact' : 'dsg-stages');
-      stages.style.setProperty('--dsg-stage-columns', Math.max(1, Math.min(total, 5)));
-      data.questions.forEach((q, index) => {
+      stages.style.setProperty('--dsg-stage-columns', Math.max(1, Math.min(rooms.length, 5)));
+      if (grouped) {
+        stages.classList.add('dsg-subject-rooms');
+        dock.append(text(dayProgress(), 'dsg-day-progress'));
+      }
+      if (session) {
+        const questions = rooms.flat();
+        const line = row(note(`${sessionNames[session]}のクエスト ${closed(questions)}/${questions.length}`));
+        if (!otherRooms) line.append(note(eveningPlan()));
+        else if (session === 'am' || otherOpen) {
+          line.append(button(session === 'am' ? '夜のクエストへ' : remainingLabel(other, otherOpen), switchSession));
+        }
+        dock.append(line);
+      }
+      rooms.forEach((room, index) => {
+        const [q] = room;
         const scene = sceneFor(q);
         const fullName = `${index + 1}の間・${q.subject}`;
-        const state = compact && q.reported ? '指摘済み' : stageState(q);
-        const node = button('', () => enter(q));
+        const answered = closed(room), progress = `${answered}/${room.length}`;
+        const state = grouped ? roomState(room, answered) : stageState(q);
+        const node = button('', () => {
+          if (room.length > 1 && answered === room.length) roomVerdict(q.slot);
+          else enter(room.find(isOpen) || q);
+        });
         node.classList.add('dsg-stage');
         node.style.setProperty('--dsg-element', scene.accent);
         const stageIcon = scene.icon ? picture(scene.icon, 112, 112, 'dsg-stage-icon')
           : make('span', 'dsg-stage-icon dsg-stage-initial', Array.from(q.subject)[0] || '');
         stageIcon.setAttribute('aria-hidden', 'true');
-        if (compact) node.setAttribute('aria-label', `${fullName}・${state}`);
-        node.append(stageIcon, make('span', `dsg-stage-subject${compact && !scene.short ? ' dsg-stage-unlisted' : ''}`,
-          compact ? scene.short || q.subject : fullName), make('small', '', compact ? shortState[state] : state));
+        const subject = make('span', `dsg-stage-subject${compact && !scene.short ? ' dsg-stage-unlisted' : ''}`, compact || grouped ? scene.short || q.subject : fullName);
+        if (grouped) {
+          node.setAttribute('aria-label', `${q.subject}の間 ${progress} ${state}`);
+          node.append(stageIcon, section('dsg-stage-copy', subject, make('small', '', progress), make('small', '', state)));
+        } else {
+          if (compact) node.setAttribute('aria-label', `${fullName}・${state}`);
+          node.append(stageIcon, subject, make('small', '', compact ? shortState[state] : state));
+        }
         stages.append(node);
       });
       dock.append(stages);
@@ -422,17 +635,24 @@
       if (first) {
         dock.append(button('冒険に出る', () => enter(first), true));
       } else {
-        dock.append(section('dsg-message', text('今日の冒険はクリア！', 'dsg-emphasis'), note('次のクエストは 20:00')));
-        actions.append(button('結果を見る', results, true), button('復習の間', startReview));
+        const allClear = !otherOpen && (!session || !sessionPending(scheduleSession('pm')));
+        const message = section('dsg-message', text(`${allClear ? '今日' : sessionNames[session]}の冒険はクリア！`, 'dsg-emphasis'));
+        if (!otherOpen) message.append(text(`次のクエストは ${nextQuestTime()}`, 'dsg-note dsg-next-quest'));
+        dock.append(message);
+        if (otherOpen) dock.append(button(`${remainingLabel(other, otherOpen)}へ`, switchSession, true));
+        actions.append(button('結果を見る', results, !otherOpen), button('復習の間', startReview));
       }
-      actions.append(button('紋章', badgesRoom), chatLink());
+      const crest = button('紋章', badgesRoom);
+      if (data.schedule) crest.classList.add('dsg-full-row');
+      actions.append(crest, ...(data.schedule ? [] : [chatLink()]));
       dock.append(actions);
       body.append(dock);
     });
+    return watchDay();
   }
 
   function nudge() {
-    const { day, nudge: days } = data, first = data.questions.find(isOpen);
+    const { day, nudge: days } = data, first = sessionRooms().flat().find(isOpen);
     nudgedDays.add(day);
     show('nudge', '知恵の塔', body => {
       const stern = days >= 3;
@@ -449,7 +669,11 @@
   }
 
   function enter(q, forceReady = false) {
-    if (busy) return;
+    if (busy || checkBeforePlay()) return;
+    const target = data.questions.find(question => question.slot === q.slot);
+    if (!target) return home();
+    q = target;
+    selectedSession = data.schedule?.sessions.find(session => session.slots.includes(q.slot))?.id ?? null;
     slot = q.slot;
     reward = null;
     if (!isOpen(q)) return judgement();
@@ -458,17 +682,21 @@
       show('ready', '冒険の準備', body => body.append(battle(q, 'idle'),
         section('dsg-dock dsg-message', text(`${timed ? kindTime(q) : ''}準備はいい？`, 'dsg-emphasis'),
           text(timed ? timeRule(q) : '時間制限なし・じっくりでOK'),
-          button('スタート', () => { readySeen.add(q.kind); quest(); }, true))), home);
+          button('スタート', () => { if (!checkBeforePlay()) { readySeen.add(q.kind); quest(); } }, true))), home);
     } else quest();
   }
 
   function quest() {
     const q = questionAt(), round = roundFor(q);
-    const index = data.questions.indexOf(q);
-    show('quest', `第${index + 1}の間 / ${data.questions.length}`, body => {
+    const index = data.questions.indexOf(q), room = roomFor(q), grouped = subjectRooms();
+    const title = grouped ? `${q.subject}の間${room.length > 1 ? ` ${room.indexOf(q) + 1}/${room.length}` : ''}`
+      : `第${index + 1}の間 / ${data.questions.length}`;
+    show('quest', title, body => {
       const field = battle(q, 'idle');
+      if (q.kind === 'choice') field.classList.add('dsg-choice-battle');
       body.append(field);
       const plate = field.querySelector('.dsg-battle-status');
+      if (grouped) plate.append(text(dayProgress(), 'dsg-day-progress'));
       if (limits[q.kind] === null) plate.append(text('時間制限なし・じっくりでOK', 'dsg-timer-label dsg-unlimited'));
       else {
         const box = make('div', 'dsg-timer'), label = text('', 'dsg-timer-label');
@@ -482,9 +710,10 @@
       prompt.tabIndex = 0;
       prompt.setAttribute('role', 'region');
       prompt.setAttribute('aria-label', '問題');
-      body.append(section('dsg-dock dsg-quest-controls', prompt, answerForm(q, round), reportButton(q)));
+      const controls = q.kind === 'choice' ? 'dsg-quest-controls dsg-choice-controls' : 'dsg-quest-controls';
+      body.append(section(`dsg-dock ${controls}`, prompt, answerForm(q, round), reportButton(q)));
     }, home);
-    const next = data.questions.slice(index + 1).find(isOpen) || data.questions.slice(0, index).find(isOpen);
+    const next = nextRoomQuestion(room);
     preloadScene(next);
   }
 
@@ -493,9 +722,16 @@
     const hint = note(hints[q.kind]);
     hint.id = 'dsg-hint';
     if (q.kind === 'order') form.append(hint, orderInput(q, round));
+    else if (q.kind === 'choice') {
+      const label = make('p', 'dsg-choice-label', kinds.choice);
+      label.id = 'dsg-choice-label';
+      form.append(label, hint, choiceInput(q, round));
+    }
     else {
       const label = make('label', '', 'あなたの答え');
       const input = make('input', 'dsg-input');
+      input.dataset.answerValue = 'true';
+      input.disabled = Boolean(round.retry);
       label.htmlFor = input.id = 'dsg-answer';
       input.type = 'text';
       input.value = round.draft;
@@ -507,7 +743,7 @@
       input.setAttribute('aria-describedby', 'dsg-hint dsg-answer-error');
       if (q.kind === 'number') input.inputMode = 'decimal';
       if (q.kind === 'formula') input.lang = 'en';
-      input.addEventListener('input', () => { round.draft = input.value; });
+      input.addEventListener('input', () => { if (!round.retry) round.draft = input.value; });
       form.append(label, row(input, ...(q.unit_label ? [make('span', '', q.unit_label)] : [])), hint);
     }
     const error = text(round.error, 'dsg-error');
@@ -520,16 +756,50 @@
     return form;
   }
 
+  function choiceInput(q, round) {
+    const short = q.items.every(item => Array.from(item).length <= 16 && !item.includes('\n'));
+    const choices = section(short ? 'dsg-choices dsg-choices-short' : 'dsg-choices');
+    choices.setAttribute('role', 'group');
+    choices.setAttribute('aria-labelledby', 'dsg-choice-label');
+    choices.setAttribute('aria-describedby', 'dsg-hint dsg-answer-error');
+    const options = q.items.map((item, index) => {
+      const mark = make('span', 'dsg-choice-mark');
+      mark.setAttribute('aria-hidden', 'true');
+      const option = button('', () => {
+        if (round.retry) return;
+        round.draft = index;
+        update();
+        dialog.querySelector('#dsg-answer-error').textContent = '';
+      });
+      option.dataset.answerValue = 'true';
+      option.disabled = Boolean(round.retry);
+      option.append(mark, make('span', '', item));
+      return { option, mark };
+    });
+    function update() {
+      options.forEach(({ option, mark }, index) => {
+        option.setAttribute('aria-pressed', String(round.draft === index));
+        mark.textContent = round.draft === index ? '✓' : '';
+      });
+    }
+    update();
+    choices.append(...options.map(({ option }) => option));
+    return choices;
+  }
+
   function orderInput(q, round) {
     const order = make('div', 'dsg-order');
     function update() {
       order.replaceChildren(...q.items.map((item, index) => {
         const position = round.draft.indexOf(index);
         const pick = button('', () => {
+          if (round.retry) return;
           round.draft = position < 0 ? [...round.draft, index] : round.draft.filter(i => i !== index);
           update();
           order.children[index].focus({ preventScroll: true });
         });
+        pick.dataset.answerValue = 'true';
+        pick.disabled = Boolean(round.retry);
         pick.append(make('b', '', position < 0 ? '―' : position + 1), make('span', '', item));
         pick.setAttribute('aria-pressed', String(position >= 0));
         return pick;
@@ -540,10 +810,12 @@
   }
 
   function submit(q, timedOut = false) {
-    if (busy || currentScreen !== 'quest') return;
+    if (busy || currentScreen !== 'quest' || checkBeforePlay()) return;
     const round = roundFor(q);
+    const send = attempt => void mutate({ action: 'answer', day: data.day, slot: q.slot, value: attempt.value }, attempt.expired);
+    if (round.retry) return send(round.retry);
     pauseClock();
-    const expired = timedOut || (limits[q.kind] !== null && round.left <= 0);
+    const expired = timedOut || (!round.failed && limits[q.kind] !== null && round.left <= 0);
     const invalid = answerError(q, round.draft);
     if (invalid && !expired) {
       dialog.querySelector('#dsg-answer-error').textContent = invalid;
@@ -551,7 +823,8 @@
       return;
     }
     if (!expired) dialog.querySelector('.dsg-battle').classList.add('dsg-attacking');
-    void mutate({ action: 'answer', day: data.day, slot: q.slot, value: invalid ? null : round.draft }, expired);
+    const value = invalid || (expired && q.kind === 'choice') ? null : round.draft;
+    send({ value, expired });
   }
 
   function reportButton(q) {
@@ -562,15 +835,25 @@
     return report;
   }
 
+  function showSavedAnswer(updated, expired, oldFloor, owned) {
+    if (expired) timedOutSlots.add(updated.slot);
+    const point = currentRefresh();
+    keepJudgement = Boolean(point?.due && point.kind !== 'session');
+    const rise = isHit(updated) && floor(data.badges).now > oldFloor ? 1 : 0;
+    reward = { rise, badges: earnedToday().filter(b => !owned.has(b.id)) };
+    rounds.delete(updated.slot);
+    judgement();
+  }
+
   async function mutate(payload, expired = false) {
-    if (busy) return;
+    if (busy || checkBeforePlay()) return;
     const current = generation, oldFloor = floor(data.badges).now;
     const owned = new Set(badgeList().filter(b => b.day).map(b => b.id));
     const before = currentScreen;
     pauseClock();
     setBusy(true);
     feedback.textContent = '保存中…';
-    let changed = '';
+    let changed = '', retryButton;
     try {
       const next = await root.PALURUDailyStudy.request(payload);
       if (current !== generation || !next) return;
@@ -583,12 +866,9 @@
           throw invalidResponse();
         }
         accept(next);
-        if (payload.action === 'answer') {
-          if (expired) timedOutSlots.add(payload.slot);
-          const rise = updated.result.correct && floor(data.badges).now > oldFloor ? 1 : 0;
-          reward = { rise, badges: earnedToday().filter(b => !owned.has(b.id)) };
-        }
-        if (payload.slot !== undefined) {
+        reward = null;
+        if (payload.action === 'answer') showSavedAnswer(updated, expired, oldFloor, owned);
+        else if (payload.slot !== undefined) {
           rounds.delete(payload.slot);
           judgement();
         } else badgesRoom();
@@ -600,13 +880,23 @@
       else if (before === 'quest' && dialog.open) {
         const round = roundFor(questionAt());
         round.failed = true;
+        if (payload.action === 'answer') {
+          round.retry = /^STUDY_ANSWER_/.test(error?.code || '') ? null : { value: payload.value, expired };
+        }
         round.error = retryMessage(error);
         quest();
+        retryButton = dialog.querySelector('.dsg-form')?.querySelector('.dsg-primary');
       } else if (dialog.open) feedback.textContent = retryMessage(error);
     } finally {
-      if (current === generation) setBusy(false);
+      if (current === generation) {
+        setBusy(false);
+        retryButton?.focus({ preventScroll: true });
+      }
     }
-    if (changed) await load(messageFor({ code: changed }), changed === 'STUDY_DAY_CHANGED');
+    if (current !== generation) return;
+    if (changed === 'STUDY_DAY_CHANGED') {
+      await refreshToday({ kind: 'day', at: refreshWindow?.day.at }, messageFor({ code: changed }));
+    } else if (changed) await refreshToday(null, messageFor({ code: changed }));
     else watchDay();
   }
 
@@ -621,11 +911,16 @@
 
   function judgement() {
     const q = questionAt(), result = q.result;
-    const timedOut = result && !result.correct && (timedOutSlots.has(q.slot) || result.note === '時間切れ');
-    const title = !result ? '指摘済み' : result.correct ? '撃破！' : timedOut ? '時間切れ！' : '逃げられた…';
-    const next = data.questions.find(candidate => candidate.slot > q.slot && isOpen(candidate)) || data.questions.find(isOpen);
+    const room = roomFor(q), multiple = room.length > 1;
+    const reported = q.reported && subjectRooms();
+    const hit = isHit(q);
+    const timedOut = result && !hit && (timedOutSlots.has(q.slot) || result.note === '時間切れ');
+    const title = reported || !result ? '指摘済み' : timedOut ? '時間切れ！'
+      : multiple ? (hit ? 'ヒット！' : 'かわされた…') : hit ? '撃破！' : '逃げられた…';
+    const next = multiple ? room.find(isOpen) : nextRoomQuestion(room);
     show('judgement', '対戦の結果', body => {
-      body.append(battle(q, result ? (result.correct ? 'defeated' : 'escaping') : 'idle', title, Boolean(reward)));
+      const pose = multiple || reported || !result ? 'idle' : hit ? 'defeated' : 'escaping';
+      body.append(battle(q, pose, title, multiple ? Boolean(reward && hit) : Boolean(reward)));
       const details = section('dsg-judgement-details');
       details.tabIndex = 0;
       details.setAttribute('role', 'region');
@@ -642,32 +937,79 @@
         details.append(answerCard(q, true));
       }
       if (q.reported) details.append(note('問題がおかしいと受け付けました。この問題は、もう出ません。'));
-      const dock = section('dsg-dock', details, button(next ? '次の間へ' : '結果へ', next ? () => enter(next) : results, true));
-      if (result && !q.reported) dock.append(reportButton(q));
+      const advance = keepJudgement ? button('次のクエストへ', home, true) : multiple
+        ? next ? button('次のラウンドへ', () => enter(next), true) : button('対戦の結果へ', () => roomVerdict(q.slot), true)
+        : button(next ? '次の間へ' : '結果へ', next ? () => enter(next) : results, true);
+      const dock = section('dsg-dock', details, advance);
+      if (result && !q.reported && !keepJudgement) dock.append(reportButton(q));
       body.append(dock);
     }, home);
   }
 
+  function roomVerdict(roomSlot) {
+    if (busy || checkBeforePlay()) return;
+    const room = roomFor(data.questions.find(q => q.slot === roomSlot));
+    reward = null;
+    const score = hits(room), won = score === room.length;
+    const next = nextRoomQuestion(room);
+    const title = won ? '撃破！' : score ? 'あと一歩！' : '逃げられた…';
+    show('judgement', `${room[0].subject}の間`, body => {
+      body.append(battle(room[0], won ? 'defeated' : 'escaping', title), section('dsg-dock dsg-message',
+        text(`${score}/${room.length} ヒット`, 'dsg-emphasis'), button(next ? '次の間へ' : '結果へ', next ? () => enter(next) : results, true)));
+    }, home);
+  }
+
+  function roomResults(rooms) {
+    const stages = make('ul', 'dsg-results');
+    for (const room of rooms) {
+      const entry = make('li'), list = make('ul', 'dsg-result-rounds');
+      for (const [index, q] of room.entries()) {
+        const state = q.reported ? '指摘済み' : isOpen(q) ? '未回答' : isHit(q) ? '正解' : '不正解';
+        list.append(make('li', '', `${room.length > 1 ? `${index + 1}. ` : ''}${q.unit}　${state}`));
+      }
+      entry.append(make('strong', '', room[0].subject), list);
+      stages.append(entry);
+    }
+    return stages;
+  }
+
   function results() {
-    const { correct: score, total } = counts(data.questions);
-    show('result', '冒険の結果', body => {
+    if (currentScreen === 'judgement' && checkBeforePlay()) return;
+    const grouped = subjectRooms(), score = hits(data.questions);
+    const total = data.questions.length, target = planned();
+    const session = activeSession();
+    const showDayTitle = !session || (!sessionPending(scheduleSession('pm')) && !data.questions.some(isOpen));
+    show('result', session ? `${sessionNames[session]}の冒険の結果` : '冒険の結果', body => {
       const stars = make('div', 'dsg-stars');
-      for (let i = 0; i < total; i++) {
+      for (let i = 0; i < target && target <= 3; i++) {
         const star = icon(i < score ? 'star' : 'dim-star');
         star.style.setProperty('--dsg-star-delay', `${i * 130}ms`);
         stars.append(star);
       }
-      body.append(section('dsg-result-scene', picture(...tower, 'dsg-scenery dsg-result-painting'), icon('trophy'), stars,
-        text(`${score}/${total} 正解`, 'dsg-result-score'), make('h2', 'dsg-emphasis', scoreTitle(score, total))));
+      body.append(section('dsg-result-scene', picture(...tower, 'dsg-scenery dsg-result-painting'), icon('trophy'),
+        target <= 3 ? stars : bar('今日の正解', target, score),
+        text(`${score}/${target} 正解`, 'dsg-result-score'),
+        ...(showDayTitle ? [make('h2', 'dsg-emphasis', scoreTitle(score, total))] : [])));
       const summary = section('dsg-result-details', row(text(`今日 +${climbedToday}階`), text(`連続 ${streak()}日`)));
       const medals = earnedToday();
       if (medals.length) summary.append(card(make('h2', '', '今日の紋章'), section('dsg-medal-grid', ...medals.map(medal))));
-      const stages = make('ul', 'dsg-results');
-      for (const q of data.questions) {
-        const mark = q.result ? (q.result.correct ? '○' : '×') : '―';
-        stages.append(make('li', '', `${mark} ${q.subject}　${stageState(q)}`));
+      if (session) {
+        if (sessionPending(scheduleSession('pm'))) summary.append(note(eveningPlan()));
+        for (const [id, rooms] of roomsBySession) {
+          const group = make('section');
+          group.append(make('h2', 'dsg-result-session', sessionNames[id]), roomResults(rooms));
+          summary.append(group);
+        }
+      } else if (grouped) {
+        summary.append(roomResults(sessionRooms()));
+      } else {
+        const stages = make('ul', 'dsg-results');
+        for (const q of data.questions) {
+          const mark = q.result ? (q.result.correct ? '○' : '×') : '―';
+          stages.append(make('li', '', `${mark} ${q.subject}　${stageState(q)}`));
+        }
+        summary.append(stages);
       }
-      summary.append(stages);
       const actions = section('dsg-pair');
       if (missed().length) actions.append(button('復習の間', startReview, true));
       actions.append(button('塔にもどる', home, !missed().length));
@@ -831,12 +1173,19 @@
 
   function battle(q, pose, title = '', animate = false) {
     const scene = sceneFor(q), won = pose === 'defeated';
+    const room = roomFor(q), multiple = room.length > 1;
     const hp = section('dsg-hp', make('span'));
     hp.setAttribute('role', 'progressbar');
     hp.setAttribute('aria-label', '守護者のHP');
     hp.setAttribute('aria-valuemin', '0');
     hp.setAttribute('aria-valuemax', '100');
-    hp.setAttribute('aria-valuenow', won ? '0' : '100');
+    const remaining = (room.length - hits(room)) / room.length;
+    hp.setAttribute('aria-valuenow', String(Math.round(remaining * 100)));
+    if (multiple) {
+      hp.classList.add('dsg-hp-rounds');
+      hp.style.setProperty('--dsg-hp-after', remaining);
+      hp.style.setProperty('--dsg-hp-before', Math.min(1, remaining + 1 / room.length));
+    }
     const status = section('dsg-battle-status', text(scene.name, 'dsg-nameplate'), hp);
     const field = section(`dsg-battle dsg-battle-${pose}${title ? ' dsg-battle-verdict' : ''}${animate ? ' dsg-impact' : ''}`);
     field.style.setProperty('--dsg-element', scene.accent);
