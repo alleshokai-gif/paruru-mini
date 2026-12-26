@@ -180,10 +180,11 @@ test('sign-out, role change and loss of view access block a retry', async () => 
   }
 });
 
-function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z') {
+const fixtureBase = 'https://example.test/paluru/';
+function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z', {hash = '#daily-study', diagnosticsThrows = false} = {}) {
   const listeners = {}, nodes = {}, timers = new Map();
-  const images = [];
-  let now = Date.parse(startsAt), timerId = 0, failingTag;
+  const images = [], reloads = [], routeChanges = [], stored = new Map(), logged = [];
+  let now = Date.parse(startsAt), timerId = 0, renderFailure;
   const addTimer = (callback, delay, interval = 0) => {
     timers.set(++timerId, { callback, at: now + delay, interval });
     return timerId;
@@ -226,15 +227,21 @@ function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z') {
   });
   for (const id of ['Panel', 'Status', 'Content', 'Reload', 'Back', 'Admin']) nodes['dailyStudy' + id] = element('div');
   nodes.dailyStudyAdmin.hidden = true;
+  nodes.dailyStudyReload.textContent = '再読み込み';
   const emit = (name, detail) => listeners[name]?.({ detail });
   const c = {
     BUILD_ID: build,
+    location: { hash, reload() { reloads.push(this.hash); } },
+    history: { replaceState(_, __, next) { routeChanges.push(next); c.location.hash = next; } },
+    localStorage: { getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value) },
+    console: { info: (...args) => logged.push(args) },
     document: {
-      hidden: false, body: element('body'), getElementById: id => nodes[id],
+      baseURI: fixtureBase, hidden: false, body: element('body'), getElementById: id => nodes[id],
       createElement(tag) {
-        if (failingTag === tag) {
-          failingTag = null;
-          throw new Error('fixture render exception');
+        if (renderFailure?.tag === tag) {
+          const { error } = renderFailure;
+          renderFailure = null;
+          throw error ?? new Error('fixture render exception');
         }
         return element(tag);
       },
@@ -250,16 +257,24 @@ function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z') {
     confirm: message => { view.confirms.push(message); return view.confirm(message); },
   };
   c.globalThis = c;
-  vm.runInNewContext(read('features/daily-study/page.js'), c);
-  vm.runInNewContext(read('features/daily-study/guardians.js'), c);
+  c.URL = URL;
+  const runScript = file => vm.runInNewContext(read(file), c, {filename: `${fixtureBase}${file}?v=${build}`});
+  runScript('features/transport/diagnostics.js');
+  const diagnostics = c.PALURUTransportDiagnostics;
+  if (diagnosticsThrows) c.PALURUTransportDiagnostics = { ...diagnostics, record() { throw new Error('diagnostics exception'); } };
+  runScript('features/daily-study/page.js');
+  if (guardianOverrides !== null) runScript('features/daily-study/guardians.js');
   if (guardianOverrides) c.PALURUStudyGuardians = {...c.PALURUStudyGuardians, ...guardianOverrides};
-  vm.runInNewContext(read('features/daily-study/game.js'), c);
+  runScript('features/daily-study/game.js');
   const dialog = c.document.body.children[0];
   const flush = () => new Promise(resolve => setImmediate(resolve));
   const view = {
-    calls: [], confirms: [], events: [], images, respond: async () => today(), confirm: () => true,
+    calls: [], confirms: [], events: [], images, reloads, routeChanges, logged, respond: async () => today(), confirm: () => true,
+    diagnostics: () => JSON.parse(stored.get(diagnostics.storageKey) ?? '[]'),
+    loadGuardians: () => runScript('features/daily-study/guardians.js'),
+    recordReload: () => nodes.dailyStudyReload,
     now: () => now,
-    failNextElement: tag => { failingTag = tag; },
+    failNextElement: (tag, error) => { renderFailure = { tag, error }; },
     signIn: role => emit('paruru:authenticated', {
       context: {role}, dailyStudyApi: p => { view.calls.push(p); return view.respond(p); },
     }),
@@ -334,33 +349,92 @@ async function begin(v) {
   if (v.stage() === 'ready') await v.press('スタート');
 }
 
-test('a valid Today response with failed rendering shows the D1 title and can be reloaded', async () => {
-  const v = screen();
+test('a valid Today response with a render failure stores one safe D1 and reloads the existing route', async () => {
+  const v = screen(null);
   v.respond = async () => { v.failNextElement('img'); return today(); };
   v.signIn('self_record');
   await v.open();
   assert.equal(v.heading(), '塔を表示できません');
-  assert.match(v.text(), /（D1）/);
-  v.respond = async () => today();
-  await v.press('もう一度');
-  assert.equal(v.stage(), 'home');
+  const location = v.text().match(/（D1・(page\.js:\d+)）/)?.[1];
+  assert(location);
+  const records = v.diagnostics();
+  assert.equal(records.length, 1);
+  const {requestClass, action, errorCode, classification, outcome, buildId} = records[0];
+  assert.deepEqual({requestClass, action, errorCode, classification, outcome, buildId}, {
+    requestClass: 'study', action: 'study.render', errorCode: `D1_${location.toUpperCase().replace(/[.:]/g, '_')}`,
+    classification: 'unknown', outcome: 'unresolved', buildId: build,
+  });
+  assert.doesNotMatch(JSON.stringify([v.text(), records, v.logged]), /fixture render exception|問い|架空|https:\/\//);
+  await v.advance(86400000);
+  assert.deepEqual(v.reloads, []);
+  await v.press('画面を読み直す');
+  assert.deepEqual(v.routeChanges, []);
+  assert.deepEqual(v.reloads, ['#daily-study']);
+  assert.deepEqual(v.calls.map(p => p.action), ['today']);
 });
 
-test('admin record distinguishes a display failure from a transport error', async () => {
-  const v = screen();
+test('admin record distinguishes N1 and reloads the document for D1, adding the study route if needed', async () => {
+  const v = screen(null, undefined, {hash: ''});
   v.signIn('admin');
   v.respond = async () => { throw {code: 'DAILY_STUDY_NETWORK'}; };
   await v.open();
   assert.match(v.adminText(), /（N1）/);
+  assert.equal(v.recordReload().textContent, '再読み込み');
   v.respond = async () => { v.failNextElement('table'); return {days: []}; };
   await v.open();
-  assert.match(v.status(), /（D1）$/);
+  assert.match(v.status(), /（D1・page\.js:\d+）$/);
   assert.doesNotMatch(v.adminText(), /（N1）/);
-  v.respond = async () => ({days: []});
-  await v.open();
-  assert.equal(v.status(), '');
-  assert.match(v.adminText(), /本人の記録（14日分）/);
-  assert.doesNotMatch(v.adminText(), /（N1）|（D1）/);
+  assert.equal(v.recordReload().textContent, '画面を読み直す');
+  v.recordReload().onclick();
+  assert.deepEqual(v.routeChanges, ['#daily-study']);
+  assert.deepEqual(v.reloads, ['#daily-study']);
+  assert.deepEqual(v.calls.map(p => p.action), ['status', 'status']);
+});
+
+test('D1 accepts Safari frames from the study scripts only and survives broken diagnostics', async () => {
+  const v = screen(null, undefined, {diagnosticsThrows: true});
+  const stack = [
+    'sceneFor@https://third-party.test/paluru/features/daily-study/game.js:20:5',
+    'sceneFor@https://example.test/other/features/daily-study/game.js:23:5',
+    `sceneFor@${fixtureBase}features/daily-study/game.js?v=${build}:33:5`,
+  ].join('\n');
+  v.respond = async () => {
+    v.failNextElement('img', {message: 'fixture private message', stack});
+    return today();
+  };
+  v.signIn('self_record'); await v.open();
+  assert.match(v.text(), /（D1・game\.js:33）/);
+  assert.doesNotMatch(v.text(), /private message|https:\/\//);
+  assert.equal(v.diagnostics().length, 0);
+  await v.press('画面を読み直す');
+  assert.deepEqual(v.reloads, ['#daily-study']);
+  assert.deepEqual(v.calls.map(p => p.action), ['today']);
+});
+
+test('D1 without an owned frame stores and shows only the base code', async () => {
+  for (const error of [{}, {stack: '    at render (https://third-party.test/features/daily-study/game.js:4:1)'}]) {
+    const v = screen(null);
+    v.respond = async () => { v.failNextElement('img', error); return today(); };
+    v.signIn('self_record'); await v.open();
+    assert.match(v.text(), /（D1）/);
+    assert.deepEqual(v.diagnostics().map(record => record.errorCode), ['D1']);
+  }
+});
+
+test('network and unreadable response errors keep the request retry button', async () => {
+  for (const [code, label] of [['DAILY_STUDY_NETWORK', 'N1'], ['DAILY_STUDY_UNREADABLE', 'R1']]) {
+    const v = screen();
+    v.respond = async () => { throw {code}; };
+    v.signIn('self_record'); await v.open();
+    assert.equal(v.heading(), '塔につながりません');
+    assert(v.text().includes(`（${label}）`));
+    v.respond = async () => today();
+    await v.press('もう一度');
+    assert.equal(v.stage(), 'home');
+    assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+    assert.deepEqual(v.reloads, []);
+    assert.deepEqual(v.diagnostics(), []);
+  }
 });
 
 test('an answer whose first response was lost is sent twice and applied once', async () => {
@@ -383,7 +457,7 @@ test('an answer whose first response was lost is sent twice and applied once', a
   assert.equal(v.text().match(/撃破！/g)?.length, 1);
 });
 
-test('an answer display failure shows D1 and reloads the saved answer without resubmitting', async () => {
+test('an answer display failure reloads the document without resubmitting or fetching', async () => {
   const v = screen(), questions = sampleQuestions();
   let saved = today(questions);
   v.respond = async payload => {
@@ -397,10 +471,11 @@ test('an answer display failure shows D1 and reloads the saved answer without re
   v.type('架空の答え');
   await v.submit();
   assert.equal(v.heading(), '塔を表示できません');
-  assert.match(v.text(), /（D1）/);
-  await v.press('もう一度');
-  assert.equal(v.stage(), 'home');
-  assert.deepEqual(v.calls.map(payload => payload.action), ['today', 'answer', 'today']);
+  assert.match(v.text(), /（D1・page\.js:\d+）/);
+  await v.press('画面を読み直す');
+  assert.deepEqual(v.reloads, ['#daily-study']);
+  assert.deepEqual(v.calls.map(payload => payload.action), ['today', 'answer']);
+  assert.doesNotMatch(JSON.stringify([v.text(), v.diagnostics(), v.logged]), /fixture render exception|架空の答え|<架空 A>|解説/);
 });
 
 test('pure limits, floors from units, nearest badge and retained admin badge rows', () => {
@@ -1400,6 +1475,57 @@ function nextDay() {
 const completedQuests = questions => questions.map(q => ({...q, result: result(true)}));
 const atJst = (day, time) => `${day}T${time}+09:00`;
 const announce = (data, next_at = data.schedule?.next_at ?? closesAt) => ({...data, next_at});
+
+test('without the guardian script, Home renders completed morning, open evening and legacy days', async () => {
+  const cases = [
+    [plan(false, completedQuests(planQuestions())), beforeEvening, /朝のクエスト 3\/3/],
+    [plan(true), eveningAt, /夜のクエスト 0\/3/],
+    [today(sampleQuestions()), eveningAt, /1の間・化学/],
+  ];
+  for (const [data, time, expected] of cases) {
+    const v = screen(null, time);
+    v.respond = async () => data;
+    v.signIn('self_record'); await v.open();
+    assert.equal(v.stage(), 'home');
+    assert.match(v.text(), expected);
+    assert(v.select('.dsg-stage-initial'));
+    assert(v.images.every(image => !image.src.includes('-icon.webp')));
+  }
+});
+
+test('without the guardian script, battle, judgement, results and review still work', async () => {
+  const v = screen(null);
+  grade(v, [question(2, {subject: '化学', kind: 'number'})]);
+  await begin(v);
+  assert.equal(v.stage(), 'quest');
+  assert.equal(v.select('.dsg-nameplate').textContent, '化学の守護者');
+  for (const stage of ['quest', 'judgement', 'review']) {
+    if (stage === 'judgement') {
+      v.type('1'); await v.submit();
+    } else if (stage === 'review') {
+      await v.press('結果へ');
+      assert.equal(v.stage(), 'result');
+      await v.press('復習の間');
+    }
+    assert.equal(v.stage(), stage);
+    assert.match(v.select('.dsg-character').className, /dsg-rune/);
+    assert.match(v.select('.dsg-room').className, /dsg-neutral-room/);
+  }
+  await v.press('答えを見る');
+  assert.match(v.text(), /正しい答え/);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'answer']);
+});
+
+test('a guardian script loaded after game initialization still supplies its art', async () => {
+  const v = screen(null);
+  v.loadGuardians();
+  grade(v, [question(1, {subject: '化学', kind: 'number'})]);
+  v.signIn('self_record'); await v.open();
+  assert.match(v.select('.dsg-stage-icon').src, /flask-slime-icon\.webp/);
+  await v.press('冒険に出る');
+  assert.equal(v.select('.dsg-nameplate').textContent, 'フラスコスライム');
+  assert.match(v.select('.dsg-character').src, /flask-slime\.webp/);
+});
 
 for (const scheduled of [false, true]) {
   test(`${scheduled ? 'scheduled evening' : 'legacy'} completion follows next_at over midnight and opens the next morning`, async () => {

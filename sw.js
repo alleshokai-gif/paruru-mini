@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261226-home-shortcuts-v1");
+importScripts("./build.js?v=v20261226-home-shortcuts-v13");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
