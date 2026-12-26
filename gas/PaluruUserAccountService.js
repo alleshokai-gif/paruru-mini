@@ -75,10 +75,7 @@ function registerPaluruUser_(body) {
   const auth = input.auth && typeof input.auth === 'object' ? input.auth : {};
   if (String(auth.provider || '') !== 'firebase') throw paluruUserError_('AUTH_PROVIDER_NOT_ALLOWED');
   const verified = verifyFirebaseIdToken_(auth.idToken);
-  // Stored in a cell: accept only ids a sheet keeps as plain text.
-  if (!/^[A-Za-z0-9]+$/.test(verified.providerSubject) || !isNaN(Number(verified.providerSubject))) {
-    throw paluruUserError_('AUTH_TOKEN_INVALID');
-  }
+  if (!isPlainTextSubject_(verified.providerSubject)) throw paluruUserError_('AUTH_TOKEN_INVALID');
 
   const lock = LockService.getScriptLock();
   lock.waitLock(5000);
@@ -194,12 +191,15 @@ function linkPaluruUserToMember_(body) {
     const provider = accountState.row.provider;
     const providerSubject = accountState.row.providerSubject;
     const started = findIdentityRows_(provider, providerSubject, identityRows);
-    if (started.length) {
-      requireSameLink_(resolveHomeIdentity_(provider, providerSubject), actor.homeId, memberUserId);
-    } else {
-      // A finished account without its identity is damaged data, not a new registration.
-      if (accountState.row.status === 'linked') throw paluruUserError_('REGISTRATION_NOT_PENDING');
-      if (hasActiveIdentityForMember_(actor.homeId, memberUserId, identityRows)) throw paluruUserError_('MEMBER_ALREADY_LINKED');
+    if (started.length) requireSameLink_(resolveHomeIdentity_(provider, providerSubject), actor.homeId, memberUserId);
+    const otherRows = identityRows.filter(function(row) { return started.indexOf(row) < 0; });
+    if (hasActiveIdentityForMember_(actor.homeId, memberUserId, otherRows)) throw paluruUserError_('MEMBER_ALREADY_LINKED');
+    // A finished account that lost its identity or member row is damaged data, not a new registration.
+    if (accountState.row.status === 'linked' && (!started.length || memberState === 'missing')) {
+      throw paluruUserError_('REGISTRATION_NOT_PENDING');
+    }
+    if (!started.length && (!isPlainTextSubject_(providerSubject) || hasIndistinguishableRegistration_(accountState.row))) {
+      throw paluruUserError_('USER_ACCOUNT_CONFLICT');
     }
 
     // Order: identity, member row, account status. The identity records the approved pair
@@ -260,7 +260,8 @@ function getLinkableMemberState_(homeId, memberUserId, memberRows) {
     return Object.prototype.hasOwnProperty.call(HOME_MEMBER_LINK_DEFAULT_ROLE, memberUserId) ? 'missing' : 'conflict';
   }
   const usable = rows.length === 1 && rows[0].status === 'active'
-    && rows[0].homeId === String(homeId) && isHomeMemberPolicyMatch_(rows[0]) && isHomeMemberAccessRole_(rows[0].role)
+    && rows[0].homeId === String(homeId) && rows[0].memberUserId === String(memberUserId)
+    && isHomeMemberPolicyMatch_(rows[0]) && isHomeMemberAccessRole_(rows[0].role)
     && !(HOME_MEMBER_ORDINARY_ROLE_ONLY[memberUserId] && ['', 'self_record'].indexOf(rows[0].role) < 0);
   return usable ? 'existing' : 'conflict';
 }
@@ -326,6 +327,21 @@ function getPaluruUserRowStateById_(userAccountId) {
 function hasActiveIdentityForMember_(homeId, memberUserId, identityRows) {
   return identityRows.some(function(row) {
     return row.homeId.trim() === String(homeId) && row.memberUserId.trim() === String(memberUserId) && row.status === 'active';
+  });
+}
+
+// Ids are stored in a cell: accept only those a sheet keeps as plain text.
+function isPlainTextSubject_(value) {
+  return /^[A-Za-z0-9]+$/.test(value) && isNaN(Number(value));
+}
+
+// The admin tells people apart by name and time, so nobody is linked when both are the same.
+function hasIndistinguishableRegistration_(account) {
+  const key = function(row) {
+    return String(row.displayName).normalize('NFKC').replace(/\s/g, '') + '|' + formatRegisteredAt_(row.createdAt);
+  };
+  return readRowsByHeaders_(ensurePaluruUsersSheet_(), PALURU_USERS_HEADERS).some(function(row) {
+    return row.userAccountId !== account.userAccountId && row.status === 'pending_link' && key(row) === key(account);
   });
 }
 

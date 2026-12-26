@@ -220,6 +220,24 @@ test('registered but unlinked account stays locked until admin linking is comple
   assert(f.service.getSafeState().actor.memberUserId === 'second_son', 'linked user did not become active');
 });
 
+test('a late registration answer does not lock the account that was switched to', async () => {
+  const required = new Error('REGISTRATION_REQUIRED');
+  required.code = 'REGISTRATION_REQUIRED';
+  const f = fixture(async (auth) => {
+    if (String(auth.idToken).includes('new-user')) throw required;
+    return { memberUserId: 'father', displayName: '父', role: 'admin', capabilities: ['home.read'], allowedViews: ['home'] };
+  });
+  await f.service.initialize();
+  f.observe({ uid: 'new-user' });
+  await flush();
+  const registering = f.service.register('テスト');
+  f.observe({ uid: 'father-uid' });
+  await registering;
+  await flush();
+  assert(f.calls.states.at(-1).state === 'active', 'the late answer replaced the active account');
+  assert(!f.calls.states.some((state) => state.state === 'link_pending'), 'the late answer was published');
+});
+
 test('logout clears actor context before Firebase sign-out completes', async () => {
   const pending = deferred();
   const f = fixture(async () => ({ memberUserId: 'father', displayName: '父', role: 'admin', capabilities: ['home.read'], allowedViews: ['home'] }));

@@ -247,6 +247,36 @@ test('odd stored data never opens a second link', () => {
   const before = lost.roster();
   assert.strictEqual(lost.link(lost.accountId('N'), 'eldest_son').code, 'REGISTRATION_NOT_PENDING');
   assert.strictEqual(lost.roster(), before);
+  // The same when only the member row is gone.
+  const noRow = world();
+  noRow.register('N');
+  assert.strictEqual(noRow.link(noRow.accountId('N'), 'mother').ok, true);
+  noRow.tabs.Home_Members.pop();
+  assert.strictEqual(noRow.link(noRow.accountId('N'), 'mother').code, 'REGISTRATION_NOT_PENDING');
+  assert.strictEqual(noRow.actor('N').ok, false);
+  // Sign-in needs the exact member id, so a row with spaces is not reported as linked.
+  const inexact = world();
+  inexact.addMember('mother ', '母', '');
+  inexact.register('N');
+  assert(!inexact.offered().includes('mother'));
+  assert.strictEqual(inexact.link(inexact.accountId('N'), 'mother').code, 'MEMBERSHIP_CONFLICT');
+  // Continuing an interrupted link also checks everybody else's links.
+  const twice = world();
+  twice.addMember('mother', '母', '');
+  twice.register('N');
+  twice.tabs.Home_Identities.push(['h1', 'mother', 'firebase:test', 'N', 'active', 't', 't'], ['h1', 'mother ', 'firebase:test', 'M', 'active', 't', 't']);
+  assert.strictEqual(twice.link(twice.accountId('N'), 'mother').code, 'MEMBER_ALREADY_LINKED');
+  // An id the sheet has turned into a number is not linked, even from an older registration.
+  const numeric = world();
+  numeric.register('N');
+  numeric.tabs.PALURU_Users[1][2] = 123;
+  assert.strictEqual(numeric.link(numeric.tabs.PALURU_Users[1][0], 'mother').code, 'USER_ACCOUNT_CONFLICT');
+  // Same name in the same second: nobody can tell them apart, so neither is linked.
+  const twins = world();
+  twins.register('N');
+  twins.register('N2');
+  twins.tabs.PALURU_Users[2][5] = twins.tabs.PALURU_Users[1][5];
+  ['N', 'N2'].forEach((uid) => assert.strictEqual(twins.link(twins.accountId(uid), 'mother').code, 'USER_ACCOUNT_CONFLICT'));
   // An extra column does not stop the link.
   const extra = world();
   extra.tabs.Home_Identities[0].push('note');

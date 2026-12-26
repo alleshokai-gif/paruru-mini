@@ -138,8 +138,11 @@
 
     async function register(displayName) {
       if (!currentUser) throw authError_('AUTHENTICATION_REQUIRED');
+      const uid = currentUser.uid;
       const authEnvelope = await getAuthEnvelope(false);
       const result = await registerUser(authEnvelope, { displayName: String(displayName || '').trim() });
+      // The account may have been switched while waiting for the answer.
+      if (!currentUser || currentUser.uid !== uid) return result;
       publish_(AUTH_STATES.LINK_PENDING, 'MEMBER_LINK_PENDING', result && result.registeredAt);
       return result;
     }
