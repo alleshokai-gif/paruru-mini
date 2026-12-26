@@ -31,6 +31,7 @@
     let actorContext = null;
     let generation = 0;
     let initialized = false;
+    let refreshingUser = null;
 
     function publish_(state, safeCode) {
       onState(Object.freeze({
@@ -114,6 +115,7 @@
         cancel_on_tap_outside: false,
       });
       firebase.onIdTokenChanged(auth, function(user) {
+        if (user && user.uid === refreshingUser?.uid && user.uid === currentUser?.uid) return;
         resolveCurrentUser_(user).catch(function() {});
       });
     }
@@ -147,6 +149,23 @@
     async function retryResolve() {
       if (!currentUser) throw authError_('AUTHENTICATION_REQUIRED');
       return resolveCurrentUser_(currentUser);
+    }
+
+    async function refreshActor() {
+      const user = currentUser;
+      const expectedGeneration = generation;
+      if (!user || !actorContext) return null;
+      refreshingUser = user;
+      try {
+        const idToken = await firebase.getIdToken(user);
+        if (generation !== expectedGeneration || currentUser !== user) return null;
+        const resolved = await resolveActor({ provider: 'firebase', idToken: idToken });
+        if (generation !== expectedGeneration || currentUser !== user) return null;
+        actorContext = validateActorContext_(resolved);
+        return cloneActor_(actorContext);
+      } finally {
+        if (refreshingUser === user) refreshingUser = null;
+      }
     }
 
     async function invalidateCurrentReadSession_(user) {
@@ -185,6 +204,7 @@
       getAuthEnvelope: getAuthEnvelope,
       register: register,
       retryResolve: retryResolve,
+      refreshActor: refreshActor,
       logout: logout,
       beginAccountSwitch: beginAccountSwitch,
       getSafeState: function() {
@@ -207,6 +227,7 @@
       addressTerms: actor.addressTerms && typeof actor.addressTerms === 'object' ? Object.assign({}, actor.addressTerms) : {},
       capabilities: Array.isArray(actor.capabilities) ? actor.capabilities.map(String) : [],
       allowedViews: Array.isArray(actor.allowedViews) ? actor.allowedViews.map(String) : [],
+      ...(actor.features === undefined ? {} : { features: validateFeatures_(actor.features) }),
       canHomeControl: actor.canHomeControl === true,
     };
   }
@@ -220,8 +241,17 @@
       addressTerms: Object.assign({}, actor.addressTerms),
       capabilities: actor.capabilities.slice(),
       allowedViews: actor.allowedViews.slice(),
+      ...(actor.features === undefined ? {} : { features: Object.assign({}, actor.features) }),
       canHomeControl: actor.canHomeControl === true,
     };
+  }
+
+  function validateFeatures_(features) {
+    if (!features || typeof features !== 'object' || Array.isArray(features)
+        || Object.values(features).some(function(value) { return typeof value !== 'boolean'; })) {
+      throw authError_('IDENTITY_MAPPING_INVALID');
+    }
+    return Object.fromEntries(Object.entries(features));
   }
 
   function isTransientAuthError_(error) {

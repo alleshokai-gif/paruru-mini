@@ -7,13 +7,15 @@ const source=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
 const start=source.indexOf('async function callAuthenticatedFamilySchedule_(');
 const end=source.indexOf('\nasync function ',start+10);
 const calls=[];
-const context={appAuthenticationState:'active_member',activeMembershipContext:{role:'admin'},
+const context={appAuthenticationState:'active_member',activeMembershipContext:{role:'admin',allowedViews:['home']},
+  refreshMembershipFeatures_:undefined,
   firebaseAuthService:{getAuthEnvelope:async()=>({provider:'firebase',idToken:'synthetic-only'})},
   PALURU_READ_TRANSPORT_V2_CONFIG:{familySchedulesBaseUrl:'https://synthetic.invalid'},
   crypto:require('node:crypto'),AbortController,setTimeout,clearTimeout,
   createHomeControlError:code=>Object.assign(new Error(code),{code}),
   fetch:async(url,opts)=>{calls.push({url,opts});return{ok:true,json:async()=>({schemaVersion:'synthetic'})};}};
-context.globalThis=context;vm.createContext(context);vm.runInContext(source.slice(start,end),context);
+context.globalThis=context;vm.createContext(context);
+vm.runInContext(source.slice(source.indexOf('function isViewAllowed_('), source.indexOf('function getViewNavigationItems_(')) + source.slice(start,end),context);
 (async()=>{
   await context.callAuthenticatedFamilySchedule_({period:'2026-11',memberId:'synthetic-child'});
   assert.equal(calls.length,1);assert.equal(calls[0].url,'https://synthetic.invalid/v2/read/family-schedules');

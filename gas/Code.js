@@ -98,6 +98,10 @@ function doPost(e) {
       return authSessionResolve_(body, transportTrace);
     }
 
+    if (action === 'members.access.list' || action === 'members.access.save') {
+      return memberAccessAction_(body, action);
+    }
+
     if (action === 'auth.session.invalidate') {
       return authSessionInvalidate_(body);
     }

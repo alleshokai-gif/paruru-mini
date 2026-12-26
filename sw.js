@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261226-schedule-links-v11");
+importScripts("./build.js?v=v20261226-member-access-v1");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
@@ -32,6 +32,9 @@ const APP_SHELL_RUNTIME_ASSETS = [
   versioned("features/shopping/view.css"),
   versioned("features/auth/firebase-auth.js"),
   versioned("features/auth/firebase-auth-runtime.js"),
+  versioned("features/member-access/session.js"),
+  versioned("features/member-access/page.js"),
+  versioned("features/member-access/view.css"),
   versioned("features/navigation/config.js"),
   versioned("features/notifications/config.js"),
   versioned("features/notifications/page.js"),

@@ -179,7 +179,10 @@ function authorizeCapability_(actor, capability) {
 }
 
 function hasRoleCapability_(actor, capability) {
-  return Boolean(actor && actor.homeId && actor.memberUserId && isHomeMemberAccessRole_(actor.role) && getEffectiveMemberCapabilities_(actor.memberUserId, actor.role).indexOf(String(capability || '')) >= 0);
+  const name = String(capability || '');
+  return Boolean(actor && actor.homeId && actor.memberUserId && isHomeMemberAccessRole_(actor.role)
+    && getEffectiveMemberCapabilities_(actor.memberUserId, actor.role).indexOf(name) >= 0
+    && (!actor.featureAccess || isActorCapabilityFeatureAllowed_(actor, name)));
 }
 
 function getEffectiveMemberCapabilities_(memberUserId, role) {
@@ -214,7 +217,9 @@ function resolveHomeAgentReadActor_(body) {
     memberUserId: actor.memberUserId,
     displayName: member.displayName,
     role: actor.role,
-    capabilities: getEffectiveMemberCapabilities_(actor.memberUserId, actor.role),
+    capabilities: actor.capabilities,
+    allowedViews: actor.allowedViews,
+    featureAccess: actor.featureAccess,
     authBindingKey: actor.authBindingKey,
   };
 }
@@ -229,7 +234,9 @@ function resolveHomeAgentControlActor_(body) {
     memberUserId: actor.memberUserId,
     displayName: member.displayName,
     role: actor.role,
-    capabilities: getEffectiveMemberCapabilities_(actor.memberUserId, actor.role),
+    capabilities: actor.capabilities,
+    allowedViews: actor.allowedViews,
+    featureAccess: actor.featureAccess,
     authBindingKey: actor.authBindingKey,
   };
 }
