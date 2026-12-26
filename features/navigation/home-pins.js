@@ -4,6 +4,9 @@
   const PIN_LIMIT = 24;
   const FAILURE = "保存できませんでした。元に戻しました";
   const CONFLICT = "別の端末の変更を読み込みました。もう一度操作してください。";
+  const RELOAD_WAIT_MS = 3000;
+  const RELOAD_UNCONFIRMED = "ホームの変更を保存できたか確認できませんでした。固定した機能をご確認ください。";
+  const RELOAD_NOTICE = "paluruHomePinsReloadNotice";
 
   function isSaveSnapshot(snapshot) {
     return typeof snapshot?.revision === "string" && ["existing", "new"].includes(snapshot.profile)
@@ -26,7 +29,7 @@
       current.pins = (snapshot?.pins ?? defaults[snapshot?.profile || "existing"]).slice();
     }
 
-    function setSession(context) {
+    function setSession(context, status = "") {
       if (session && context?.memberUserId === session.memberUserId) {
         refresh(context);
         return;
@@ -36,7 +39,8 @@
         session.controller.abort();
       }
       session = context?.memberUserId ? {
-        memberUserId: context.memberUserId, controller: new AbortController(), timer: null, inFlight: false, status: "", latestRevision: "",
+        memberUserId: context.memberUserId, controller: new AbortController(), timer: null, inFlight: null,
+        reloading: false, status, latestRevision: "",
       } : null;
       if (session) adopt(session, context.homePins);
       changed(true);
@@ -54,12 +58,18 @@
       changed(true);
     }
 
-    async function flush(current) {
-      if (session !== current || current.inFlight) return;
+    function flush(current) {
+      if (session !== current || current.controller.signal.aborted) return;
+      if (current.inFlight) return current.inFlight;
       const pins = current.pins.slice();
       const revision = current.snapshot.revision;
       if (JSON.stringify(pins) === JSON.stringify(current.snapshot.pins)) return;
-      current.inFlight = true;
+      current.inFlight = Promise.resolve().then(() => saveSnapshot(current, pins, revision));
+      return current.inFlight;
+    }
+
+    async function saveSnapshot(current, pins, revision) {
+      if (session !== current || current.controller.signal.aborted) return;
       let saved = false;
       try {
         const result = await save({ pins, revision }, current.controller.signal);
@@ -83,18 +93,40 @@
         current.status = FAILURE;
         changed(true);
       } finally {
-        current.inFlight = false;
-        if (session === current) {
-          const moreEdits = JSON.stringify(current.pins) !== JSON.stringify(pins);
-          if (saved && !moreEdits) current.status = "保存しました";
-          changed(false);
-          if (saved && moreEdits && current.timer === null) void flush(current);
+        current.inFlight = null;
+      }
+      if (session !== current || current.controller.signal.aborted) return;
+      const moreEdits = JSON.stringify(current.pins) !== JSON.stringify(pins);
+      if (saved && !moreEdits) current.status = "保存しました";
+      changed(false);
+      if (saved && moreEdits && current.timer === null) return flush(current);
+    }
+
+    async function flushBeforeReload(timeoutMs = RELOAD_WAIT_MS) {
+      const current = session;
+      if (!current || (current.timer === null && !current.inFlight)) return "";
+
+      current.reloading = true;
+      cancelTimer(current);
+      let timer;
+      const deadline = new Promise(resolve => { timer = setTimeout(resolve, timeoutMs, false); });
+      try {
+        const saved = Promise.resolve(flush(current)).then(() => true);
+        const settled = await Promise.race([saved, deadline]);
+        if (session !== current) return "";
+        if (!settled) {
+          current.controller.abort();
+          return RELOAD_UNCONFIRMED;
         }
+        if (current.status === FAILURE || current.status === CONFLICT) return current.status;
+        return "";
+      } finally {
+        clearTimeout(timer);
       }
     }
 
     function update(transform, isVisible) {
-      if (!session?.snapshot || session.snapshot.available === false) return false;
+      if (!session?.snapshot || session.snapshot.available === false || session.reloading) return false;
       const current = session;
       const pins = current.snapshot.pins === null && !current.inFlight && current.timer === null
         ? current.pins.filter(isVisible) : current.pins.slice();
@@ -119,7 +151,7 @@
       };
     }
 
-    return { setSession, refresh, update, state };
+    return { setSession, refresh, update, state, flushBeforeReload };
   }
 
   function mount() {
@@ -129,7 +161,7 @@
     if (!launcher || !menu || !edit) return;
 
     const empty = document.getElementById("homePinsEmpty");
-    const emptyEdit = document.getElementById("homePinsEmptyEdit");
+    const emptyMenu = document.getElementById("homePinsEmptyMenu");
     const actions = document.getElementById("homePinsEditActions");
     const add = document.getElementById("homePinsAdd");
     const done = document.getElementById("homePinsDone");
@@ -205,7 +237,7 @@
 
     function focusRow(id) {
       const row = id && launcher.querySelector(`[data-pin-row="${id}"]`);
-      (row || done).focus({ preventScroll: true });
+      (row || (editing ? done : emptyMenu)).focus({ preventScroll: true });
       row?.scrollIntoView({ block: "nearest" });
     }
 
@@ -245,8 +277,8 @@
 
     function render() {
       const { pins, editable } = store.state();
-      if (!editable) editing = false;
       const visible = pins.filter(isVisible);
+      if (!editable || visible.length === 0) editing = false;
       for (const [id, { destination, row, pin }] of options) {
         const pinned = pins.includes(id);
         row.hidden = destination.hidden;
@@ -256,7 +288,7 @@
         pin.setAttribute("aria-pressed", String(pinned));
       }
       hint.hidden = !editable;
-      edit.hidden = !editable || editing;
+      edit.hidden = !editable || editing || visible.length === 0;
       empty.hidden = visible.length > 0 || editing || !editable;
       actions.hidden = !editing;
       launcher.replaceChildren();
@@ -276,9 +308,10 @@
       focusRow(store.state().pins.find(isVisible));
     }
 
+    const openMenu = () => document.getElementById("menuToggleButton")?.click();
     edit.addEventListener("click", beginEdit);
-    emptyEdit.addEventListener("click", beginEdit);
-    add.addEventListener("click", () => document.getElementById("menuToggleButton")?.click());
+    emptyMenu.addEventListener("click", openMenu);
+    add.addEventListener("click", openMenu);
     done.addEventListener("click", () => {
       editing = false;
       announcement.textContent = "";
@@ -288,13 +321,27 @@
     document.addEventListener("paruru:membership-refreshed", event => store.refresh(event.detail?.context));
     global.PALURUHomePins = Object.freeze({
       setSession(context, save) {
+        let notice = "";
         if (memberUserId !== context?.memberUserId) {
           editing = false;
           announcement.textContent = "";
+          const previous = global.history?.state?.[RELOAD_NOTICE];
+          if (context && previous) {
+            if (previous.memberUserId === context.memberUserId) notice = previous.message;
+            const { [RELOAD_NOTICE]: discarded, ...historyState } = global.history.state;
+            global.history.replaceState(historyState, "");
+          }
         }
         memberUserId = context?.memberUserId;
         savePins = save;
-        store.setSession(context);
+        store.setSession(context, notice);
+      },
+      async flushBeforeReload() {
+        const expectedMember = memberUserId;
+        const message = await store.flushBeforeReload();
+        if (message && expectedMember === memberUserId) {
+          global.history.replaceState({ ...global.history.state, [RELOAD_NOTICE]: { memberUserId, message } }, "");
+        }
       },
       syncVisibility: render,
     });

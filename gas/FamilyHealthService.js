@@ -48,7 +48,7 @@ function familyHealthError_(code) { const error = new Error(code); error.code = 
 function familyHealthAuthorize_(body, deps) {
   let actor;
   try {
-    actor = typeof deps.resolveActor === 'function' ? deps.resolveActor(body) : resolveHandballVideoReadActor_(body);
+    actor = typeof deps.resolveActor === 'function' ? deps.resolveActor(body) : resolveHandballVideoReadActor_(body, 'family-health');
   } catch (error) {
     throw familyHealthError_(/^AUTH_/.test(String(error && error.code || '')) ? 'UNAUTHENTICATED' : 'FORBIDDEN');
   }

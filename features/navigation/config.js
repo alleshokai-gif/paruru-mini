@@ -28,6 +28,7 @@
     { id: "kaz-os", label: "Kaz OS", short: "Kaz OS", pinnable: true, note: "やること・予定・確認", icon: "▦", view: "kaz-os", page: "today", menu: true, section: "やること・確認" },
     { id: "memo", label: "ぱるるメモ", note: "思いついたことを残す", icon: "📝", view: "home", capability: "memo.self.create", openMemo: true, menu: true, section: "その他" },
     { id: "settings", label: "設定", short: "設定", pinnable: true, icon: "⚙️", view: "settings", menu: true, section: "その他" },
+    { id: "member-access", label: "家族の利用権限", short: "権限", pinnable: true, icon: "🔑", view: "member-access", adminOnly: true, menu: true, section: "その他" },
     { id: "location-history", label: "訪問履歴", short: "訪問履歴", pinnable: true, icon: "📍", view: "location-history", adminOnly: true, menu: true, section: "その他" },
   ]);
 

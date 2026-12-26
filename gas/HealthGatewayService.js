@@ -34,6 +34,7 @@ function healthGateway_(body) {
 
 function resolveHealthGatewayContext_(input) {
   const actor = resolveFirebaseAuthenticatedActor_(input);
+  if (actor.featureAccess && !isActorFeatureAllowed_(actor, 'nurse')) throw healthGatewayError_('FORBIDDEN');
   const targets = getActiveSelfRecordMembers_(actor.homeId);
   const canSuperviseHealth = hasRoleCapability_(actor, 'health.supervision.read');
   const canControlHome = hasRoleCapability_(actor, 'home.control');

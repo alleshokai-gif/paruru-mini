@@ -102,6 +102,10 @@ function doPost(e) {
       return homePinsSave_(body);
     }
 
+    if (action === 'members.access.list' || action === 'members.access.save') {
+      return memberAccessAction_(body, action);
+    }
+
     if (action === 'auth.session.invalidate') {
       return authSessionInvalidate_(body);
     }

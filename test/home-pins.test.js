@@ -22,12 +22,13 @@ function server() {
     ],
     Home_Identities: [
       ['homeId', 'memberUserId', 'provider', 'providerSubject', 'status', 'createdAt', 'updatedAt'],
-      ['h1', 'father', 'firebase:test', 'a', 'active', '2026-12-27 23:59:59', ''],
-      ['h1', 'eldest_son', 'firebase:test', 'b', 'active', '2026-12-28 00:00:00', ''],
+      ['h1', 'father', 'firebase:test', 'a', 'active', '2026-12-26 17:59:59', ''],
+      ['h1', 'eldest_son', 'firebase:test', 'b', 'active', '2026-12-26 18:00:00', ''],
     ],
   };
   let writes = 0;
   let locked = false;
+  const control = { onLock: null };
   const spreadsheet = {
     insertSheet(name) {
       assert(locked);
@@ -43,16 +44,21 @@ function server() {
           return {
             getValues: () => rows.slice(row - 1, row - 1 + height).map(cells => cells.slice(column - 1, column - 1 + width)),
             getFormulas: () => [Array(width).fill('')],
-            setValues: ([cells]) => {
+            setValues: values => {
               assert(locked);
               writes++;
-              rows[row - 1].splice(column - 1, cells.length, ...cells);
+              values.forEach((cells, offset) => {
+                const index = row - 1 + offset;
+                rows[index] ||= [];
+                rows[index].splice(column - 1, cells.length, ...cells);
+              });
             },
           };
         },
         appendRow(row) { assert(locked); writes++; rows.push(row.slice()); },
         getLastRow: () => rows.length,
         getLastColumn: () => rows[0]?.length || 0,
+        getMaxRows: () => 1000,
         setFrozenRows() {},
       };
     },
@@ -61,10 +67,13 @@ function server() {
   const context = vm.createContext({
     Date: FixedDate,
     SpreadsheetApp: { getActiveSpreadsheet: () => spreadsheet, flush() { assert(locked); } },
-    LockService: { getScriptLock: () => ({ waitLock() { assert(!locked); locked = true; }, releaseLock() { assert(locked); locked = false; } }) },
-    Utilities: { computeDigest: (_, value) => [...crypto.createHash('sha256').update(value).digest()], DigestAlgorithm: {}, Charset: {} },
+    LockService: { getScriptLock: () => ({ waitLock() { assert(!locked); locked = true; control.onLock?.(); }, releaseLock() { assert(locked); locked = false; } }) },
+    Utilities: {
+      computeDigest: (_, value) => [...crypto.createHash('sha256').update(value).digest()],
+      formatDate: () => '2026-12-26T12:00:00+09:00', DigestAlgorithm: {}, Charset: {},
+    },
   });
-  for (const name of ['Code', 'HomeMembershipService', 'HomeMemberPolicy', 'HomeIdentityService', 'AuthenticatedActorService', 'PaluruUserAccountService', 'HomePinsService']) {
+  for (const name of ['Code', 'HomeMembershipService', 'HomeMemberPolicy', 'HomeIdentityService', 'FeatureAccessService', 'AuthenticatedActorService', 'PaluruUserAccountService', 'HomePinsService']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../gas', `${name}.js`), 'utf8'), context, { filename: name });
   }
   vm.runInContext(`
@@ -80,10 +89,11 @@ function server() {
     return JSON.parse(JSON.stringify(context.doPost({ postData: { contents: JSON.stringify(body) } })));
   }
   return {
-    tabs, spreadsheet, context,
+    tabs, spreadsheet, control,
     writes: () => writes,
     resolve: member => call(member, 'auth.session.resolve'),
     save: (member, pins, revision = '', extra) => call(member, 'home.pins.save', { pins, revision, ...extra }),
+    access: (revision, changes) => call('a', 'members.access.save', { targetMemberUserId: 'eldest_son', revision, changes }),
   };
 }
 
@@ -93,7 +103,7 @@ test('GAS session profiles use the identity cutoff and read without creating a t
   assert.deepEqual(backend.resolve('b').data.homePins, snapshot(null, '', 'new'));
   backend.tabs.Home_Identities[1][5] = 'malformed';
   assert.equal(backend.resolve('a').data.homePins.profile, 'existing');
-  backend.tabs.Home_Identities[1][5] = new Date('2026-12-27T15:00:00Z');
+  backend.tabs.Home_Identities[1][5] = new Date('2026-12-26T09:00:00Z');
   assert.equal(backend.resolve('a').data.homePins.profile, 'new');
   assert.equal(backend.tabs.Member_Home_Pins, undefined);
 });
@@ -106,7 +116,7 @@ test('GAS isolates members, rejects extra targets, and uses the authenticated PO
   assert.equal(backend.tabs.Member_Home_Pins, undefined);
   assert.deepEqual(backend.save('a', ['bus']).data, snapshot(['bus']));
   assert.deepEqual(backend.resolve('b').data.homePins, snapshot(null, '', 'new'));
-  assert.deepEqual(backend.save('b', ['shopping']).data, snapshot(['shopping'], firstRevision, 'new'));
+  assert.deepEqual(backend.save('b', ['nurse']).data, snapshot(['nurse'], firstRevision, 'new'));
   assert.deepEqual(backend.resolve('a').data.homePins, snapshot(['bus']));
   assert.equal(backend.tabs.Member_Home_Pins.length, 3);
   backend.tabs.Home_Identities[2][1] = 'father';
@@ -132,15 +142,36 @@ test('GAS conflicts return the current pins, and same-content saves do not chang
   assert.deepEqual(backend.save('a', [], saved.revision).data.pins, []);
 });
 
-test('GAS validates input and applies the optional feature gate only to added IDs', () => {
+test('GAS validates input and applies the feature gate only to new pins, with independent access and pin writes', () => {
   const backend = server();
   for (const pins of [['bus', 'bus'], ['Bus'], ['x'.repeat(41)], Array.from({length: 25}, (_, i) => `pin-${i}`), null]) {
     assert.equal(backend.save('a', pins).error.code, 'INVALID_HOME_PINS');
   }
-  const existing = backend.save('a', ['future-item', 'bus']).data;
-  backend.context.isActorFeatureAllowed_ = (actor, id) => actor.memberUserId === 'father' && !['future-item', 'settings'].includes(id);
-  assert.equal(backend.save('a', ['future-item', 'settings'], existing.revision).error.code, 'FORBIDDEN');
-  assert.deepEqual(backend.save('a', ['shopping', 'future-item'], existing.revision).data.pins, ['shopping', 'future-item']);
+  assert.equal(backend.save('b', ['shopping']).error.code, 'FORBIDDEN');
+  assert.equal(backend.access(0, { shopping: true, 'family-schedules': true, 'match-videos': true }).success, true);
+  const existing = backend.save('b', ['family-schedules', 'shopping', 'match-videos', 'future-item']).data;
+  assert.deepEqual(existing.pins, ['family-schedules', 'shopping', 'match-videos', 'future-item']);
+  assert.equal(backend.access(3, { shopping: false, nurse: false }).success, true);
+  const denied = backend.resolve('b').data;
+  assert.equal(denied.features.shopping, false);
+  assert.deepEqual(denied.homePins, existing);
+  assert.equal(backend.save('b', [...existing.pins, 'nurse'], existing.revision).error.code, 'FORBIDDEN');
+  const updated = backend.save('b', [...existing.pins, 'bus'], existing.revision).data;
+  assert.deepEqual(updated.pins, [...existing.pins, 'bus']);
+  assert.deepEqual(backend.resolve('b').data.features, denied.features);
+  assert.equal(backend.access(5, { shopping: true }).success, true);
+  assert.equal(backend.resolve('b').data.features.shopping, true);
+  assert.deepEqual(backend.resolve('b').data.homePins, updated);
+});
+
+test('GAS rechecks access when a deny lands between actor resolution and the pin lock', () => {
+  const backend = server();
+  assert.equal(backend.access(0, { shopping: true }).success, true);
+  backend.control.onLock = () => {
+    backend.tabs.Member_Feature_Access.push(['fixture-time', 'h1', 'eldest_son', 'shopping', 'deny', 'father']);
+  };
+  assert.equal(backend.save('b', ['shopping']).error.code, 'FORBIDDEN');
+  assert.equal(backend.tabs.Member_Home_Pins, undefined);
 });
 
 test('GAS updates by header name and returns disabled editing when the tab cannot be read', () => {
@@ -182,7 +213,7 @@ test('Firebase auth clones the optional pins and keeps login active on a malform
     gis: { initialize() {} },
     firebaseConfig: { apiKey: 'stub', authDomain: 'stub', projectId: 'stub', appId: 'stub' },
     googleClientId: 'stub',
-    resolveActor: async () => ({ memberUserId: 'father', displayName: '父', homePins: pins }),
+    resolveActor: async () => ({ memberUserId: 'father', displayName: '父', features: { bus: true }, homePins: pins }),
     registerUser() {},
   });
   await auth.initialize();
@@ -191,6 +222,10 @@ test('Firebase auth clones the optional pins and keeps login active on a malform
   assert.deepEqual(Array.from(first.homePins.pins), ['bus']);
   first.homePins.pins.push('inbox');
   assert.deepEqual(Array.from(auth.getSafeState().actor.homePins.pins), ['bus']);
+  pins = snapshot(['nurse']);
+  const refreshed = await auth.refreshActor();
+  assert.deepEqual(Array.from(refreshed.homePins.pins), ['nurse']);
+  assert.equal(refreshed.features.bus, true);
   pins = { pins: ['bus', 'bus'], revision: firstRevision, profile: 'new' };
   const malformed = await auth.retryResolve();
   assert.equal(malformed.memberUserId, 'father');
@@ -279,4 +314,52 @@ test('PWA serializes in-flight edits, skips refresh while pending, and adopts th
   assert.deepEqual(store.state().pins, []);
   store.refresh({ memberUserId: 'a', homePins: snapshot(['shopping'], '2026-12-26T03:00:00.003Z') });
   assert.deepEqual(store.state().pins, ['shopping']);
+});
+
+test('feature reload flushes the debounce immediately and waits for a second edit queued during a save', async () => {
+  const calls = [];
+  const store = createStore({ defaults, changed() {}, save(payload) {
+    return new Promise(resolve => calls.push({ payload, resolve }));
+  } });
+  store.setSession({ memberUserId: 'a', homePins: snapshot(['bus']) });
+  store.update(pins => [...pins, 'shopping'], () => true);
+  const pending = store.flushBeforeReload();
+  await Promise.resolve();
+  assert.deepEqual(calls.map(call => call.payload.pins), [['bus', 'shopping']]);
+  calls[0].resolve({ success: true, data: snapshot(['bus', 'shopping'], '2026-12-26T03:00:00.001Z') });
+  assert.equal(await pending, '');
+
+  const active = createStore({ defaults, changed() {}, delay: 0, save(payload) {
+    return new Promise(resolve => calls.push({ payload, resolve }));
+  } });
+  active.setSession({ memberUserId: 'a', homePins: snapshot(['bus']) });
+  active.update(pins => [...pins, 'shopping'], () => true);
+  await wait(10);
+  active.update(pins => [...pins, 'inbox'], () => true);
+  let finished = false;
+  const draining = active.flushBeforeReload().then(result => { finished = true; return result; });
+  calls[1].resolve({ success: true, data: snapshot(['bus', 'shopping'], '2026-12-26T03:00:00.001Z') });
+  await wait(0);
+  assert.equal(finished, false);
+  assert.deepEqual(calls[2].payload, { pins: ['bus', 'shopping', 'inbox'], revision: '2026-12-26T03:00:00.001Z' });
+  calls[2].resolve({ success: true, data: snapshot(calls[2].payload.pins, '2026-12-26T03:00:00.002Z') });
+  assert.equal(await draining, '');
+});
+
+test('feature reload returns a notice for an unconfirmed or rejected pin save', async () => {
+  let signal;
+  const store = createStore({ defaults, changed() {}, save(_, requestSignal) {
+    signal = requestSignal;
+    return new Promise(() => {});
+  } });
+  store.setSession({ memberUserId: 'a', homePins: snapshot(['bus']) });
+  store.update(pins => [...pins, 'shopping'], () => true);
+  assert.match(await store.flushBeforeReload(20), /確認できません/);
+  assert.equal(signal.aborted, true);
+
+  const rejected = createStore({ defaults, changed() {}, save: async () => ({ success: false, error: { code: 'FORBIDDEN' } }) });
+  rejected.setSession({ memberUserId: 'a', homePins: snapshot(['bus']) });
+  rejected.update(pins => [...pins, 'shopping'], () => true);
+  assert.match(await rejected.flushBeforeReload(), /元に戻しました/);
+  assert.deepEqual(rejected.state().pins, ['bus']);
 });

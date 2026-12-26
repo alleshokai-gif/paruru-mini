@@ -1,13 +1,18 @@
 const FIREBASE_READ_ACTOR_CACHE_TTL_SECONDS = 8;
-const FIREBASE_READ_ACTOR_CACHE_PREFIX = 'firebase-read-actor-v1:';
+const FIREBASE_READ_ACTOR_CACHE_PREFIX = 'firebase-read-actor-v2:';
 
 // Sensitive video reads always resolve a current server actor; do not use the
 // short-lived Home read cache or client-supplied household/member fields.
-function resolveHandballVideoReadActor_(body) {
+function resolveHandballVideoReadActor_(body, featureId) {
   const actor = resolveFirebaseAuthenticatedActor_(body);
   authorizeCapability_(actor, 'home.read');
-  // The same existing family roles accepted by the authenticated shopping API.
-  if (['admin', 'guardian', 'self_record'].indexOf(actor.role) < 0) throw homeMembershipError_('FORBIDDEN');
+  const feature = featureId || 'match-videos';
+  const baseRole = ['admin', 'guardian', 'self_record'].indexOf(actor.role) >= 0;
+  const granted = actor.role === '' && feature === 'match-videos' && actor.featureAccess && actor.featureAccess[feature] === true;
+  if (!isActorFeatureAllowed_(actor, feature)
+      || (!baseRole && !granted)) {
+    throw homeMembershipError_('FORBIDDEN');
+  }
   return actor;
 }
 
@@ -57,17 +62,21 @@ function resolveFirebaseAuthenticatedActor_(body, overrides, transportTrace) {
   if (!member || member.status !== 'active' || !isHomeMemberPolicyMatch_(member) || !isHomeMemberAccessRole_(member.role)) {
     throw homeMembershipError_('MEMBERSHIP_NOT_FOUND');
   }
+  const featureAccess = resolveMemberFeatureAccess_(member);
   const actor = {
     homeId: member.homeId,
     memberUserId: member.memberUserId,
     displayName: member.displayName,
     role: member.role,
-    capabilities: getEffectiveMemberCapabilities_(member.memberUserId, member.role),
-    allowedViews: getEffectiveMemberAllowedViews_(member.memberUserId, member.role),
+    featureAccess: featureAccess,
     authBindingKey: firebaseAuthBindingKey_(verified.provider, verified.providerSubject),
     authTime: verified.authTime,
     identityCreatedAt: identity.createdAt,
   };
+  actor.capabilities = getEffectiveMemberCapabilities_(member.memberUserId, member.role).filter(function(capability) {
+    return isActorCapabilityFeatureAllowed_(actor, capability);
+  });
+  actor.allowedViews = applyMemberFeatureViews_(actor, getEffectiveMemberAllowedViews_(member.memberUserId, member.role));
   recordAuthenticatedActorStage_(transportTrace, 'ACTOR_RESOLVE_END', { outcome: 'progress' });
   return Object.freeze(actor);
 }
@@ -149,7 +158,8 @@ function readFirebaseActorCacheEntry_(cache, key, nowSeconds, tokenExpiresAt) {
     const expiresAt = Number(entry && entry.expiresAt);
     if (!actor || !Number.isFinite(expiresAt) || expiresAt <= nowSeconds || tokenExpiresAt <= nowSeconds
         || !actor.homeId || !actor.memberUserId || !actor.authBindingKey
-        || !Array.isArray(actor.capabilities) || !Array.isArray(actor.allowedViews)) {
+        || !Array.isArray(actor.capabilities) || !Array.isArray(actor.allowedViews)
+        || !actor.featureAccess || !Object.keys(MEMBER_FEATURES).every(function(id) { return typeof actor.featureAccess[id] === 'boolean'; })) {
       if (typeof cache.remove === 'function') cache.remove(key);
       return null;
     }
@@ -160,6 +170,7 @@ function readFirebaseActorCacheEntry_(cache, key, nowSeconds, tokenExpiresAt) {
       role: String(actor.role || ''),
       capabilities: actor.capabilities.map(String),
       allowedViews: actor.allowedViews.map(String),
+      featureAccess: Object.freeze(actor.featureAccess),
       authBindingKey: String(actor.authBindingKey),
       authTime: Number(actor.authTime),
     });
@@ -248,6 +259,7 @@ function getFirebaseMembershipContext_(body, overrides, transportTrace) {
     role: actor.role,
     calendarSuffix: policy.calendarSuffix,
     addressTerms: getHomeMemberAddressTerms_(actor.memberUserId),
+    features: actor.featureAccess,
     capabilities: actor.capabilities.slice(),
     allowedViews: actor.allowedViews.slice(),
     canHomeControl: hasRoleCapability_(actor, 'home.control'),
