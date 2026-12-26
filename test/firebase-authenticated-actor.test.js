@@ -11,6 +11,7 @@ const sources = [
   'gas/HomeMembershipService.js',
   'gas/FirebaseAuthVerifier.js',
   'gas/HomeIdentityService.js',
+  'gas/FeatureAccessService.js',
   'gas/AuthenticatedActorService.js',
 ].map((file) => fs.readFileSync(path.join(root, file), 'utf8')).join('\n');
 const now = 1_800_000_000;

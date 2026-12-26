@@ -38,7 +38,10 @@ function load(spreadsheet, properties) {
   context.resolveFirebaseAuthenticatedActor_ = (body) => {
     const deviceId = String(body && body.auth && body.auth.idToken || '');
     const actor = context.resolveAuthenticatedActor_(deviceId, 'pairing');
-    return Object.assign({}, actor, { authBindingKey: 'firebase-' + actor.memberUserId });
+    return Object.assign({}, actor, {
+      capabilities: context.getEffectiveMemberCapabilities_(actor.memberUserId, actor.role),
+      authBindingKey: 'firebase-' + actor.memberUserId,
+    });
   };
   return context;
 }

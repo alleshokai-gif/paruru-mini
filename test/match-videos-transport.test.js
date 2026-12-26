@@ -185,7 +185,7 @@ test('new public assets are code only; fixture and media are not service-worker 
   const sw=fs.readFileSync(require.resolve('../sw.js'),'utf8');
   const nav=fs.readFileSync(require.resolve('../features/navigation/config.js'),'utf8');
   assert.match(html,/id="matchVideosView"[^>]+data-view="match-videos"/);
-  assert.match(nav,/id: "match-videos"[^\n]+home: true, menu: true/);
+  assert.match(nav,/id: "match-videos"[^\n]+pinnable: true[^\n]+menu: true/);
   assert.match(sw,/versioned\("features\/match-videos\/page.js"\)/);
   assert.doesNotMatch(sw,/fixtures\/match-videos|youtube|thumbnailUrl|watchUrl/);
   assert.match(app,/match-videos:closed/);

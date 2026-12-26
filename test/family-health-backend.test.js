@@ -41,6 +41,7 @@ function fixture(options = {}) {
     authorizeCapability_: () => {}, homeMembershipError_: fail,
   });
   const actor = read('gas/AuthenticatedActorService.js');
+  vm.runInContext(read('gas/FeatureAccessService.js'), context);
   vm.runInContext(actor.slice(actor.indexOf('function resolveHandballVideoReadActor_'), actor.indexOf('function resolveFirebaseAuthenticatedActor_')), context);
   vm.runInContext(read('gas/HandballMatchVideoService.js') + '\n' + read('gas/FamilyHealthService.js'), context);
   return {state, call: (body = {action: 'familyHealth.get', auth: {}}) => JSON.parse(JSON.stringify(context.familyHealth_(body)))};

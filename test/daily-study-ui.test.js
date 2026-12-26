@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const build = 'v20261226-study-recover-v12';
+const build = read('build.js').match(/BUILD_ID = "([^"]+)"/)[1];
 const context = {}; context.globalThis = context;
 vm.runInNewContext(read('features/daily-study/page.js'), context);
 vm.runInNewContext(read('features/daily-study/guardians.js'), context);
@@ -348,6 +348,19 @@ async function begin(v) {
   await v.press('冒険に出る');
   if (v.stage() === 'ready') await v.press('スタート');
 }
+
+test('a number answer displays its unit separately from the submitted value', async () => {
+  const v = screen();
+  grade(v, [question(1, {kind: 'number', unit_label: 'mL'})]);
+  await begin(v);
+  const unit = v.select('.dsg-unit');
+  assert.equal(unit?.tag, 'span');
+  assert.equal(unit.textContent, 'mL');
+  v.type('12.5');
+  await v.submit();
+  assert.equal(v.calls.at(-1).action, 'answer');
+  assert.equal(v.calls.at(-1).value, '12.5');
+});
 
 test('a valid Today response with a render failure stores one safe D1 and reloads the existing route', async () => {
   const v = screen(null);

@@ -777,7 +777,7 @@
       if (q.kind === 'number') input.inputMode = 'decimal';
       if (q.kind === 'formula') input.lang = 'en';
       input.addEventListener('input', () => { if (!round.retry) round.draft = input.value; });
-      form.append(label, row(input, ...(q.unit_label ? [make('span', '', q.unit_label)] : [])), hint);
+      form.append(label, row(input, ...(q.unit_label ? [make('span', 'dsg-unit', q.unit_label)] : [])), hint);
     }
     const error = text(round.error, 'dsg-error');
     error.id = 'dsg-answer-error';

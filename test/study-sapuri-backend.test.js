@@ -42,7 +42,7 @@ function fixture(options = {}) {
       if (state.failure === 'property') throw fail('private');
       return key === 'STUDY_SAPURI_SNAPSHOT_SPREADSHEET_ID' ? state.sheetId : null;
     }})},
-    SpreadsheetApp: {openById: id => {
+    SpreadsheetApp: {getActiveSpreadsheet: () => ({ getSheetByName: () => null }), openById: id => {
       state.opened.push(id);
       if (state.failure === 'open') throw fail('private');
       return {getSheetByName: name => {
@@ -67,7 +67,7 @@ function fixture(options = {}) {
     authorizeCapability_: (actor, capability) => { state.capabilities.push(capability); if (state.failure === 'capability') throw fail('FORBIDDEN'); },
     firebaseAuthError_: fail, homeMembershipError_: fail,
   });
-  for (const name of ['gas/TransportDiagnostics.js', 'gas/Code.js', 'gas/AuthenticatedActorService.js', 'gas/StudySapuriLearningService.js']) vm.runInContext(source(name), context);
+  for (const name of ['gas/TransportDiagnostics.js', 'gas/Code.js', 'gas/FeatureAccessService.js', 'gas/AuthenticatedActorService.js', 'gas/StudySapuriLearningService.js']) vm.runInContext(source(name), context);
   context.firebaseAuthBindingKey_ = () => 'fixture-binding';
   context.json_ = value => JSON.parse(JSON.stringify(value));
   const request = (fields = {}, auth = {provider: 'firebase', idToken: 'fixture-token'}) =>
