@@ -36,7 +36,7 @@
         session.controller.abort();
       }
       session = context?.memberUserId ? {
-        memberUserId: context.memberUserId, controller: new AbortController(), timer: null, inFlight: false, status: "", latestRevision: "",
+        memberUserId: context.memberUserId, controller: new AbortController(), timer: null, inFlight: null, status: "", latestRevision: "",
       } : null;
       if (session) adopt(session, context.homePins);
       changed(true);
@@ -54,12 +54,18 @@
       changed(true);
     }
 
-    async function flush(current) {
-      if (session !== current || current.inFlight) return;
+    function flush(current) {
+      if (session !== current || current.controller.signal.aborted) return;
+      if (current.inFlight) return current.inFlight;
       const pins = current.pins.slice();
       const revision = current.snapshot.revision;
       if (JSON.stringify(pins) === JSON.stringify(current.snapshot.pins)) return;
-      current.inFlight = true;
+      current.inFlight = Promise.resolve().then(() => saveSnapshot(current, pins, revision));
+      return current.inFlight;
+    }
+
+    async function saveSnapshot(current, pins, revision) {
+      if (session !== current || current.controller.signal.aborted) return;
       let saved = false;
       try {
         const result = await save({ pins, revision }, current.controller.signal);
@@ -83,14 +89,13 @@
         current.status = FAILURE;
         changed(true);
       } finally {
-        current.inFlight = false;
-        if (session === current) {
-          const moreEdits = JSON.stringify(current.pins) !== JSON.stringify(pins);
-          if (saved && !moreEdits) current.status = "保存しました";
-          changed(false);
-          if (saved && moreEdits && current.timer === null) void flush(current);
-        }
+        current.inFlight = null;
       }
+      if (session !== current || current.controller.signal.aborted) return;
+      const moreEdits = JSON.stringify(current.pins) !== JSON.stringify(pins);
+      if (saved && !moreEdits) current.status = "保存しました";
+      changed(false);
+      if (saved && moreEdits && current.timer === null) return flush(current);
     }
 
     function update(transform, isVisible) {
@@ -129,7 +134,7 @@
     if (!launcher || !menu || !edit) return;
 
     const empty = document.getElementById("homePinsEmpty");
-    const emptyEdit = document.getElementById("homePinsEmptyEdit");
+    const emptyMenu = document.getElementById("homePinsEmptyMenu");
     const actions = document.getElementById("homePinsEditActions");
     const add = document.getElementById("homePinsAdd");
     const done = document.getElementById("homePinsDone");
@@ -205,7 +210,7 @@
 
     function focusRow(id) {
       const row = id && launcher.querySelector(`[data-pin-row="${id}"]`);
-      (row || done).focus({ preventScroll: true });
+      (row || (editing ? done : emptyMenu)).focus({ preventScroll: true });
       row?.scrollIntoView({ block: "nearest" });
     }
 
@@ -245,8 +250,8 @@
 
     function render() {
       const { pins, editable } = store.state();
-      if (!editable) editing = false;
       const visible = pins.filter(isVisible);
+      if (!editable || visible.length === 0) editing = false;
       for (const [id, { destination, row, pin }] of options) {
         const pinned = pins.includes(id);
         row.hidden = destination.hidden;
@@ -256,7 +261,7 @@
         pin.setAttribute("aria-pressed", String(pinned));
       }
       hint.hidden = !editable;
-      edit.hidden = !editable || editing;
+      edit.hidden = !editable || editing || visible.length === 0;
       empty.hidden = visible.length > 0 || editing || !editable;
       actions.hidden = !editing;
       launcher.replaceChildren();
@@ -276,9 +281,10 @@
       focusRow(store.state().pins.find(isVisible));
     }
 
+    const openMenu = () => document.getElementById("menuToggleButton")?.click();
     edit.addEventListener("click", beginEdit);
-    emptyEdit.addEventListener("click", beginEdit);
-    add.addEventListener("click", () => document.getElementById("menuToggleButton")?.click());
+    emptyMenu.addEventListener("click", openMenu);
+    add.addEventListener("click", openMenu);
     done.addEventListener("click", () => {
       editing = false;
       announcement.textContent = "";

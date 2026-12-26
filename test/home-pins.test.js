@@ -22,8 +22,8 @@ function server() {
     ],
     Home_Identities: [
       ['homeId', 'memberUserId', 'provider', 'providerSubject', 'status', 'createdAt', 'updatedAt'],
-      ['h1', 'father', 'firebase:test', 'a', 'active', '2026-12-27 23:59:59', ''],
-      ['h1', 'eldest_son', 'firebase:test', 'b', 'active', '2026-12-28 00:00:00', ''],
+      ['h1', 'father', 'firebase:test', 'a', 'active', '2026-12-26 17:59:59', ''],
+      ['h1', 'eldest_son', 'firebase:test', 'b', 'active', '2026-12-26 18:00:00', ''],
     ],
   };
   let writes = 0;
@@ -93,7 +93,7 @@ test('GAS session profiles use the identity cutoff and read without creating a t
   assert.deepEqual(backend.resolve('b').data.homePins, snapshot(null, '', 'new'));
   backend.tabs.Home_Identities[1][5] = 'malformed';
   assert.equal(backend.resolve('a').data.homePins.profile, 'existing');
-  backend.tabs.Home_Identities[1][5] = new Date('2026-12-27T15:00:00Z');
+  backend.tabs.Home_Identities[1][5] = new Date('2026-12-26T09:00:00Z');
   assert.equal(backend.resolve('a').data.homePins.profile, 'new');
   assert.equal(backend.tabs.Member_Home_Pins, undefined);
 });

@@ -1,6 +1,6 @@
 const HOME_PINS_SHEET = 'Member_Home_Pins';
 const HOME_PINS_HEADERS = ['homeId', 'memberUserId', 'pins', 'updatedAt'];
-const HOME_PINS_CUTOFF = '2026-12-28T00:00:00+09:00';
+const HOME_PINS_CUTOFF = '2026-12-26T18:00:00+09:00';
 const HOME_PIN_ID = /^[a-z0-9-]{1,40}$/;
 const HOME_PINS_LIMIT = 24;
 
