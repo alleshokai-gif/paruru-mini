@@ -32,6 +32,13 @@ export function validateCommuteStatic(artifact) {
   if (artifact?.schemaVersion !== 1 || artifact.timezone !== 'Asia/Tokyo'
     || artifact.sample !== false || !Array.isArray(artifact.legs)
     || !artifact.legs.length || typeof artifact.sourceCheckedAt !== 'string') fail();
+  const overrides = artifact.calendarOverrides ?? {};
+  if (typeof overrides !== 'object' || Array.isArray(overrides)) fail();
+  for (const [date, type] of Object.entries(overrides)) {
+    const time = Date.parse(`${date}T00:00:00Z`);
+    if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== date
+      || !['weekday', 'weekend'].includes(type)) fail();
+  }
   const seen = new Set();
   for (const leg of artifact.legs) {
     if (!COMMUTE_SEGMENTS[leg.segment] || !['weekday', 'weekend'].includes(leg.calendarType)

@@ -1,4 +1,5 @@
 import { validateRailStatic } from './static-provider.js';
+import { YEAR_END_OVERRIDES } from './year-end.js';
 
 const OPERATOR = 'odpt.Operator:Odakyu';
 const RAILWAY = 'odpt.Railway:Odakyu.Odawara';
@@ -119,7 +120,7 @@ export function buildOdakyuStatic(rows, details, { generatedAt = new Date().toIS
       stationTimeSource: 'Odakyu official train stop detail (displayed arrival/departure)',
       sourcePage: 'https://www.odakyu.jp/station/tamagawagakuen_mae/timetable/up/',
       earliestSourceDeparture: '12:00', skippedTerminating
-    }, calendarOverrides: {}, trains };
+    }, calendarOverrides: { ...YEAR_END_OVERRIDES }, trains };
   validateRailStatic(artifact);
   return artifact;
 }

@@ -22,6 +22,13 @@ export const VERIFIED_HOLIDAY_DATES = Object.freeze([
   '2027-11-03', '2027-11-23'
 ]);
 
+// Tokyu's own year-end notice for 向01: these dates run the holiday timetable whatever the weekday.
+// Add the next winter only from that winter's notice; Dec 29 and Jan 4 stay on the normal rule.
+export const YEAR_END_SERVICE = Object.freeze({
+  url: 'https://www.tokyubus.co.jp/news/003902.html',
+  dates: Object.freeze(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'])
+});
+
 const VERIFIED_HOLIDAYS = new Set(VERIFIED_HOLIDAY_DATES);
 
 export function jstDate(epoch) {
@@ -35,6 +42,7 @@ export function resolveTokyuServiceCalendar(epoch, { holidays = VERIFIED_HOLIDAY
     throw new Error('BUS_TOKYU_CALENDAR_INVALID');
   const date = jstDate(epoch);
   if (date < coveredFrom || date > coveredThrough) return null;
+  if (YEAR_END_SERVICE.dates.includes(date)) return { calendar: CALENDARS.sunday, serviceDayType: 'year_end', date };
   if (holidays.has(date)) return { calendar: CALENDARS.sunday, serviceDayType: 'holiday', date };
   const day = new Date((epoch + JST_SECONDS) * 1000).getUTCDay();
   if (day === 0) return { calendar: CALENDARS.sunday, serviceDayType: 'sunday', date };
