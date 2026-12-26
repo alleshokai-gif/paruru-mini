@@ -35,6 +35,24 @@ test('missing tab preserves every role baseline and list creation is lazy', () =
   assert.equal(w.tabs[ACCESS_TAB], undefined);
 });
 
+test('mixed saves preserve feature kinds for the access page and keep admin links locked with their reason', () => {
+  const w = createWorld();
+  const admin = w.call('owner', 'members.access.list').data.members.find(member => member.memberUserId === 'father');
+  const linkIds = ['bus', 'infection', 'ecocute', 'cashflow'];
+  assert.deepEqual(admin.features.filter(item => item.kind === 'entry').map(item => item.id), linkIds);
+  for (const id of linkIds) {
+    const { allowed, changeable, reason } = feature(admin, id);
+    assert.deepEqual({ allowed, changeable, reason }, { allowed: true, changeable: false, reason: '管理者は変更できません。' });
+  }
+
+  const saved = save(w, 'eldest_son', 0, { 'family-documents': false, cashflow: false });
+  assert.equal(saved.success, true);
+  assert.equal(feature(saved.data, 'family-documents').kind, 'enforced');
+  assert.equal(feature(saved.data, 'cashflow').kind, 'entry');
+  assert.equal(feature(saved.data, 'family-documents').allowed, false);
+  assert.equal(feature(saved.data, 'cashflow').allowed, false);
+});
+
 test('server routes deny all Mini feature reads and writes immediately, while other users are unaffected', () => {
   const w = createWorld();
   const denied = { 'match-videos': false, 'family-health': false, nurse: false, popio: false, 'family-documents': false,

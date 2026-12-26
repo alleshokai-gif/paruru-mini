@@ -13,6 +13,10 @@
   const save = bar.querySelector('[data-access-save]');
   const reset = bar.querySelector('[data-access-reset]');
   const changes = new Map();
+  const accessGroups = {
+    enforced: { heading: '使える機能', resultHeading: '利用権限の変更', on: '使える', off: '使えない' },
+    entry: { heading: 'リンクの表示（権限ではありません）', resultHeading: 'リンク表示の変更', on: '表示する', off: '表示しない' },
+  };
   let members = [];
   let selectedId = '';
   let adminId = '';
@@ -37,8 +41,13 @@
     return members.find(member => member.memberUserId === selectedId);
   }
 
-  function accessWord(value) {
-    return value ? '使える' : '使えない';
+  function accessWord(kind, value) {
+    const { on, off } = accessGroups[kind];
+    return value ? on : off;
+  }
+
+  function changeText(kind, before, after) {
+    return `${accessWord(kind, before)} → ${accessWord(kind, after)}`;
   }
 
   function renderMembers() {
@@ -81,9 +90,9 @@
     function update() {
       const allowed = changes.get(feature.id) ?? feature.allowed;
       toggle.setAttribute('aria-checked', String(allowed));
-      word.textContent = accessWord(allowed);
+      word.textContent = accessWord(feature.kind, allowed);
       note.textContent = feature.changeable
-        ? changes.has(feature.id) ? `今 ${accessWord(feature.allowed)} → ${accessWord(allowed)}` : ''
+        ? changes.has(feature.id) ? `今 ${changeText(feature.kind, feature.allowed, allowed)}` : ''
         : feature.reason;
       note.hidden = !note.textContent;
     }
@@ -103,10 +112,10 @@
     groups.replaceChildren();
     const member = selected();
     if (!member) return;
-    for (const [kind, label] of [['enforced', '使える機能'], ['entry', '入口の表示だけ']]) {
+    for (const [kind, { heading }] of Object.entries(accessGroups)) {
       const section = element('section', '', 'member-access-group');
-      section.append(element('h2', label, 'member-access-band'));
-      if (kind === 'entry') section.append(element('p', '中身はリンク先の設定で守られます。', 'member-access-explainer'));
+      section.append(element('h2', heading, 'member-access-band'));
+      if (kind === 'entry') section.append(element('p', 'メニューとホームに出すかどうかだけを選びます。表示しなくても、URLを知っていれば開けます。', 'member-access-explainer'));
       const list = element('ul', '', 'member-access-list');
       member.features.filter(feature => feature.kind === kind).forEach(feature => list.append(renderRow(feature)));
       section.append(list);
@@ -141,14 +150,23 @@
       timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
     }));
     timestamp.dateTime = time.toISOString();
-    const list = element('ul');
-    after.features.forEach(feature => {
-      const previous = before.features.find(item => item.id === feature.id);
-      if (previous && previous.allowed !== feature.allowed) {
-        list.append(element('li', `${feature.label}　${accessWord(previous.allowed)} → ${accessWord(feature.allowed)}`));
-      }
-    });
-    result.replaceChildren(title, timestamp, list, element('p', '相手の画面には次に開いたときに反映されます'));
+    const summaries = [];
+    for (const [kind, { resultHeading }] of Object.entries(accessGroups)) {
+      const list = element('ul');
+      after.features.filter(feature => feature.kind === kind).forEach(feature => {
+        const previous = before.features.find(item => item.id === feature.id);
+        if (previous && previous.allowed !== feature.allowed) {
+          list.append(element('li', `${feature.label}　${changeText(kind, previous.allowed, feature.allowed)}`));
+        }
+      });
+      if (list.childElementCount) summaries.push({ heading: resultHeading, list });
+    }
+    result.replaceChildren(title, timestamp);
+    for (const { heading, list } of summaries) {
+      if (summaries.length > 1) result.append(element('h3', heading));
+      result.append(list);
+    }
+    result.append(element('p', '相手の画面には次に開いたときに反映されます'));
     result.hidden = false;
     title.focus({ preventScroll: true });
     result.scrollIntoView({ block: 'center', behavior: 'instant' });
