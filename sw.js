@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261226-schedule-links-v11");
+importScripts("./build.js?v=v20261226-family-link-v12");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;

@@ -1019,6 +1019,8 @@ function renderPendingPaluruUserLinks_(data) {
     button.addEventListener("click", async () => {
       const targetMemberUserId = String(select.value || "");
       if (!targetMemberUserId) return;
+      const memberName = select.options[select.selectedIndex]?.textContent || "";
+      if (!window.confirm(`「${label.textContent}」さんを「${memberName}」として紐付けます。この画面では取り消せません。よろしいですか？`)) return;
       button.disabled = true;
       try {
         await callHomeControlApi({

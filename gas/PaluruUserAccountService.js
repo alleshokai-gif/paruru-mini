@@ -117,15 +117,26 @@ function listPendingPaluruUserLinks_(body) {
   if (actor.role !== 'admin') throw paluruUserError_('FORBIDDEN');
 
   const userSheet = ensurePaluruUsersSheet_();
-  const userRows = readRowsByHeaders_(userSheet, PALURU_USERS_HEADERS).filter(function(row) {
+  const pendingRows = readRowsByHeaders_(userSheet, PALURU_USERS_HEADERS).filter(function(row) {
     return row.status === 'pending_link';
   });
 
   const memberSheet = getRequiredHomeMembershipSheet_(HOME_MEMBERS_SHEET_NAME, HOME_MEMBERS_HEADERS);
-  const members = readRowsByHeaders_(memberSheet, HOME_MEMBERS_HEADERS).filter(function(row) {
-    return row.homeId === actor.homeId
-      && row.status === 'active'
-      && !hasActiveHomeIdentityForMember_(actor.homeId, row.memberUserId);
+  const memberRows = readMembershipRowsByName_(memberSheet);
+  const identityRows = readMembershipRowsByName_(
+    getRequiredHomeMembershipSheet_(HOME_IDENTITIES_SHEET_NAME, HOME_IDENTITIES_HEADERS)
+  );
+  const members = Object.keys(HOME_MEMBER_POLICY).filter(function(memberUserId) {
+    const state = getLinkableMemberState_(actor.homeId, memberUserId, memberRows);
+    return state !== 'conflict' && !identityRows.some(function(row) {
+      return row.homeId === actor.homeId && row.memberUserId === memberUserId && row.status === 'active';
+    });
+  }).map(function(memberUserId) { return HOME_MEMBER_POLICY[memberUserId]; });
+  // An account that already has an identity can sign in; only its last status write is missing.
+  const userRows = pendingRows.filter(function(user) {
+    return !identityRows.some(function(row) {
+      return row.provider === user.provider && row.providerSubject === user.providerSubject;
+    });
   });
 
   return {
@@ -161,8 +172,12 @@ function linkPaluruUserToMember_(body) {
       throw paluruUserError_('REGISTRATION_NOT_PENDING');
     }
 
-    const member = getHomeMember_(actor.homeId, memberUserId);
-    if (!member || member.status !== 'active') throw paluruUserError_('MEMBERSHIP_NOT_FOUND');
+    // Every check comes before the first write.
+    if (!Object.prototype.hasOwnProperty.call(HOME_MEMBER_POLICY, memberUserId)) throw paluruUserError_('MEMBERSHIP_NOT_FOUND');
+    const policy = HOME_MEMBER_POLICY[memberUserId];
+    const memberSheet = getRequiredHomeMembershipSheet_(HOME_MEMBERS_SHEET_NAME, HOME_MEMBERS_HEADERS);
+    const memberState = getLinkableMemberState_(actor.homeId, memberUserId, readMembershipRowsByName_(memberSheet));
+    if (memberState === 'conflict') throw paluruUserError_('MEMBERSHIP_CONFLICT');
 
     const existingIdentity = getHomeIdentityMatchCount_(accountState.row.provider, accountState.row.providerSubject);
     if (existingIdentity > 1) throw paluruUserError_('IDENTITY_MAPPING_CONFLICT');
@@ -171,26 +186,46 @@ function linkPaluruUserToMember_(body) {
       if (identity.homeId !== actor.homeId || identity.memberUserId !== memberUserId) {
         throw paluruUserError_('IDENTITY_MAPPING_CONFLICT');
       }
+      if (memberState !== 'existing') throw paluruUserError_('MEMBERSHIP_CONFLICT');
+      if (accountState.row.status === 'linked') {
+        return { status: 'linked', memberUserId: memberUserId, displayName: policy.displayName };
+      }
       const now = nowTokyoString_();
       const updated = accountState.values.slice();
       updated[accountState.headerMap.status] = 'linked';
       updated[accountState.headerMap.updatedAt] = now;
       accountState.sheet.getRange(accountState.rowNumber, 1, 1, accountState.headers.length).setValues([updated]);
-      return { status: 'linked', memberUserId: memberUserId, displayName: member.displayName };
+      return { status: 'linked', memberUserId: memberUserId, displayName: policy.displayName };
     }
     if (hasActiveHomeIdentityForMember_(actor.homeId, memberUserId)) throw paluruUserError_('MEMBER_ALREADY_LINKED');
 
     const identitySheet = getRequiredHomeMembershipSheet_(HOME_IDENTITIES_SHEET_NAME, HOME_IDENTITIES_HEADERS);
     const now = nowTokyoString_();
-    identitySheet.appendRow([
-      actor.homeId,
-      memberUserId,
-      accountState.row.provider,
-      accountState.row.providerSubject,
-      'active',
-      now,
-      now,
-    ]);
+    if (memberState === 'missing') {
+      appendMembershipRowByName_(memberSheet, {
+        homeId: actor.homeId,
+        memberUserId: memberUserId,
+        displayName: policy.displayName,
+        role: HOME_MEMBER_LINK_DEFAULT_ROLE[memberUserId],
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      });
+      SpreadsheetApp.flush();
+      if (getLinkableMemberState_(actor.homeId, memberUserId, readMembershipRowsByName_(memberSheet)) !== 'existing') {
+        throw paluruUserError_('MEMBERSHIP_CONFLICT');
+      }
+    }
+    appendMembershipRowByName_(identitySheet, {
+      homeId: actor.homeId,
+      memberUserId: memberUserId,
+      provider: accountState.row.provider,
+      providerSubject: accountState.row.providerSubject,
+      status: 'active',
+      createdAt: now,
+      updatedAt: now,
+    });
+    SpreadsheetApp.flush();
 
     const identity = resolveHomeIdentity_(accountState.row.provider, accountState.row.providerSubject);
     if (identity.homeId !== actor.homeId || identity.memberUserId !== memberUserId) {
@@ -205,11 +240,46 @@ function linkPaluruUserToMember_(body) {
     return {
       status: 'linked',
       memberUserId: memberUserId,
-      displayName: member.displayName,
+      displayName: policy.displayName,
     };
   } finally {
-    lock.releaseLock();
+    try {
+      SpreadsheetApp.flush();
+    } finally {
+      lock.releaseLock();
+    }
   }
+}
+
+// 'existing': one usable row. 'missing': no row, and one may be created.
+// 'conflict': anything else (disabled, duplicate, renamed, unknown role, no default role).
+function getLinkableMemberState_(homeId, memberUserId, memberRows) {
+  const rows = memberRows.filter(function(row) {
+    return row.homeId === String(homeId) && row.memberUserId === String(memberUserId);
+  });
+  if (rows.length === 0) {
+    return Object.prototype.hasOwnProperty.call(HOME_MEMBER_LINK_DEFAULT_ROLE, memberUserId) ? 'missing' : 'conflict';
+  }
+  const usable = rows.length === 1 && rows[0].status === 'active'
+    && isHomeMemberPolicyMatch_(rows[0]) && isHomeMemberAccessRole_(rows[0].role);
+  return usable ? 'existing' : 'conflict';
+}
+
+function readMembershipRowsByName_(sheet) {
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0].map(String);
+  return values.slice(1).map(function(row) {
+    const out = {};
+    headers.forEach(function(header, index) { out[header] = String(row[index] == null ? '' : row[index]); });
+    return out;
+  });
+}
+
+function appendMembershipRowByName_(sheet, record) {
+  const headers = sheet.getDataRange().getValues()[0].map(String);
+  sheet.appendRow(headers.map(function(header) {
+    return Object.prototype.hasOwnProperty.call(record, header) ? record[header] : '';
+  }));
 }
 
 function getPaluruUserByIdentity_(provider, providerSubject) {
@@ -283,7 +353,8 @@ function readRowsByHeaders_(sheet, expectedHeaders) {
 
 function sanitizePaluruRegistrationDisplayName_(value) {
   const displayName = String(value || '').trim().replace(/\s+/g, ' ');
-  if (!displayName || displayName.length > 40) throw paluruUserError_('INVALID_DISPLAY_NAME');
+  // The name is stored in a spreadsheet cell; never accept text a sheet reads as a formula.
+  if (!displayName || displayName.length > 40 || /^[=+\-@]/.test(displayName)) throw paluruUserError_('INVALID_DISPLAY_NAME');
   return displayName;
 }
 
@@ -302,6 +373,7 @@ function normalizeAuthRegistrationErrorCode_(code) {
     IDENTITY_MAPPING_CONFLICT: true,
     IDENTITY_DISABLED: true,
     MEMBERSHIP_NOT_FOUND: true,
+    MEMBERSHIP_CONFLICT: true,
     FORBIDDEN: true,
     REGISTRATION_REQUIRED: true,
     MEMBER_LINK_PENDING: true,

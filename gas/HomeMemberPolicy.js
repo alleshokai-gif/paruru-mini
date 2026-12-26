@@ -9,6 +9,15 @@ const HOME_MEMBER_POLICY = Object.freeze({
   youngest_daughter: Object.freeze({ memberUserId: 'youngest_daughter', displayName: '次女', calendarSuffix: '（り）' }),
 });
 
+// Role given only when an admin links a roster member who has no Home_Members
+// row yet. An existing row always keeps its own role. Members not listed here
+// cannot get a new row, and admin/guardian are never granted by default.
+const HOME_MEMBER_LINK_DEFAULT_ROLE = Object.freeze({
+  mother: 'self_record',
+  eldest_son: 'self_record',
+  youngest_daughter: '',
+});
+
 // Read-only compatibility for partial approval records written before the
 // identity-only contract. This map is never used to assign a role.
 const LEGACY_HOME_MEMBER_APPROVAL_TEMPLATES = Object.freeze({
