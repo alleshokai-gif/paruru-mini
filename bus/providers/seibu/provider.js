@@ -4,6 +4,7 @@ import { ATTRIBUTION } from './attribution.js';
 import { ARTIFACT_SCHEMA_VERSION, DIRECTIONS, PROVIDER_ID, RT_CACHE_SEC } from './config.js';
 import { fetchSeibuRealtime } from './realtime.js';
 import { seibuStopPosition } from './position.js';
+import { yearEndRows } from './year-end-schedule.js';
 
 const DAY = 86400, JST = 9 * 3600, RT_JOIN_WINDOW_SEC = 6 * 3600;
 const fail = (code) => { throw new Error(code); };
@@ -25,6 +26,8 @@ function eventTime(event, scheduled) {
   if (event?.delay != null) return scheduled + event.delay;
   return null;
 }
+
+const stopName = (artifact, row) => artifact.stops[row.fromStopId]?.name ?? row.fromStopName;
 
 function unsupportedPosition() {
   return { supported: false, state: null, stopsAway: null, previousStop: null, nextStop: null, confidence: null };
@@ -55,10 +58,11 @@ export function buildSeibuArrivals({ artifact, realtime = null, now, realtimeErr
     for (const offset of [-1, 0, 1]) {
       const day = dayStart(now) + offset * DAY, date = dateKey(day);
       if (date < artifact.feedInfo.feed_start_date || date > artifact.feedInfo.feed_end_date) continue;
-      for (const row of artifact.directions[direction.id]) {
+      const special = yearEndRows(direction.id, date);
+      for (const row of special ?? artifact.directions[direction.id]) {
         const serviceKey = `${row.serviceId}|${date}`;
-        if (!active.has(serviceKey)) active.set(serviceKey, serviceActive(artifact, row.serviceId, day));
-        if (!active.get(serviceKey)) continue;
+        if (!special && !active.has(serviceKey)) active.set(serviceKey, serviceActive(artifact, row.serviceId, day));
+        if (!special && !active.get(serviceKey)) continue;
         const scheduledDeparture = day + row.scheduledSeconds;
         const matches = (updates.get(row.tripId) || []).filter((update) => !update.trip.routeId || update.trip.routeId === row.routeId)
           .filter((update) => !update.trip.startDate || update.trip.startDate === date);
@@ -96,7 +100,7 @@ export function buildSeibuArrivals({ artifact, realtime = null, now, realtimeErr
           const arrivalAt = validEstimate ? estimatedArrivalAt : scheduledArrivalAt + delay;
           if (arrivalAt <= departureAt) continue;
           candidates.push({ tripId: row.tripId, serviceDate: date, stopId: row.fromStopId,
-            stopName: artifact.stops[row.fromStopId].name, routeLabel: row.routeLabel, walkMinutes,
+            stopName: stopName(artifact, row), routeLabel: row.routeLabel, walkMinutes,
             departureAt, arrivalAt, departureTiming: estimatedDeparture == null ? 'scheduled' : 'realtime',
             arrivalTiming: validEstimate ? 'realtime' : delay > 0 ? 'delay_projection' : 'scheduled' });
           continue;
@@ -113,8 +117,8 @@ export function buildSeibuArrivals({ artifact, realtime = null, now, realtimeErr
         candidates.push({
           id: `seibu:${date}:${row.tripId}`, sourceId: direction.id, provider: PROVIDER_ID,
           routeId: row.routeId, routeLabel: row.routeLabel, destination: row.headsign,
-          originStop: { id: row.fromStopId, name: artifact.stops[row.fromStopId].name },
-          targetStop: { id: row.fromStopId, name: artifact.stops[row.fromStopId].name },
+          originStop: { id: row.fromStopId, name: stopName(artifact, row) },
+          targetStop: { id: row.fromStopId, name: stopName(artifact, row) },
           scheduledDeparture, estimatedDeparture, effectiveDeparture: null,
           etaMinutes: estimatedDeparture == null ? null : Math.max(0, Math.ceil((estimatedDeparture - now) / 60)),
           delayMinutes: estimatedDeparture == null ? null : Math.round((estimatedDeparture - scheduledDeparture) / 60),

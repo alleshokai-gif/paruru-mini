@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { extractOdptLegs, extractOfficialStops, officialLeg, minutes,
   validateCommuteStatic } from '../rail/commute-schedule.js';
+import { YEAR_END_OVERRIDES } from '../rail/year-end.js';
 
 const OUTPUT = fileURLToPath(new URL('../release-static/commute-static.json', import.meta.url));
 const WEB_BASE = 'https://transfer.navitime.biz';
@@ -156,7 +157,8 @@ if (invalidTimes.length) throw Error(`COMMUTE_STATIC_TIME_INVALID:${JSON.stringi
     departure: leg.departure, stationTime: leg.stationTime })))}`);
 const artifact = validateCommuteStatic({ schemaVersion: 1, timezone: 'Asia/Tokyo', sample: false,
   sourceCheckedAt: new Date().toISOString(), sourceDates: DATES,
-  sources: ['ODPT TrainTimetable', 'Tokyu official train detail', 'Odakyu official train detail'], legs });
+  sources: ['ODPT TrainTimetable', 'Tokyu official train detail', 'Odakyu official train detail'],
+  calendarOverrides: { ...YEAR_END_OVERRIDES }, legs });
 const missing = Object.keys(DATES).flatMap((calendarType) =>
   [...new Set(ODPT.map((row) => row.segment).concat(TOKYU.flatMap((row) => row.legs.map((leg) => leg[0])),
     ['odakyu_uehara_noborito', 'odakyu_uehara_seijo', 'odakyu_seijo_noborito']))]

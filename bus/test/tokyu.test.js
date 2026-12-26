@@ -5,7 +5,7 @@ import { buildTokyuArrivals, createTokyuStaticProvider, normalizeTokyuStatic,
   selectTokyuTimetables } from '../providers/tokyu/static.js';
 import { CALENDARS, KIBUKIHONCHO_TO_KAJIGAYA, KIBUKIHONCHO_TO_MUKOUGAOKA,
   MUKOUGAOKA_TO_KIBUKIHONCHO, TOKYU_HUB_DIRECTIONS } from '../providers/tokyu/config.js';
-import { HOLIDAY_SOURCE, resolveTokyuServiceCalendar, VERIFIED_HOLIDAY_DATES } from '../providers/tokyu/calendar.js';
+import { HOLIDAY_SOURCE, resolveTokyuServiceCalendar, VERIFIED_HOLIDAY_DATES, YEAR_END_SERVICE } from '../providers/tokyu/calendar.js';
 
 const NOW = Date.parse('2026-09-13T07:00:00+09:00') / 1000;
 const times = {
@@ -81,6 +81,21 @@ test('Tokyu calendar resolves weekday, Saturday, Sunday and a Cabinet Office hol
   assert.ok(VERIFIED_HOLIDAY_DATES.includes('2026-09-21'));
   assert.equal(HOLIDAY_SOURCE.coveredThrough, '2027-12-31');
   assert.equal(resolveTokyuServiceCalendar(Date.parse('2028-01-03T06:00:00+09:00') / 1000), null);
+});
+
+test('Tokyu year-end notice selects the holiday timetable only on its listed dates', () => {
+  const expected = { '2026-12-29': 'weekday', '2026-12-30': 'year_end', '2026-12-31': 'year_end',
+    '2027-01-01': 'year_end', '2027-01-02': 'year_end', '2027-01-03': 'year_end', '2027-01-04': 'weekday',
+    '2027-12-30': 'weekday' };
+  assert.equal(YEAR_END_SERVICE.dates.length, 5);
+  for (const [date, serviceDayType] of Object.entries(expected)) {
+    const epoch = Date.parse(`${date}T06:00:00+09:00`) / 1000;
+    const calendar = serviceDayType === 'year_end' ? CALENDARS.sunday : CALENDARS.weekday;
+    assert.deepEqual(resolveTokyuServiceCalendar(epoch), { calendar, serviceDayType, date });
+    for (const query of TOKYU_HUB_DIRECTIONS)
+      assert.deepEqual(buildTokyuArrivals(staticFor(query), epoch).map((row) => row.scheduledDeparture),
+        times[calendar].map((value) => Date.parse(`${date}T${value}:00+09:00`) / 1000));
+  }
 });
 
 test('Tokyu Provider deduplicates eight exact static requests, caches them, and never creates Mizonokuchi', async () => {

@@ -48,17 +48,23 @@ export function createDiscoverers({ token, fetcher = fetch, now = Date.now() }) 
       const today = jstDate(now);
       const current = dates.filter(date => date <= today).at(-1);
       const future = dates.find(date => date > today);
-      const date = current && (!state.active || effectiveAt(current) > state.active.effectiveAt) ? current : future;
-      if (!date || state.sourceTag === date || state.pending?.effectiveAt === effectiveAt(date)) return null;
+      const newer = current && (!state.active || effectiveAt(current) > state.active.effectiveAt) ? current : future;
+      const isNew = newer && state.sourceTag !== newer && state.pending?.effectiveAt !== effectiveAt(newer);
+      // The city republishes a dated file in place when it adds holiday and year-end calendar
+      // exceptions, so the date alone never proves that the stored content is still current.
+      const date = isNew ? newer : current;
+      if (!date) return null;
       const bytes = await fetchStatic(token,date,fetcher);
+      if (!isNew && sha(bytes) === state.active?.sourceHash) return null;
       const p0 = buildP0Static(bytes,{ sourceDate:date, now:now/1000 });
       const journey = buildP2_5KawasakiStatic(bytes,{ sourceDate:date, now:now/1000 });
       const index = mergeKawasakiStatic(p0,journey);
       const start = effectiveAt([date,index.feedInfo.feed_start_date].sort().at(-1));
       requireServiceWeek(index,Math.max(start,effectiveAt(today)));
       const position = buildPositionStatic(bytes,{ index,provider:'kawasaki',now });
-      return { payload:{p0,journey,position}, sourceTag:date, sourceHash:p0.sourceHash, version:p0.sourceVersion,
-        effectiveAt:firstServiceAt(index,start), fetchedAt:now,endDate:p0.feedInfo.feed_end_date };
+      return { payload:{p0,journey,position}, sourceTag:isNew ? date : state.sourceTag, sourceHash:p0.sourceHash, version:p0.sourceVersion,
+        effectiveAt:isNew ? firstServiceAt(index,start) : Math.max(firstServiceAt(index,start),state.active?.effectiveAt ?? 0),
+        fetchedAt:now,endDate:p0.feedInfo.feed_end_date };
     },
     async seibu(state) {
       const resource = await fetchSeibuResource(token,fetcher,state.sourceTag);
