@@ -3451,6 +3451,10 @@ body:not(.is-authenticated) .drawer-overlay {
   min-width: 0;
 }
 
+.auth-link-row small {
+  display: block;
+}
+
 @media (max-width: 640px) {
   .auth-link-row {
     grid-template-columns: 1fr;

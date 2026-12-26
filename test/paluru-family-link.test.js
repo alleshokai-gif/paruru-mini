@@ -26,11 +26,14 @@ function world(options = {}) {
     addMember(id, name, role);
     tabs.Home_Identities.push(['h1', id, 'firebase:test', uid, 'active', 't', 't']);
   });
-  const control = { failWrite: 0, writes: 0, locked: false };
-  const write = (action) => {
+  const control = { failWrite: 0, writes: 0, locked: false, dirty: false, flushFails: false };
+  const write = (action, header) => {
     control.writes += 1;
     if (control.failWrite === control.writes) throw new Error('injected write failure');
+    // Creating the header row of a new sheet is not a data write.
+    if (!header) assert.strictEqual(control.locked, true, 'data is written under the lock');
     action();
+    if (!header) control.dirty = true;
   };
   const sheet = (rows) => ({
     getDataRange: () => ({ getValues: () => rows.map((row) => row.slice()) }),
@@ -43,13 +46,13 @@ function world(options = {}) {
       setValues: (values) => write(() => values.forEach((row, i) => {
         rows[r - 1 + i] = rows[r - 1 + i] || [];
         row.forEach((value, j) => { rows[r - 1 + i][c - 1 + j] = value; });
-      })),
+      }), rows.length === 0),
     }),
   });
   let ids = 0;
   const context = vm.createContext({
     SpreadsheetApp: {
-      flush() {},
+      flush() { if (control.flushFails) throw new Error('injected flush failure'); control.dirty = false; },
       getActiveSpreadsheet: () => ({
         getSheetByName: (name) => (tabs[name] ? sheet(tabs[name]) : null),
         insertSheet: (name) => { tabs[name] = []; return sheet(tabs[name]); },
@@ -57,7 +60,10 @@ function world(options = {}) {
     },
     LockService: { getScriptLock: () => ({
       waitLock() { assert.strictEqual(control.locked, false); control.locked = true; },
-      releaseLock() { control.locked = false; },
+      releaseLock() {
+        if (!control.flushFails) assert.strictEqual(control.dirty, false, 'flushed before the lock is released');
+        control.locked = false;
+      },
     }) },
     Utilities: {
       getUuid: () => `id-${++ids}`,
@@ -65,7 +71,7 @@ function world(options = {}) {
       DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 },
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: () => '' }) },
-    nowTokyoString_: () => 'now',
+    nowTokyoString_: () => `now-${control.writes}`,
   });
   ['HomeMemberPolicy', 'HomeMembershipService', 'FirebaseAuthVerifier', 'HomeIdentityService',
     'AuthenticatedActorService', 'PaluruUserAccountService'].forEach((name) => {
@@ -89,6 +95,7 @@ function world(options = {}) {
     link: (userAccountId, targetMemberUserId, uid = 'A') => call('linkPaluruUserToMember_', uid, { userAccountId, targetMemberUserId }),
     actor: (uid) => call('resolveFirebaseAuthenticatedActor_', uid),
     accountId: (uid) => tabs.PALURU_Users.find((row) => row[2] === uid)[0],
+    everything: () => JSON.stringify(tabs),
     roster: () => JSON.stringify([tabs.Home_Members, tabs.Home_Identities]),
     offered: () => call('listPendingPaluruUserLinks_', 'A').value.members.map((member) => member.memberUserId),
   };
@@ -104,9 +111,9 @@ test('three members without a row are linked with ordinary roles; linked members
     w.register(uid);
     assert.strictEqual(w.actor(uid).ok, false, 'not a member before the link');
     assert.strictEqual(w.link(w.accountId(uid), memberUserId).ok, true);
-    const done = w.roster();
+    const done = w.everything();
     assert.strictEqual(w.link(w.accountId(uid), memberUserId).ok, true, 'repeat succeeds');
-    assert.strictEqual(w.roster(), done, 'repeat adds nothing');
+    assert.strictEqual(w.everything(), done, 'repeat writes nothing');
     const actor = w.actor(uid).value;
     assert.deepStrictEqual([actor.memberUserId, actor.role], [memberUserId, role]);
     assert(!actor.capabilities.some((name) => /supervision|review|home\.control/.test(name)));
@@ -215,6 +222,25 @@ test('rows are appended by header name', () => {
   assert.strictEqual(w.actor('N').value.role, 'self_record');
 });
 
+test('a repeated header stops the link before any write', () => {
+  const w = world({ memberHeaders: MEMBERS.concat('memberUserId') });
+  w.tabs.Home_Members.push(['h1', 'mother', '母', '', 'active', 't', 't', '']);
+  w.register('N');
+  // Resolve the admin as usual; only the link code sees the odd header row.
+  vm.runInContext("resolveFirebaseAuthenticatedActor_ = () => ({ homeId: 'h1', role: 'admin' });", w.context);
+  const before = w.roster();
+  assert.strictEqual(w.link(w.accountId('N'), 'mother').code, 'SCHEMA_MISMATCH');
+  assert.strictEqual(w.roster(), before);
+});
+
+test('a failing flush does not hide the real error', () => {
+  const w = world();
+  w.register('N');
+  w.control.flushFails = true;
+  assert.strictEqual(w.link(w.accountId('N'), 'stranger').code, 'MEMBERSHIP_NOT_FOUND');
+  assert.strictEqual(w.control.locked, false);
+});
+
 test('names that a sheet reads as a formula are refused', () => {
   const w = world();
   ['=1+1', '+1', '-1', '@x', '  =1'].forEach((name) => assert.strictEqual(w.register('N', name).code, 'INVALID_DISPLAY_NAME'));
@@ -240,15 +266,20 @@ test('the admin confirms the person before the link is sent', async () => {
   });
   vm.runInContext(source, context);
   context.renderPendingPaluruUserLinks_({
-    users: [{ userAccountId: 'u1', displayName: 'テスト' }], members: [{ memberUserId: 'mother', displayName: '母' }],
+    users: [
+      { userAccountId: 'u1', displayName: 'テスト', createdAt: '2026-01-02T03:04:05+09:00' },
+      { userAccountId: 'u2', displayName: 'テ スト', createdAt: '2026-01-02T09:00:00+09:00' },
+    ], members: [{ memberUserId: 'mother', displayName: '母' }],
   });
-  const [, select, button] = list.children[0].children;
+  const [who, select, button] = list.children[0].children;
+  const registered = who.children[1];
   select.value = 'mother'; select.selectedIndex = 1;
   await button.listeners.click();
   assert.strictEqual(sent.length, 0);
-  assert(asked[0].includes('テスト') && asked[0].includes('母'));
+  assert(['テスト', '母', '2026-01-02 03:04', '同じ名前'].every((text) => asked[0].includes(text)));
+  assert(registered.textContent.includes('2026-01-02 03:04'));
   answer = true;
   await button.listeners.click();
   assert.strictEqual(sent.length, 1);
-  assert.strictEqual(sent[0].targetMemberUserId, 'mother');
+  assert.deepStrictEqual([sent[0].userAccountId, sent[0].targetMemberUserId], ['u1', 'mother']);
 });

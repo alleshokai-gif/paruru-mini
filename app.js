@@ -999,6 +999,12 @@ function renderPendingPaluruUserLinks_(data) {
 
     const label = document.createElement("strong");
     label.textContent = String(user.displayName || "登録ユーザー");
+    // Anyone can type a family name, so show when it was registered and flag repeats.
+    const registeredAt = String(user.createdAt || "").replace("T", " ").slice(0, 16);
+    const nameKey = label.textContent.normalize("NFKC").replace(/\s/g, "");
+    const repeated = users.filter((item) => String(item.displayName || "").normalize("NFKC").replace(/\s/g, "") === nameKey).length > 1;
+    const registered = document.createElement("small");
+    registered.textContent = `${registeredAt ? `${registeredAt} に登録` : ""}${repeated ? "（同じ名前の登録が複数あります）" : ""}`;
 
     const select = document.createElement("select");
     select.setAttribute("aria-label", `${label.textContent}を家族memberへ紐付け`);
@@ -1020,7 +1026,7 @@ function renderPendingPaluruUserLinks_(data) {
       const targetMemberUserId = String(select.value || "");
       if (!targetMemberUserId) return;
       const memberName = select.options[select.selectedIndex]?.textContent || "";
-      if (!window.confirm(`「${label.textContent}」さんを「${memberName}」として紐付けます。この画面では取り消せません。よろしいですか？`)) return;
+      if (!window.confirm(`「${label.textContent}」さん（${registered.textContent || "登録日時は不明"}）を「${memberName}」として紐付けます。\n本人に、今登録したか確かめましたか？ この画面では取り消せません。`)) return;
       button.disabled = true;
       try {
         await callHomeControlApi({
@@ -1036,7 +1042,9 @@ function renderPendingPaluruUserLinks_(data) {
       }
     });
 
-    row.append(label, select, button);
+    const who = document.createElement("div");
+    who.append(label, registered);
+    row.append(who, select, button);
     authAdminLinkingList.appendChild(row);
   });
 }

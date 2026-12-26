@@ -106,6 +106,8 @@ function registerPaluruUser_(body) {
       now,
       now,
     ]);
+    // Persist before the lock is released, or a second device could register the same account again.
+    SpreadsheetApp.flush();
     return { status: 'pending_link', displayName: displayName };
   } finally {
     lock.releaseLock();
@@ -195,6 +197,7 @@ function linkPaluruUserToMember_(body) {
       updated[accountState.headerMap.status] = 'linked';
       updated[accountState.headerMap.updatedAt] = now;
       accountState.sheet.getRange(accountState.rowNumber, 1, 1, accountState.headers.length).setValues([updated]);
+      SpreadsheetApp.flush();
       return { status: 'linked', memberUserId: memberUserId, displayName: policy.displayName };
     }
     if (hasActiveHomeIdentityForMember_(actor.homeId, memberUserId)) throw paluruUserError_('MEMBER_ALREADY_LINKED');
@@ -236,6 +239,7 @@ function linkPaluruUserToMember_(body) {
     updated[accountState.headerMap.status] = 'linked';
     updated[accountState.headerMap.updatedAt] = now;
     accountState.sheet.getRange(accountState.rowNumber, 1, 1, accountState.headers.length).setValues([updated]);
+    SpreadsheetApp.flush();
 
     return {
       status: 'linked',
@@ -243,11 +247,9 @@ function linkPaluruUserToMember_(body) {
       displayName: policy.displayName,
     };
   } finally {
-    try {
-      SpreadsheetApp.flush();
-    } finally {
-      lock.releaseLock();
-    }
+    // Success paths already flushed; after an error, keep the original error code.
+    try { SpreadsheetApp.flush(); } catch (_) {}
+    lock.releaseLock();
   }
 }
 
@@ -268,6 +270,10 @@ function getLinkableMemberState_(homeId, memberUserId, memberRows) {
 function readMembershipRowsByName_(sheet) {
   const values = sheet.getDataRange().getValues();
   const headers = values[0].map(String);
+  // A repeated column could hide an existing row, so stop instead of guessing.
+  if (headers.some(function(header, index) { return header && headers.indexOf(header) !== index; })) {
+    throw paluruUserError_('SCHEMA_MISMATCH');
+  }
   return values.slice(1).map(function(row) {
     const out = {};
     headers.forEach(function(header, index) { out[header] = String(row[index] == null ? '' : row[index]); });
