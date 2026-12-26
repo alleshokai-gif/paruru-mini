@@ -261,6 +261,33 @@ test('a token refresh during sign-out or an account switch never opens the old s
   }
 });
 
+test('after a failed sign-out only a new sign-in opens the account again', async () => {
+  const f = fixture(async () => ({ memberUserId: 'father', displayName: '父', role: 'admin', capabilities: ['home.read'], allowedViews: ['home'] }));
+  const pending = deferred();
+  f.delaySignOut(pending.promise);
+  await f.service.initialize();
+  f.observe({ uid: 'father-uid' });
+  await flush();
+  const first = f.service.logout();
+  assert(f.calls.invalidations.length <= 1, 'one sign-out');
+  const second = f.service.beginAccountSwitch();
+  f.gisSignIn('early');
+  await flush();
+  assert(f.calls.credentials.length === 0, 'a sign-in waits for the running sign-out');
+  pending.reject(new Error('storage'));
+  const failures = await Promise.allSettled([first, second]);
+  assert(failures.every((item) => item.status === 'rejected') && f.calls.invalidations.length === 1, 'a second press joins the first');
+  await flush();
+  assert(f.calls.credentials.length === 1, 'the waiting sign-in continues');
+  f.observe({ uid: 'father-uid' });
+  await flush();
+  assert(f.service.getSafeState().actor.memberUserId === 'father', 'the new sign-in opens the account');
+  await f.service.logout().catch(() => {});
+  f.observe({ uid: 'father-uid' });
+  await flush();
+  assert(f.service.getSafeState().actor === null, 'a token refresh after a failed sign-out stays closed');
+});
+
 test('logout clears actor context before Firebase sign-out completes', async () => {
   const pending = deferred();
   const f = fixture(async () => ({ memberUserId: 'father', displayName: '父', role: 'admin', capabilities: ['home.read'], allowedViews: ['home'] }));

@@ -32,7 +32,8 @@
     let generation = 0;
     let initialized = false;
     let refreshingUser = null;
-    let signingOutUid = '';
+    let signedOutUid = '';
+    let leaving = null;
 
     function publish_(state, safeCode) {
       onState(Object.freeze({
@@ -95,6 +96,8 @@
     async function handleGoogleCredential_(response) {
       const googleIdToken = String(response && response.credential || '').trim();
       if (!googleIdToken) throw authError_('GOOGLE_CREDENTIAL_MISSING');
+      if (leaving) await leaving.catch(function() {});
+      signedOutUid = '';
       const credential = firebase.GoogleAuthProvider.credential(googleIdToken);
       return firebase.signInWithCredential(auth, credential);
     }
@@ -116,8 +119,10 @@
         cancel_on_tap_outside: false,
       });
       firebase.onIdTokenChanged(auth, function(user) {
-        // A token refresh of the account being signed out must not open its session again.
-        if (user && user.uid === signingOutUid) return;
+        // After a sign-out only a new sign-in opens the same account again, not a late token
+        // refresh, even when Firebase failed to sign out.
+        if (user && user.uid === signedOutUid) return;
+        signedOutUid = '';
         if (user && user.uid === refreshingUser?.uid && user.uid === currentUser?.uid) return;
         resolveCurrentUser_(user).catch(function() {});
       });
@@ -191,18 +196,19 @@
       }
     }
 
-    async function signOutCurrentUser_() {
-      signingOutUid = currentUser ? currentUser.uid : signingOutUid;
+    function signOutCurrentUser_() {
+      if (!leaving) leaving = leaveCurrentUser_().finally(function() { leaving = null; });
+      return leaving;
+    }
+
+    async function leaveCurrentUser_() {
+      if (currentUser) signedOutUid = currentUser.uid;
       const invalidation = invalidateCurrentReadSession_(currentUser);
       clearActor_();
       currentUser = null;
       publish_(AUTH_STATES.SIGNED_OUT);
-      try {
-        await invalidation;
-        await firebase.signOut(auth);
-      } finally {
-        signingOutUid = '';
-      }
+      await invalidation;
+      await firebase.signOut(auth);
       gis.disableAutoSelect();
     }
 
