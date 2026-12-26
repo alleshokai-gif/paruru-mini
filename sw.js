@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261226-schedule-links-v11");
+importScripts("./build.js?v=v20261226-home-pins-v1");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
@@ -33,6 +33,7 @@ const APP_SHELL_RUNTIME_ASSETS = [
   versioned("features/auth/firebase-auth.js"),
   versioned("features/auth/firebase-auth-runtime.js"),
   versioned("features/navigation/config.js"),
+  versioned("features/navigation/home-pins.js"),
   versioned("features/notifications/config.js"),
   versioned("features/notifications/page.js"),
   versioned("features/notifications/view.css"),

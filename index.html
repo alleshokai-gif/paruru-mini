@@ -8,21 +8,21 @@
     <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./assets/icons/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=v20261226-schedule-links-v11">
-  <link rel="stylesheet" href="./features/kaz-os/location-history.css?v=v20261226-schedule-links-v11">
+  <link rel="stylesheet" href="./style.css?v=v20261226-home-pins-v1">
+  <link rel="stylesheet" href="./features/kaz-os/location-history.css?v=v20261226-home-pins-v1">
   <link rel="stylesheet" href="./features/bus/bus.css">
-  <link rel="stylesheet" href="./features/bus/hub.css?v=v20261226-schedule-links-v11">
+  <link rel="stylesheet" href="./features/bus/hub.css?v=v20261226-home-pins-v1">
   <link rel="stylesheet" href="./features/bus/journey.css">
-  <link rel="stylesheet" href="./features/bus/home-route.css?v=v20261226-schedule-links-v11">
-    <link rel="stylesheet" href="./features/kaz-os/personal.css?v=v20261226-schedule-links-v11">
-    <link rel="stylesheet" href="./features/match-videos/view.css?v=v20261226-schedule-links-v11">
-    <link rel="stylesheet" href="./features/study/view.css?v=v20261226-schedule-links-v11">
-    <link rel="stylesheet" href="./features/family-health/view.css?v=v20261226-schedule-links-v11">
-    <link rel="stylesheet" href="./features/daily-study/view.css?v=v20261226-schedule-links-v11">
-    <link rel="stylesheet" href="./features/daily-study/game.css?v=v20261226-schedule-links-v11">
-    <link rel="stylesheet" href="./features/family-schedules/view.css?v=v20261226-schedule-links-v11">
-    <link rel="stylesheet" href="./features/shopping/view.css?v=v20261226-schedule-links-v11">
-    <link rel="stylesheet" href="./features/notifications/view.css?v=v20261226-schedule-links-v11">
+  <link rel="stylesheet" href="./features/bus/home-route.css?v=v20261226-home-pins-v1">
+    <link rel="stylesheet" href="./features/kaz-os/personal.css?v=v20261226-home-pins-v1">
+    <link rel="stylesheet" href="./features/match-videos/view.css?v=v20261226-home-pins-v1">
+    <link rel="stylesheet" href="./features/study/view.css?v=v20261226-home-pins-v1">
+    <link rel="stylesheet" href="./features/family-health/view.css?v=v20261226-home-pins-v1">
+    <link rel="stylesheet" href="./features/daily-study/view.css?v=v20261226-home-pins-v1">
+    <link rel="stylesheet" href="./features/daily-study/game.css?v=v20261226-home-pins-v1">
+    <link rel="stylesheet" href="./features/family-schedules/view.css?v=v20261226-home-pins-v1">
+    <link rel="stylesheet" href="./features/shopping/view.css?v=v20261226-home-pins-v1">
+    <link rel="stylesheet" href="./features/notifications/view.css?v=v20261226-home-pins-v1">
   </head>
   <body>
     <div id="splash" class="splash" aria-label="Loading">
@@ -97,8 +97,22 @@
           <div id="homeAgentContent" class="home-agent-content"></div>
         </section>
 
-        <section class="home-feature-launcher" aria-label="よく使う機能">
+        <section class="home-feature-launcher" aria-labelledby="homePinsTitle">
+          <div class="home-pins-heading">
+            <h2 id="homePinsTitle">ショートカット</h2>
+            <button id="homePinsEdit" class="home-pin-control" type="button" hidden>編集</button>
+          </div>
           <div id="homeFeatureLauncher" class="home-feature-grid"></div>
+          <div id="homePinsEmpty" class="home-pins-empty" hidden>
+            <p>メニューの「固定」でよく使う機能を置けます</p>
+            <button id="homePinsEmptyEdit" class="home-pin-control" type="button">ホームを編集</button>
+          </div>
+          <div id="homePinsEditActions" class="home-pins-actions" hidden>
+            <button id="homePinsAdd" class="home-pin-control" type="button">メニューから追加</button>
+            <button id="homePinsDone" class="home-pin-control" type="button">完了</button>
+          </div>
+          <p id="homePinsStatus" class="home-pins-status" role="status"></p>
+          <p id="homePinsAnnouncement" class="home-pins-announcement" role="status"></p>
         </section>
 
         <section id="homeMemoQuick" class="home-memo-quick" aria-labelledby="homeMemoQuickTitle">
@@ -441,6 +455,8 @@
         </div>
         <button id="drawerCloseButton" class="paw-close-button" type="button" aria-label="メニューを閉じる"><img src="./assets/icons/paw-close.svg" alt="" aria-hidden="true"></button>
       </div>
+      <p id="drawerPinsHint" class="drawer-pins-hint" hidden>「固定」でホームに追加できます</p>
+      <p id="drawerPinsStatus" class="home-pins-status drawer-pins-status" aria-hidden="true"></p>
       <nav id="drawerFeatureMenu" class="drawer-menu" aria-label="PALURUの機能"></nav>
     </aside>
 
@@ -627,43 +643,44 @@
       <div id="familyInboxReviewCandidates" class="family-inbox-review-candidates"></div>
     </dialog>
 
-    <script src="./build.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/navigation/config.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/notifications/config.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/notifications/page.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/transport/diagnostics.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/transport/read-v2-config.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/kaz-os/overview.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/kaz-os/autonomous-work.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/kaz-os/time-fit.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/transport/read-v2.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/auth/firebase-auth.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/auth/firebase-auth-runtime.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/nurse-okan/health-routine.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/kaz-os/location-history.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/match-videos/media.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/match-videos/page.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/match-videos/integration.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./app.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/study/page.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/family-health/page.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/daily-study/page.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/daily-study/guardians.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/daily-study/game.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/shopping/supermarket-poc.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/shopping/page.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/family-schedules/page.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/nurse-okan/nurse-okan.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/popio-health/popio-health.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/bus/config.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/bus/bus.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/bus/journey.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/bus/hub.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/bus/home-route.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/kaz-os/inbox.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/kaz-os/personal.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/kaz-os/v3-component-data.js?v=v20261226-schedule-links-v11" defer></script>
-    <script src="./features/kaz-os/navigation.js?v=v20261226-schedule-links-v11" defer></script>
+    <script src="./build.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/navigation/config.js?v=v20261226-home-pins-v1" defer></script>
+  <script src="./features/navigation/home-pins.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/notifications/config.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/notifications/page.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/transport/diagnostics.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/transport/read-v2-config.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/kaz-os/overview.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/kaz-os/autonomous-work.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/kaz-os/time-fit.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/transport/read-v2.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/auth/firebase-auth.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/auth/firebase-auth-runtime.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/nurse-okan/health-routine.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/kaz-os/location-history.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/match-videos/media.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/match-videos/page.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/match-videos/integration.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./app.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/study/page.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/family-health/page.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/daily-study/page.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/daily-study/guardians.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/daily-study/game.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/shopping/supermarket-poc.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/shopping/page.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/family-schedules/page.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/nurse-okan/nurse-okan.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/popio-health/popio-health.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/bus/config.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/bus/bus.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/bus/journey.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/bus/hub.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/bus/home-route.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/kaz-os/inbox.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/kaz-os/personal.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/kaz-os/v3-component-data.js?v=v20261226-home-pins-v1" defer></script>
+    <script src="./features/kaz-os/navigation.js?v=v20261226-home-pins-v1" defer></script>
   </body>
 </html>
 
