@@ -18,6 +18,9 @@ const HOME_MEMBER_LINK_DEFAULT_ROLE = Object.freeze({
   youngest_daughter: '',
 });
 
+// Never linked to a row that carries an admin or guardian role.
+const HOME_MEMBER_ORDINARY_ROLE_ONLY = Object.freeze({ youngest_daughter: true });
+
 // Read-only compatibility for partial approval records written before the
 // identity-only contract. This map is never used to assign a role.
 const LEGACY_HOME_MEMBER_APPROVAL_TEMPLATES = Object.freeze({

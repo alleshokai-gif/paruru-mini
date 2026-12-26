@@ -914,7 +914,8 @@ function handleFirebaseAuthenticationState_(value) {
     return;
   }
   if (state === "link_pending") {
-    showAuthenticationState("ユーザー登録は完了しています。家族との紐付けが完了すると利用できます。", "link_pending");
+    const registeredAt = String(value.registeredAt || "");
+    showAuthenticationState(`ユーザー登録は完了しています。${registeredAt ? `登録時刻「${registeredAt}」を管理者に伝えてください。` : ""}家族との紐付けが完了すると利用できます。`, "link_pending");
     return;
   }
   const code = String(value?.safeCode || "AUTHENTICATION_FAILED");
@@ -999,8 +1000,8 @@ function renderPendingPaluruUserLinks_(data) {
 
     const label = document.createElement("strong");
     label.textContent = String(user.displayName || "登録ユーザー");
-    // Anyone can type a family name, so show when it was registered and flag repeats.
-    const registeredAt = String(user.createdAt || "").replace("T", " ").slice(0, 16);
+    // Anyone can type a family name. The person sees the same time on their own screen.
+    const registeredAt = String(user.createdAt || "");
     const nameKey = label.textContent.normalize("NFKC").replace(/\s/g, "");
     const repeated = users.filter((item) => String(item.displayName || "").normalize("NFKC").replace(/\s/g, "") === nameKey).length > 1;
     const registered = document.createElement("small");
@@ -1012,7 +1013,8 @@ function renderPendingPaluruUserLinks_(data) {
     placeholder.value = "";
     placeholder.textContent = "家族memberを選択";
     select.appendChild(placeholder);
-    members.forEach((member) => {
+    // An interrupted link offers only the member already approved.
+    (Array.isArray(user.members) ? user.members : members).forEach((member) => {
       const option = document.createElement("option");
       option.value = String(member.memberUserId || "");
       option.textContent = String(member.displayName || member.memberUserId || "");
@@ -1026,7 +1028,7 @@ function renderPendingPaluruUserLinks_(data) {
       const targetMemberUserId = String(select.value || "");
       if (!targetMemberUserId) return;
       const memberName = select.options[select.selectedIndex]?.textContent || "";
-      if (!window.confirm(`「${label.textContent}」さん（${registered.textContent || "登録日時は不明"}）を「${memberName}」として紐付けます。\n本人に、今登録したか確かめましたか？ この画面では取り消せません。`)) return;
+      if (!window.confirm(`「${label.textContent}」さん（${registered.textContent || "登録日時は不明"}）を「${memberName}」として紐付けます。\n本人の画面に出ている登録時刻と同じですか？ この画面では取り消せません。`)) return;
       button.disabled = true;
       try {
         await callHomeControlApi({

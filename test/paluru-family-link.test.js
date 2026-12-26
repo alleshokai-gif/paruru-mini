@@ -13,6 +13,10 @@ const IDENTITIES = ['homeId', 'memberUserId', 'provider', 'providerSubject', 'st
 const LINKED = [['father', '父', 'admin', 'A'], ['second_son', '次男', 'self_record', 'B'], ['eldest_daughter', '長女', 'self_record', 'C']];
 const NEW_ROLES = { mother: 'self_record', eldest_son: 'self_record', youngest_daughter: '' };
 
+// Like Sheets: text that looks like a date and time is stored as a date.
+const cell = (value) => (/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value) ? new Date(`${value.replace(' ', 'T')}+09:00`) : value);
+const tokyo = (date) => new Date(date.getTime() + 9 * 3600e3).toISOString().slice(0, 19).replace('T', ' ');
+
 function world(options = {}) {
   const tabs = {
     Home_Members: [(options.memberHeaders || MEMBERS).slice()],
@@ -40,12 +44,12 @@ function world(options = {}) {
     getLastColumn: () => (rows[0] ? rows[0].length : 0),
     getLastRow: () => rows.length,
     setFrozenRows() {},
-    appendRow: (row) => write(() => rows.push(row.slice())),
+    appendRow: (row) => write(() => rows.push(row.map(cell))),
     getRange: (r, c, h, w) => ({
       getValues: () => rows.slice(r - 1, r - 1 + h).map((row) => row.slice(c - 1, c - 1 + w)),
       setValues: (values) => write(() => values.forEach((row, i) => {
         rows[r - 1 + i] = rows[r - 1 + i] || [];
-        row.forEach((value, j) => { rows[r - 1 + i][c - 1 + j] = value; });
+        row.forEach((value, j) => { rows[r - 1 + i][c - 1 + j] = cell(value); });
       }), rows.length === 0),
     }),
   });
@@ -66,12 +70,13 @@ function world(options = {}) {
       },
     }) },
     Utilities: {
+      formatDate: tokyo,
       getUuid: () => `id-${++ids}`,
       computeDigest: (_algorithm, value) => Array.from(Buffer.from(String(value))),
       DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 },
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: () => '' }) },
-    nowTokyoString_: () => `now-${control.writes}`,
+    nowTokyoString_: () => `2026-01-02 03:04:${String(control.writes % 60).padStart(2, '0')}`,
   });
   ['HomeMemberPolicy', 'HomeMembershipService', 'FirebaseAuthVerifier', 'HomeIdentityService',
     'AuthenticatedActorService', 'PaluruUserAccountService'].forEach((name) => {
@@ -167,10 +172,11 @@ test('existing links cannot be replaced or crossed', () => {
   assert.strictEqual(w.roster(), before);
 });
 
-test('a failure at any write is completed by repeating, without duplicates', () => {
+test('an interrupted link keeps the approved pair and is finished by repeating', () => {
   [1, 2, 3].forEach((failAt) => {
     const w = world();
     w.register('N');
+    w.register('N2');
     const account = w.accountId('N');
     const linkedRows = w.roster();
     w.control.writes = 0;
@@ -178,15 +184,74 @@ test('a failure at any write is completed by repeating, without duplicates', () 
     assert.strictEqual(w.link(account, 'mother').ok, false, `write ${failAt}`);
     assert.strictEqual(w.control.locked, false, 'lock released');
     w.control.failWrite = 0;
-    // Only the status write was lost: the member can already sign in.
-    assert.strictEqual(w.actor('N').ok, failAt === 3);
-    assert.strictEqual(w.list().value.users.length, failAt === 3 ? 0 : 1);
+    assert.strictEqual(w.actor('N').ok, failAt === 3, 'no sign-in before the member row exists');
+    const users = w.list().value.users;
+    assert.strictEqual(users.length, 2, 'the admin still sees it');
+    if (failAt > 1) {
+      assert.deepStrictEqual(users[0].members, [{ memberUserId: 'mother', displayName: '母' }]);
+      assert(!w.offered().includes('mother'));
+      const half = w.roster();
+      assert.strictEqual(w.link(account, 'eldest_son').code, 'IDENTITY_MAPPING_CONFLICT');
+      assert.strictEqual(w.link(w.accountId('N2'), 'mother').code, 'MEMBER_ALREADY_LINKED');
+      assert.strictEqual(w.roster(), half);
+    }
     assert.strictEqual(w.link(account, 'mother').ok, true);
+    assert.strictEqual(w.actor('N').ok, true);
     assert.strictEqual(w.tabs.Home_Members.filter((row) => row[1] === 'mother').length, 1);
     assert.strictEqual(w.tabs.Home_Identities.filter((row) => row[1] === 'mother').length, 1);
     assert.strictEqual(JSON.stringify([w.tabs.Home_Members.slice(0, 4), w.tabs.Home_Identities.slice(0, 4)]), linkedRows);
     assert.strictEqual(w.tabs.PALURU_Users.find((row) => row[2] === 'N')[4], 'linked');
+    assert.strictEqual(w.list().value.users.length, 1);
   });
+});
+
+test('the waiting person and the admin see the same registration time', () => {
+  const w = world();
+  const first = w.register('N').value.registeredAt;
+  assert.match(first, /^2026-01-02 03:04:\d\d$/);
+  assert(w.tabs.PALURU_Users[1][5] instanceof Date);
+  assert.strictEqual(w.register('N').value.registeredAt, first);
+  assert.strictEqual(w.list().value.users[0].createdAt, first);
+  w.context.json_ = (value) => value;
+  const response = (uid) => JSON.parse(JSON.stringify(w.context.authSessionResolve_({ auth: { provider: 'firebase', idToken: uid } })));
+  assert.deepStrictEqual([response('N').error.code, response('N').data], ['MEMBER_LINK_PENDING', { registeredAt: first }]);
+  assert.deepStrictEqual([response('Z').error.code, response('Z').data], ['REGISTRATION_REQUIRED', {}]);
+});
+
+test('the youngest member is never linked to a guardian or admin row', () => {
+  ['guardian', 'admin'].forEach((role) => {
+    const w = world();
+    w.addMember('youngest_daughter', '次女', role);
+    w.register('N');
+    const before = w.roster();
+    assert(!w.offered().includes('youngest_daughter'));
+    assert.strictEqual(w.link(w.accountId('N'), 'youngest_daughter').code, 'MEMBERSHIP_CONFLICT');
+    assert.strictEqual(w.roster(), before);
+  });
+});
+
+test('odd stored data never opens a second link', () => {
+  // Sign-in ignores the spaces, so the link check must too.
+  const spaced = world();
+  spaced.addMember('mother', '母', '');
+  spaced.tabs.Home_Identities.push(['h1', 'mother ', 'firebase:test', 'M', 'active', 't', 't']);
+  assert.strictEqual(spaced.actor('M').ok, true);
+  spaced.register('N');
+  assert(!spaced.offered().includes('mother'));
+  assert.strictEqual(spaced.link(spaced.accountId('N'), 'mother').code, 'MEMBER_ALREADY_LINKED');
+  // A finished account that lost its identity is not a new registration.
+  const lost = world();
+  lost.register('N');
+  assert.strictEqual(lost.link(lost.accountId('N'), 'mother').ok, true);
+  lost.tabs.Home_Identities.pop();
+  const before = lost.roster();
+  assert.strictEqual(lost.link(lost.accountId('N'), 'eldest_son').code, 'REGISTRATION_NOT_PENDING');
+  assert.strictEqual(lost.roster(), before);
+  // An extra column does not stop the link.
+  const extra = world();
+  extra.tabs.Home_Identities[0].push('note');
+  extra.register('N');
+  assert.strictEqual(extra.link(extra.accountId('N'), 'mother').ok, true);
 });
 
 test('people outside the family and non-admins get nothing', () => {
@@ -241,9 +306,10 @@ test('a failing flush does not hide the real error', () => {
   assert.strictEqual(w.control.locked, false);
 });
 
-test('names that a sheet reads as a formula are refused', () => {
+test('text that a sheet would not keep as it is is refused', () => {
   const w = world();
   ['=1+1', '+1', '-1', '@x', '  =1'].forEach((name) => assert.strictEqual(w.register('N', name).code, 'INVALID_DISPLAY_NAME'));
+  ['=1', '123', '1e5', 'a b'].forEach((uid) => assert.strictEqual(w.register(uid).code, 'AUTH_TOKEN_INVALID', uid));
   assert.strictEqual(w.register('N', 'てすと').ok, true);
 });
 
@@ -267,16 +333,17 @@ test('the admin confirms the person before the link is sent', async () => {
   vm.runInContext(source, context);
   context.renderPendingPaluruUserLinks_({
     users: [
-      { userAccountId: 'u1', displayName: 'テスト', createdAt: '2026-01-02T03:04:05+09:00' },
-      { userAccountId: 'u2', displayName: 'テ スト', createdAt: '2026-01-02T09:00:00+09:00' },
+      { userAccountId: 'u1', displayName: 'テスト', createdAt: '2026-01-02 03:04:05' },
+      { userAccountId: 'u2', displayName: 'テ スト', createdAt: '2026-01-02 09:00:00', members: [] },
     ], members: [{ memberUserId: 'mother', displayName: '母' }],
   });
   const [who, select, button] = list.children[0].children;
   const registered = who.children[1];
+  assert.strictEqual(list.children[1].children[1].options.length, 1, 'only the placeholder');
   select.value = 'mother'; select.selectedIndex = 1;
   await button.listeners.click();
   assert.strictEqual(sent.length, 0);
-  assert(['テスト', '母', '2026-01-02 03:04', '同じ名前'].every((text) => asked[0].includes(text)));
+  assert(['テスト', '母', '2026-01-02 03:04:05', '同じ名前'].every((text) => asked[0].includes(text)));
   assert(registered.textContent.includes('2026-01-02 03:04'));
   answer = true;
   await button.listeners.click();

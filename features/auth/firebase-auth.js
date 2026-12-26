@@ -32,13 +32,13 @@
     let generation = 0;
     let initialized = false;
 
-    function publish_(state, safeCode) {
-      onState(Object.freeze({
+    function publish_(state, safeCode, registeredAt) {
+      onState(Object.freeze(Object.assign({
         state: state,
         safeCode: String(safeCode || ''),
         signedIn: Boolean(currentUser),
         actor: actorContext ? cloneActor_(actorContext) : null,
-      }));
+      }, registeredAt ? { registeredAt: String(registeredAt) } : {})));
     }
 
     function clearActor_() {
@@ -82,7 +82,7 @@
           return null;
         }
         if (code === 'MEMBER_LINK_PENDING') {
-          publish_(AUTH_STATES.LINK_PENDING, code);
+          publish_(AUTH_STATES.LINK_PENDING, code, error && error.registeredAt);
           return null;
         }
         publish_(AUTH_STATES.ERROR, code);
@@ -140,7 +140,7 @@
       if (!currentUser) throw authError_('AUTHENTICATION_REQUIRED');
       const authEnvelope = await getAuthEnvelope(false);
       const result = await registerUser(authEnvelope, { displayName: String(displayName || '').trim() });
-      publish_(AUTH_STATES.LINK_PENDING, 'MEMBER_LINK_PENDING');
+      publish_(AUTH_STATES.LINK_PENDING, 'MEMBER_LINK_PENDING', result && result.registeredAt);
       return result;
     }
 

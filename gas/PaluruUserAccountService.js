@@ -32,7 +32,9 @@ function authSessionResolve_(body, transportTrace, overrides) {
       recordAuthTransport_(transportTrace, 'AUTH_SESSION_REJECTED', {
         classification: 'business', outcome: 'unresolved', errorCode: nextCode
       });
-      const response = json_({ success: false, data: {}, error: { code: nextCode }, message: nextCode });
+      // The waiting person reads this time to the admin, who sees the same time in the list.
+      const data = nextCode === 'MEMBER_LINK_PENDING' ? { registeredAt: formatRegisteredAt_(account.createdAt) } : {};
+      const response = json_({ success: false, data: data, error: { code: nextCode }, message: nextCode });
       recordAuthTransport_(transportTrace, 'RESPONSE_READY', {
         classification: 'business', outcome: 'unresolved', errorCode: nextCode
       });
@@ -73,6 +75,10 @@ function registerPaluruUser_(body) {
   const auth = input.auth && typeof input.auth === 'object' ? input.auth : {};
   if (String(auth.provider || '') !== 'firebase') throw paluruUserError_('AUTH_PROVIDER_NOT_ALLOWED');
   const verified = verifyFirebaseIdToken_(auth.idToken);
+  // Stored in a cell: accept only ids a sheet keeps as plain text.
+  if (!/^[A-Za-z0-9]+$/.test(verified.providerSubject) || !isNaN(Number(verified.providerSubject))) {
+    throw paluruUserError_('AUTH_TOKEN_INVALID');
+  }
 
   const lock = LockService.getScriptLock();
   lock.waitLock(5000);
@@ -91,6 +97,7 @@ function registerPaluruUser_(body) {
       return {
         status: existing.status,
         displayName: existing.displayName,
+        registeredAt: formatRegisteredAt_(existing.createdAt),
       };
     }
 
@@ -108,7 +115,7 @@ function registerPaluruUser_(body) {
     ]);
     // Persist before the lock is released, or a second device could register the same account again.
     SpreadsheetApp.flush();
-    return { status: 'pending_link', displayName: displayName };
+    return { status: 'pending_link', displayName: displayName, registeredAt: formatRegisteredAt_(now) };
   } finally {
     lock.releaseLock();
   }
@@ -129,33 +136,34 @@ function listPendingPaluruUserLinks_(body) {
     getRequiredHomeMembershipSheet_(HOME_IDENTITIES_SHEET_NAME, HOME_IDENTITIES_HEADERS)
   );
   const members = Object.keys(HOME_MEMBER_POLICY).filter(function(memberUserId) {
-    const state = getLinkableMemberState_(actor.homeId, memberUserId, memberRows);
-    return state !== 'conflict' && !identityRows.some(function(row) {
-      return row.homeId === actor.homeId && row.memberUserId === memberUserId && row.status === 'active';
-    });
-  }).map(function(memberUserId) { return HOME_MEMBER_POLICY[memberUserId]; });
-  // An account that already has an identity can sign in; only its last status write is missing.
-  const userRows = pendingRows.filter(function(user) {
-    return !identityRows.some(function(row) {
-      return row.provider === user.provider && row.providerSubject === user.providerSubject;
-    });
-  });
+    return getLinkableMemberState_(actor.homeId, memberUserId, memberRows) !== 'conflict'
+      && !hasActiveIdentityForMember_(actor.homeId, memberUserId, identityRows);
+  }).map(toLinkMember_);
 
   return {
-    users: userRows.map(function(row) {
-      return {
+    users: pendingRows.map(function(row) {
+      const user = {
         userAccountId: row.userAccountId,
         displayName: row.displayName,
-        createdAt: row.createdAt,
+        createdAt: formatRegisteredAt_(row.createdAt),
       };
+      // A link that stopped half-way keeps its approved member; only that one can be continued.
+      const started = findIdentityRows_(row.provider, row.providerSubject, identityRows);
+      if (started.length) {
+        const memberUserId = started[0].memberUserId.trim();
+        const resumable = started.length === 1 && started[0].status === 'active' && started[0].homeId.trim() === actor.homeId
+          && Object.prototype.hasOwnProperty.call(HOME_MEMBER_POLICY, memberUserId)
+          && getLinkableMemberState_(actor.homeId, memberUserId, memberRows) !== 'conflict';
+        user.members = resumable ? [toLinkMember_(memberUserId)] : [];
+      }
+      return user;
     }),
-    members: members.map(function(row) {
-      return {
-        memberUserId: row.memberUserId,
-        displayName: row.displayName,
-      };
-    }),
+    members: members,
   };
+}
+
+function toLinkMember_(memberUserId) {
+  return { memberUserId: memberUserId, displayName: HOME_MEMBER_POLICY[memberUserId].displayName };
 }
 
 function linkPaluruUserToMember_(body) {
@@ -181,29 +189,36 @@ function linkPaluruUserToMember_(body) {
     const memberState = getLinkableMemberState_(actor.homeId, memberUserId, readMembershipRowsByName_(memberSheet));
     if (memberState === 'conflict') throw paluruUserError_('MEMBERSHIP_CONFLICT');
 
-    const existingIdentity = getHomeIdentityMatchCount_(accountState.row.provider, accountState.row.providerSubject);
-    if (existingIdentity > 1) throw paluruUserError_('IDENTITY_MAPPING_CONFLICT');
-    if (existingIdentity === 1) {
-      const identity = resolveHomeIdentity_(accountState.row.provider, accountState.row.providerSubject);
-      if (identity.homeId !== actor.homeId || identity.memberUserId !== memberUserId) {
-        throw paluruUserError_('IDENTITY_MAPPING_CONFLICT');
-      }
-      if (memberState !== 'existing') throw paluruUserError_('MEMBERSHIP_CONFLICT');
-      if (accountState.row.status === 'linked') {
-        return { status: 'linked', memberUserId: memberUserId, displayName: policy.displayName };
-      }
-      const now = nowTokyoString_();
-      const updated = accountState.values.slice();
-      updated[accountState.headerMap.status] = 'linked';
-      updated[accountState.headerMap.updatedAt] = now;
-      accountState.sheet.getRange(accountState.rowNumber, 1, 1, accountState.headers.length).setValues([updated]);
-      SpreadsheetApp.flush();
-      return { status: 'linked', memberUserId: memberUserId, displayName: policy.displayName };
-    }
-    if (hasActiveHomeIdentityForMember_(actor.homeId, memberUserId)) throw paluruUserError_('MEMBER_ALREADY_LINKED');
-
     const identitySheet = getRequiredHomeMembershipSheet_(HOME_IDENTITIES_SHEET_NAME, HOME_IDENTITIES_HEADERS);
+    const identityRows = readMembershipRowsByName_(identitySheet);
+    const provider = accountState.row.provider;
+    const providerSubject = accountState.row.providerSubject;
+    const started = findIdentityRows_(provider, providerSubject, identityRows);
+    if (started.length) {
+      requireSameLink_(resolveHomeIdentity_(provider, providerSubject), actor.homeId, memberUserId);
+    } else {
+      // A finished account without its identity is damaged data, not a new registration.
+      if (accountState.row.status === 'linked') throw paluruUserError_('REGISTRATION_NOT_PENDING');
+      if (hasActiveIdentityForMember_(actor.homeId, memberUserId, identityRows)) throw paluruUserError_('MEMBER_ALREADY_LINKED');
+    }
+
+    // Order: identity, member row, account status. The identity records the approved pair
+    // first, so an interrupted link can only be continued with the same person and member.
+    // Until the member row exists, that person still cannot sign in.
     const now = nowTokyoString_();
+    if (!started.length) {
+      appendMembershipRowByName_(identitySheet, {
+        homeId: actor.homeId,
+        memberUserId: memberUserId,
+        provider: provider,
+        providerSubject: providerSubject,
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      });
+      SpreadsheetApp.flush();
+      requireSameLink_(resolveHomeIdentity_(provider, providerSubject), actor.homeId, memberUserId);
+    }
     if (memberState === 'missing') {
       appendMembershipRowByName_(memberSheet, {
         homeId: actor.homeId,
@@ -219,33 +234,15 @@ function linkPaluruUserToMember_(body) {
         throw paluruUserError_('MEMBERSHIP_CONFLICT');
       }
     }
-    appendMembershipRowByName_(identitySheet, {
-      homeId: actor.homeId,
-      memberUserId: memberUserId,
-      provider: accountState.row.provider,
-      providerSubject: accountState.row.providerSubject,
-      status: 'active',
-      createdAt: now,
-      updatedAt: now,
-    });
-    SpreadsheetApp.flush();
-
-    const identity = resolveHomeIdentity_(accountState.row.provider, accountState.row.providerSubject);
-    if (identity.homeId !== actor.homeId || identity.memberUserId !== memberUserId) {
-      throw paluruUserError_('IDENTITY_MAPPING_CONFLICT');
+    if (accountState.row.status !== 'linked') {
+      const updated = accountState.values.slice();
+      updated[accountState.headerMap.status] = 'linked';
+      updated[accountState.headerMap.updatedAt] = now;
+      accountState.sheet.getRange(accountState.rowNumber, 1, 1, accountState.headers.length).setValues([updated]);
+      SpreadsheetApp.flush();
     }
 
-    const updated = accountState.values.slice();
-    updated[accountState.headerMap.status] = 'linked';
-    updated[accountState.headerMap.updatedAt] = now;
-    accountState.sheet.getRange(accountState.rowNumber, 1, 1, accountState.headers.length).setValues([updated]);
-    SpreadsheetApp.flush();
-
-    return {
-      status: 'linked',
-      memberUserId: memberUserId,
-      displayName: policy.displayName,
-    };
+    return { status: 'linked', memberUserId: memberUserId, displayName: policy.displayName };
   } finally {
     // Success paths already flushed; after an error, keep the original error code.
     try { SpreadsheetApp.flush(); } catch (_) {}
@@ -254,16 +251,17 @@ function linkPaluruUserToMember_(body) {
 }
 
 // 'existing': one usable row. 'missing': no row, and one may be created.
-// 'conflict': anything else (disabled, duplicate, renamed, unknown role, no default role).
+// 'conflict': anything else (disabled, duplicate, renamed, unknown or too strong role, no default role).
 function getLinkableMemberState_(homeId, memberUserId, memberRows) {
   const rows = memberRows.filter(function(row) {
-    return row.homeId === String(homeId) && row.memberUserId === String(memberUserId);
+    return row.homeId.trim() === String(homeId) && row.memberUserId.trim() === String(memberUserId);
   });
   if (rows.length === 0) {
     return Object.prototype.hasOwnProperty.call(HOME_MEMBER_LINK_DEFAULT_ROLE, memberUserId) ? 'missing' : 'conflict';
   }
   const usable = rows.length === 1 && rows[0].status === 'active'
-    && isHomeMemberPolicyMatch_(rows[0]) && isHomeMemberAccessRole_(rows[0].role);
+    && rows[0].homeId === String(homeId) && isHomeMemberPolicyMatch_(rows[0]) && isHomeMemberAccessRole_(rows[0].role)
+    && !(HOME_MEMBER_ORDINARY_ROLE_ONLY[memberUserId] && ['', 'self_record'].indexOf(rows[0].role) < 0);
   return usable ? 'existing' : 'conflict';
 }
 
@@ -324,21 +322,29 @@ function getPaluruUserRowStateById_(userAccountId) {
   };
 }
 
-function hasActiveHomeIdentityForMember_(homeId, memberUserId) {
-  const sheet = getRequiredHomeMembershipSheet_(HOME_IDENTITIES_SHEET_NAME, HOME_IDENTITIES_HEADERS);
-  const rows = readRowsByHeaders_(sheet, HOME_IDENTITIES_HEADERS);
-  return rows.some(function(row) {
-    return row.homeId === String(homeId)
-      && row.memberUserId === String(memberUserId)
-      && row.status === 'active';
+// Sign-in trims these two columns, so the checks here do the same.
+function hasActiveIdentityForMember_(homeId, memberUserId, identityRows) {
+  return identityRows.some(function(row) {
+    return row.homeId.trim() === String(homeId) && row.memberUserId.trim() === String(memberUserId) && row.status === 'active';
   });
 }
 
-function getHomeIdentityMatchCount_(provider, providerSubject) {
-  const sheet = getRequiredHomeMembershipSheet_(HOME_IDENTITIES_SHEET_NAME, HOME_IDENTITIES_HEADERS);
-  return readRowsByHeaders_(sheet, HOME_IDENTITIES_HEADERS).filter(function(row) {
+function findIdentityRows_(provider, providerSubject, identityRows) {
+  return identityRows.filter(function(row) {
     return row.provider === String(provider) && row.providerSubject === String(providerSubject);
-  }).length;
+  });
+}
+
+function requireSameLink_(identity, homeId, memberUserId) {
+  if (identity.homeId !== homeId || identity.memberUserId !== memberUserId) throw paluruUserError_('IDENTITY_MAPPING_CONFLICT');
+}
+
+// A sheet turns the stored text into a date; show both forms the same way, in Tokyo time.
+function formatRegisteredAt_(value) {
+  const text = String(value || '');
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/.test(text)) return text.slice(0, 19).replace('T', ' ');
+  const date = new Date(text);
+  return isNaN(date.getTime()) ? '' : Utilities.formatDate(date, 'Asia/Tokyo', 'yyyy-MM-dd HH:mm:ss');
 }
 
 function readRowsByHeaders_(sheet, expectedHeaders) {
