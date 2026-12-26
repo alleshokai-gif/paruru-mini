@@ -71,6 +71,7 @@ function world(options = {}) {
     }) },
     Utilities: {
       formatDate: tokyo,
+      sleep() { control.writes += 1; },
       getUuid: () => `id-${++ids}`,
       computeDigest: (_algorithm, value) => Array.from(Buffer.from(String(value))),
       DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 },
@@ -218,6 +219,18 @@ test('the waiting person and the admin see the same registration time', () => {
   assert.deepStrictEqual([response('Z').error.code, response('Z').data], ['REGISTRATION_REQUIRED', {}]);
 });
 
+test('two registrations never share a time', () => {
+  const w = world();
+  let clock = 0;
+  w.context.nowTokyoString_ = () => `2026-01-02 03:04:0${clock}`;
+  w.context.Utilities.sleep = () => { assert.strictEqual(w.control.locked, true); clock += 1; };
+  const times = ['N', 'N2', 'N3'].map((uid) => w.register(uid).value.registeredAt);
+  assert.strictEqual(new Set(times).size, 3);
+  w.context.Utilities.sleep = () => {};
+  assert.strictEqual(w.register('N4').code, 'USER_ACCOUNT_CONFLICT');
+  assert.strictEqual(w.tabs.PALURU_Users.length, 4);
+});
+
 test('the youngest member is never linked to a guardian or admin row', () => {
   ['guardian', 'admin'].forEach((role) => {
     const w = world();
@@ -271,7 +284,7 @@ test('odd stored data never opens a second link', () => {
   numeric.register('N');
   numeric.tabs.PALURU_Users[1][2] = 123;
   assert.strictEqual(numeric.link(numeric.tabs.PALURU_Users[1][0], 'mother').code, 'USER_ACCOUNT_CONFLICT');
-  // Same name in the same second: nobody can tell them apart, so neither is linked.
+  // Older rows with the same time cannot be told apart, so neither is linked.
   const twins = world();
   twins.register('N');
   twins.register('N2');

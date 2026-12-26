@@ -140,9 +140,16 @@
       if (!currentUser) throw authError_('AUTHENTICATION_REQUIRED');
       const uid = currentUser.uid;
       const authEnvelope = await getAuthEnvelope(false);
-      const result = await registerUser(authEnvelope, { displayName: String(displayName || '').trim() });
-      // The account may have been switched while waiting for the answer.
-      if (!currentUser || currentUser.uid !== uid) return result;
+      // A late answer must not lock an account that was switched to or became active meanwhile.
+      const outdated = function() { return !currentUser || currentUser.uid !== uid || Boolean(actorContext); };
+      let result;
+      try {
+        result = await registerUser(authEnvelope, { displayName: String(displayName || '').trim() });
+      } catch (error) {
+        if (outdated()) return null;
+        throw error;
+      }
+      if (outdated()) return result;
       publish_(AUTH_STATES.LINK_PENDING, 'MEMBER_LINK_PENDING', result && result.registeredAt);
       return result;
     }

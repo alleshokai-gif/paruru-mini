@@ -99,7 +99,13 @@ function registerPaluruUser_(body) {
     }
 
     const sheet = ensurePaluruUsersSheet_();
-    const now = nowTokyoString_();
+    let now = nowTokyoString_();
+    // Still under the lock: wait for the next second so that every registration time is unique.
+    for (let tries = 0; hasSameRegistrationTime_('', now); tries += 1) {
+      if (tries >= 3) throw paluruUserError_('USER_ACCOUNT_CONFLICT');
+      Utilities.sleep(1000);
+      now = nowTokyoString_();
+    }
     const userAccountId = 'usr_' + String(Utilities.getUuid()).replace(/-/g, '');
     sheet.appendRow([
       userAccountId,
@@ -198,7 +204,7 @@ function linkPaluruUserToMember_(body) {
     if (accountState.row.status === 'linked' && (!started.length || memberState === 'missing')) {
       throw paluruUserError_('REGISTRATION_NOT_PENDING');
     }
-    if (!started.length && (!isPlainTextSubject_(providerSubject) || hasIndistinguishableRegistration_(accountState.row))) {
+    if (!started.length && (!isPlainTextSubject_(providerSubject) || hasSameRegistrationTime_(userAccountId, accountState.row.createdAt))) {
       throw paluruUserError_('USER_ACCOUNT_CONFLICT');
     }
 
@@ -335,13 +341,10 @@ function isPlainTextSubject_(value) {
   return /^[A-Za-z0-9]+$/.test(value) && isNaN(Number(value));
 }
 
-// The admin tells people apart by name and time, so nobody is linked when both are the same.
-function hasIndistinguishableRegistration_(account) {
-  const key = function(row) {
-    return String(row.displayName).normalize('NFKC').replace(/\s/g, '') + '|' + formatRegisteredAt_(row.createdAt);
-  };
+// The admin matches the registration time with the person's own screen, so one time means one person.
+function hasSameRegistrationTime_(userAccountId, createdAt) {
   return readRowsByHeaders_(ensurePaluruUsersSheet_(), PALURU_USERS_HEADERS).some(function(row) {
-    return row.userAccountId !== account.userAccountId && row.status === 'pending_link' && key(row) === key(account);
+    return row.userAccountId !== userAccountId && formatRegisteredAt_(row.createdAt) === formatRegisteredAt_(createdAt);
   });
 }
 
