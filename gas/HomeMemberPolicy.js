@@ -15,7 +15,6 @@ const HOME_MEMBER_POLICY = Object.freeze({
 const HOME_MEMBER_LINK_DEFAULT_ROLE = Object.freeze({
   mother: 'self_record',
   eldest_son: 'self_record',
-  youngest_daughter: '',
 });
 
 // Never linked to a row that carries an admin or guardian role.

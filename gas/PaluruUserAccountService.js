@@ -17,7 +17,8 @@ function authSessionResolve_(body, transportTrace, overrides) {
   } catch (error) {
     invalidateFirebaseAuthenticatedActorReadCache_(body, overrides);
     const code = normalizeAuthRegistrationErrorCode_(error && error.code);
-    if (code !== 'IDENTITY_NOT_MAPPED') {
+    // MEMBERSHIP_NOT_FOUND may be a link that stopped before the member row was written.
+    if (code !== 'IDENTITY_NOT_MAPPED' && code !== 'MEMBERSHIP_NOT_FOUND') {
       recordAuthTransport_(transportTrace, 'AUTH_SESSION_REJECTED', {
         classification: 'business', outcome: 'unresolved', errorCode: code
       });
@@ -31,17 +32,14 @@ function authSessionResolve_(body, transportTrace, overrides) {
       const applicant = verifyPaluruApplicant_(body && body.auth && body.auth.idToken, overrides && overrides.verifier);
       const verified = applicant.verified;
       const account = getPaluruUserByIdentity_(verified.provider, verified.providerSubject);
-      const nextCode = account && account.status === 'pending_link' ? 'MEMBER_LINK_PENDING' : 'REGISTRATION_REQUIRED';
+      const pending = Boolean(account && account.status === 'pending_link');
+      const nextCode = pending ? 'MEMBER_LINK_PENDING' : (code === 'IDENTITY_NOT_MAPPED' ? 'REGISTRATION_REQUIRED' : code);
       recordAuthTransport_(transportTrace, 'AUTH_SESSION_REJECTED', {
         classification: 'business', outcome: 'unresolved', errorCode: nextCode
       });
-      // Only the person's own address; the admin compares it before linking.
-      let data = {};
-      if (nextCode === 'MEMBER_LINK_PENDING') {
-        rememberPendingEmail_(account.userAccountId, applicant.email);
-        data = { accountEmail: applicant.email };
-      }
-      const response = json_({ success: false, data: data, error: { code: nextCode }, message: nextCode });
+      // For the admin's list only; the answer to the waiting person does not carry the address.
+      if (pending) rememberPendingEmail_(account.userAccountId, applicant.email);
+      const response = json_({ success: false, data: {}, error: { code: nextCode }, message: nextCode });
       recordAuthTransport_(transportTrace, 'RESPONSE_READY', {
         classification: 'business', outcome: 'unresolved', errorCode: nextCode
       });
@@ -103,7 +101,6 @@ function registerPaluruUser_(body) {
       return {
         status: existing.status,
         displayName: existing.displayName,
-        accountEmail: applicant.email,
       };
     }
 
@@ -122,7 +119,7 @@ function registerPaluruUser_(body) {
     // Persist before the lock is released, or a second device could register the same account again.
     SpreadsheetApp.flush();
     rememberPendingEmail_(userAccountId, applicant.email);
-    return { status: 'pending_link', displayName: displayName, accountEmail: applicant.email };
+    return { status: 'pending_link', displayName: displayName };
   } finally {
     lock.releaseLock();
   }
@@ -132,8 +129,9 @@ function listPendingPaluruUserLinks_(body) {
   const actor = resolveFirebaseAuthenticatedActor_(body || {});
   if (actor.role !== 'admin') throw paluruUserError_('FORBIDDEN');
 
-  const userSheet = ensurePaluruUsersSheet_();
-  const pendingRows = readRowsByHeaders_(userSheet, PALURU_USERS_HEADERS).filter(function(row) {
+  // Read only: nothing is created here, even before the first registration.
+  const userSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PALURU_USERS_SHEET_NAME);
+  const pendingRows = (userSheet ? readRowsByHeaders_(userSheet, PALURU_USERS_HEADERS) : []).filter(function(row) {
     return row.status === 'pending_link';
   });
 
@@ -180,9 +178,11 @@ function describeRosterMember_(homeId, memberUserId, memberRows, identityRows) {
   };
   const rows = memberRows.filter(sameMember);
   const links = identityRows.filter(function(row) { return sameMember(row) && row.status === 'active'; });
-  const usable = getLinkableMemberState_(homeId, memberUserId, memberRows) === 'existing';
+  const usable = rows.length === 1 && isUsableMemberRow_(homeId, memberUserId, rows[0]);
   let state = 'check';
-  if (!rows.length && !links.length) state = 'no_row';
+  if (!rows.length && !links.length) {
+    state = getLinkableMemberState_(homeId, memberUserId, memberRows) === 'missing' ? 'no_row' : 'role_undecided';
+  }
   if (usable && !links.length) state = 'not_linked';
   if (usable && links.length === 1 && findIdentityRows_(links[0].provider, links[0].providerSubject, identityRows).length === 1) {
     state = 'active';
@@ -294,11 +294,15 @@ function getLinkableMemberState_(homeId, memberUserId, memberRows) {
   if (rows.length === 0) {
     return Object.prototype.hasOwnProperty.call(HOME_MEMBER_LINK_DEFAULT_ROLE, memberUserId) ? 'missing' : 'conflict';
   }
-  const usable = rows.length === 1 && rows[0].status === 'active'
-    && rows[0].homeId === String(homeId) && rows[0].memberUserId === String(memberUserId)
-    && isHomeMemberPolicyMatch_(rows[0]) && isHomeMemberAccessRole_(rows[0].role)
+  const usable = rows.length === 1 && isUsableMemberRow_(homeId, memberUserId, rows[0])
     && !(HOME_MEMBER_ORDINARY_ROLE_ONLY[memberUserId] && ['', 'self_record'].indexOf(rows[0].role) < 0);
   return usable ? 'existing' : 'conflict';
+}
+
+// The same row test as sign-in.
+function isUsableMemberRow_(homeId, memberUserId, row) {
+  return row.status === 'active' && row.homeId === String(homeId) && row.memberUserId === String(memberUserId)
+    && isHomeMemberPolicyMatch_(row) && isHomeMemberAccessRole_(row.role);
 }
 
 function readMembershipRowsByName_(sheet) {
@@ -392,7 +396,9 @@ function googleAccountEmail_(account) {
 // Held for at most six hours and only until the link; renewed when the waiting person opens PALURU.
 // Losing it never blocks registration or sign-in, only the link.
 function rememberPendingEmail_(userAccountId, email) {
-  if (!email) return forgetPendingEmail_(userAccountId);
+  // An address that cannot be renewed must not leave an older one behind.
+  forgetPendingEmail_(userAccountId);
+  if (!email) return;
   try {
     CacheService.getScriptCache().put(PALURU_PENDING_EMAIL_CACHE_PREFIX + userAccountId, email, PALURU_PENDING_EMAIL_CACHE_SECONDS);
   } catch (_) {}
@@ -447,7 +453,8 @@ function readRowsByHeaders_(sheet, expectedHeaders) {
 function sanitizePaluruRegistrationDisplayName_(value) {
   const displayName = String(value || '').trim().replace(/\s+/g, ' ');
   // The name is stored in a spreadsheet cell; never accept text a sheet reads as a formula.
-  if (!displayName || displayName.length > 40 || /^[=+\-@]/.test(displayName)) throw paluruUserError_('INVALID_DISPLAY_NAME');
+  // An address belongs in no sheet either, even when typed as the name.
+  if (!displayName || displayName.length > 40 || /^[=+\-@]/.test(displayName) || /[@\uff20]/.test(displayName)) throw paluruUserError_('INVALID_DISPLAY_NAME');
   return displayName;
 }
 

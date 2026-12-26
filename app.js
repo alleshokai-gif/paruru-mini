@@ -435,6 +435,7 @@ let pendingHomeInputIntentConfirmation = null;
 let pendingHomeShopping = null;
 let homeShoppingDraft = null;
 let activeMembershipContext = null;
+let pendingPaluruUserLinksRequest = 0;
 let healthTaskCache = null;
 
 function resolveNextHealthTask(dailyRecord, now) {
@@ -827,6 +828,7 @@ function showAuthenticationState(message, state = "locked") {
     try { globalThis.PALURUBusHomeRoute?.setActive(false); } catch { /* Route decision must not block authentication. */ }
     globalThis.PALURUNotifications?.setSession(null);
     activeMembershipContext = null;
+    clearPendingPaluruUserLinks_();
     pendingHomeShopping = null;
     homeShoppingDraft = null;
     if (homeShareShopping) homeShareShopping.hidden = true;
@@ -915,8 +917,7 @@ function handleFirebaseAuthenticationState_(value) {
     return;
   }
   if (state === "link_pending") {
-    const accountEmail = String(value.accountEmail || "");
-    showAuthenticationState(`ユーザー登録は完了しています。${accountEmail ? `登録したGoogleアカウント「${accountEmail}」を管理者に伝えてください。` : ""}家族との紐付けが完了すると利用できます。`, "link_pending");
+    showAuthenticationState("ユーザー登録は完了しています。ログインに使ったGoogleアカウント（メールアドレス）を管理者に伝えてください。家族との紐付けが完了すると利用できます。", "link_pending");
     return;
   }
   const code = String(value?.safeCode || "AUTHENTICATION_FAILED");
@@ -978,22 +979,34 @@ authAccountSwitchButton?.addEventListener("click", async () => {
   await firebaseAuthService.beginAccountSwitch();
 });
 
+function clearPendingPaluruUserLinks_() {
+  pendingPaluruUserLinksRequest += 1;
+  if (authAdminRoster) authAdminRoster.textContent = "";
+  if (authAdminLinkingList) authAdminLinkingList.textContent = "";
+  if (authAdminLinkingStatus) authAdminLinkingStatus.textContent = "";
+}
+
 async function loadPendingPaluruUserLinks_() {
   if (appAuthenticationState !== "active_member" || activeMembershipContext?.role !== "admin") return;
+  // Old rows leave the screen first, and an answer that arrives late is dropped.
+  clearPendingPaluruUserLinks_();
+  const request = pendingPaluruUserLinksRequest;
   if (authAdminLinkingStatus) authAdminLinkingStatus.textContent = "確認中…";
   try {
     const data = await callHomeControlApi({ action: "auth.registration.pending.list" });
+    if (request !== pendingPaluruUserLinksRequest) return;
     renderPaluruRoster_(data);
     renderPendingPaluruUserLinks_(data);
     if (authAdminLinkingStatus) authAdminLinkingStatus.textContent = `${data.users?.length ? `${data.users.length}件の登録待ち` : "登録待ちはありません"}（${new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })} 時点）`;
   } catch (error) {
+    if (request !== pendingPaluruUserLinksRequest) return;
     if (authAdminLinkingStatus) authAdminLinkingStatus.textContent = `取得できませんでした: ${String(error?.code || "UNKNOWN")}`;
   }
 }
 
 function renderPaluruRoster_(data) {
   if (!authAdminRoster) return;
-  const states = { active: "利用中", not_linked: "未登録", no_row: "未登録・名簿の行なし", check: "要確認・名簿に不整合" };
+  const states = { active: "利用中", not_linked: "未登録", no_row: "未登録・名簿の行なし", role_undecided: "未登録・権限が未決定", check: "要確認・名簿に不整合" };
   const roles = { admin: "管理者", guardian: "保護者", self_record: "本人記録", "": "基本" };
   const roster = Array.isArray(data?.roster) ? data.roster : [];
   authAdminRoster.replaceChildren(...roster.map((member) => {

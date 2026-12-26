@@ -205,7 +205,6 @@ test('registered but unlinked account stays locked until admin linking is comple
     if (!linked) {
       const pending = new Error('MEMBER_LINK_PENDING');
       pending.code = 'MEMBER_LINK_PENDING';
-      pending.accountEmail = 'n@example.com';
       throw pending;
     }
     return { memberUserId: 'second_son', displayName: '次男', role: 'self_record', capabilities: ['home.read'], allowedViews: ['home'] };
@@ -214,7 +213,6 @@ test('registered but unlinked account stays locked until admin linking is comple
   f.observe({ uid: 'second-son-uid' });
   await flush();
   assert(f.calls.states.at(-1).state === 'link_pending', 'unlinked user was not kept in link_pending');
-  assert(f.calls.states.at(-1).accountEmail === 'n@example.com', 'own account was not published');
   linked = true;
   await f.service.retryResolve();
   assert(f.service.getSafeState().actor.memberUserId === 'second_son', 'linked user did not become active');

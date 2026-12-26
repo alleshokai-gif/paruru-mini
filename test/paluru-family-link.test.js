@@ -11,7 +11,7 @@ const root = path.join(__dirname, '..');
 const MEMBERS = ['homeId', 'memberUserId', 'displayName', 'role', 'status', 'createdAt', 'updatedAt'];
 const IDENTITIES = ['homeId', 'memberUserId', 'provider', 'providerSubject', 'status', 'createdAt', 'updatedAt'];
 const LINKED = [['father', '父', 'admin', 'A'], ['second_son', '次男', 'self_record', 'B'], ['eldest_daughter', '長女', 'self_record', 'C']];
-const NEW_ROLES = { mother: 'self_record', eldest_son: 'self_record', youngest_daughter: '' };
+const NEW_ROLES = { mother: 'self_record', eldest_son: 'self_record' };
 
 // Like Sheets: text that looks like a date and time is stored as a date.
 const cell = (value) => (/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value) ? new Date(`${value.replace(' ', 'T')}+09:00`) : value);
@@ -82,7 +82,7 @@ function world(options = {}) {
       if (control.cacheFails) throw new Error('injected cache failure');
       return {
         get: (key) => (key in cache ? cache[key] : null),
-        put: (key, value, seconds) => { assert(seconds <= 21600); cache[key] = value; },
+        put: (key, value, seconds) => { if (control.putFails) throw new Error('injected put failure'); assert(seconds <= 21600); cache[key] = value; },
         remove: (key) => { delete cache[key]; },
       };
     } },
@@ -224,8 +224,8 @@ test('an interrupted link keeps the approved pair and is finished by repeating',
 
 test('the admin links by the address Google verified, which is never stored in a sheet', () => {
   const w = world();
-  assert.strictEqual(w.register('N', '母').value.accountEmail, 'n@example.com');
-  assert.strictEqual(w.register('Z', '母').value.accountEmail, 'z@example.com');
+  // Neither the registration answer nor its repeat carries the address; only the admin's list does.
+  ['N', 'Z', 'N'].forEach((uid) => assert.deepStrictEqual(w.register(uid, '母').value, { status: 'pending_link', displayName: '母' }));
   assert.deepStrictEqual(w.list().value.users.map((user) => user.accountEmail), ['n@example.com', 'z@example.com']);
   const before = w.everything();
   [undefined, '', 'z@example.com', 'N@example.com'].forEach((email) => {
@@ -244,7 +244,7 @@ test('a lost address stops only the link and returns when the person opens PALUR
   const open = (uid) => JSON.parse(JSON.stringify(w.context.authSessionResolve_({ auth: { provider: 'firebase', idToken: uid } })));
   w.control.cacheFails = true;
   assert.strictEqual(w.register('N').ok, true);
-  assert.deepStrictEqual([open('N').error.code, open('N').data], ['MEMBER_LINK_PENDING', { accountEmail: 'n@example.com' }]);
+  assert.deepStrictEqual([open('N').error.code, open('N').data], ['MEMBER_LINK_PENDING', {}]);
   assert.strictEqual(w.list().value.users[0].accountEmail, '');
   assert.strictEqual(w.link(w.accountId('N'), 'mother', 'A', '').code, 'ACCOUNT_CHECK_REQUIRED');
   assert.strictEqual(w.actor('A').ok, true);
@@ -253,6 +253,31 @@ test('a lost address stops only the link and returns when the person opens PALUR
   assert.strictEqual(w.list().value.users[0].accountEmail, 'n@example.com');
   assert.strictEqual(w.link(w.accountId('N'), 'mother').ok, true);
   assert.deepStrictEqual([open('Z').error.code, open('Z').data], ['REGISTRATION_REQUIRED', {}]);
+});
+
+test('an address that changed and could not be renewed is not used', () => {
+  const w = world();
+  w.register('N');
+  const old = w.list().value.users[0].accountEmail;
+  w.accounts.N = { emailVerified: true, providerUserInfo: [{ providerId: 'google.com', email: 'new@example.com' }] };
+  w.control.putFails = true;
+  w.register('N');
+  assert.strictEqual(w.link(w.accountId('N'), 'mother', 'A', old).code, 'ACCOUNT_CHECK_REQUIRED');
+});
+
+test('a person whose link stopped half-way keeps the waiting screen', () => {
+  const w = world();
+  w.context.json_ = (value) => value;
+  const open = (uid) => w.context.authSessionResolve_({ auth: { provider: 'firebase', idToken: uid } }).error.code;
+  w.register('N');
+  w.control.writes = 0;
+  w.control.failWrite = 2;
+  assert.strictEqual(w.link(w.accountId('N'), 'mother').ok, false);
+  w.control.failWrite = 0;
+  assert.strictEqual(open('N'), 'MEMBER_LINK_PENDING');
+  // Somebody without a waiting registration still gets the real reason.
+  w.tabs.Home_Members = w.tabs.Home_Members.filter((row) => row[1] !== 'second_son');
+  assert.strictEqual(open('B'), 'MEMBERSHIP_NOT_FOUND');
 });
 
 test('only an address that Google verified is used', () => {
@@ -266,7 +291,8 @@ test('only an address that Google verified is used', () => {
   ].forEach((account) => {
     const w = world();
     w.accounts.N = account;
-    assert.strictEqual(w.register('N').value.accountEmail, '');
+    w.register('N');
+    assert.strictEqual(w.list().value.users[0].accountEmail, '');
     assert.strictEqual(w.link(w.accountId('N'), 'mother', 'A', '').code, 'ACCOUNT_CHECK_REQUIRED');
   });
 });
@@ -278,11 +304,18 @@ test('the admin sees the current state of all six members without changing it', 
   const states = () => Object.fromEntries(w.list().value.roster.map((member) => [member.memberUserId, `${member.state}:${member.role}`]));
   assert.deepStrictEqual(states(), {
     father: 'active:admin', mother: 'not_linked:', eldest_son: 'no_row:', eldest_daughter: 'active:self_record',
-    second_son: 'active:self_record', youngest_daughter: 'no_row:',
+    second_son: 'active:self_record', youngest_daughter: 'role_undecided:',
   });
   assert.strictEqual(w.roster(), before);
   assert.strictEqual(w.list('B').code, 'FORBIDDEN');
   assert.strictEqual(w.list('Z').code, 'IDENTITY_NOT_MAPPED');
+  // A working member with a stronger role is not called broken.
+  const strong = world();
+  strong.addMember('youngest_daughter', '次女', 'guardian');
+  strong.tabs.Home_Identities.push(['h1', 'youngest_daughter', 'firebase:test', 'Y', 'active', 't', 't']);
+  assert.deepStrictEqual(strong.list().value.roster.at(-1), { memberUserId: 'youngest_daughter', displayName: '次女', role: 'guardian', state: 'active' });
+  // Looking does not even create the registration sheet.
+  assert.strictEqual(strong.tabs.PALURU_Users, undefined);
   // Two active links, a link without a row, and a disabled row are all shown as needing a check.
   w.tabs.Home_Identities.push(['h1', 'second_son', 'firebase:test', 'B2', 'active', 't', 't']);
   w.tabs.Home_Identities.push(['h1', 'eldest_son', 'firebase:test', 'D', 'active', 't', 't']);
@@ -404,7 +437,7 @@ test('a failing flush does not hide the real error', () => {
 
 test('text that a sheet would not keep as it is is refused', () => {
   const w = world();
-  ['=1+1', '+1', '-1', '@x', '  =1'].forEach((name) => assert.strictEqual(w.register('N', name).code, 'INVALID_DISPLAY_NAME'));
+  ['=1+1', '+1', '-1', '@x', '  =1', 'n@example.com', 'n＠example.com'].forEach((name) => assert.strictEqual(w.register('N', name).code, 'INVALID_DISPLAY_NAME'));
   ['=1', '123', '1e5', 'a b'].forEach((uid) => assert.strictEqual(w.register(uid).code, 'AUTH_TOKEN_INVALID', uid));
   assert.strictEqual(w.register('N', 'てすと').ok, true);
 });
@@ -448,4 +481,33 @@ test('the admin confirms the person before the link is sent', async () => {
   await button.listeners.click();
   assert.strictEqual(sent.length, 1);
   assert.deepStrictEqual([sent[0].userAccountId, sent[0].targetMemberUserId, sent[0].accountEmail], ['u1', 'mother', 'n@example.com']);
+});
+
+test('an answer that arrives after logout or a newer request is not shown', async () => {
+  const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+  const start = app.indexOf('function clearPendingPaluruUserLinks_');
+  const source = app.slice(start, app.indexOf('function renderPaluruRoster_', start));
+  const waiting = []; const shown = [];
+  const box = () => ({ cleared: 0, set textContent(value) { assert.strictEqual(value, ''); this.cleared += 1; } });
+  const context = vm.createContext({
+    appAuthenticationState: 'active_member', activeMembershipContext: { role: 'admin' }, pendingPaluruUserLinksRequest: 0,
+    authAdminRoster: box(), authAdminLinkingList: box(), authAdminLinkingStatus: { textContent: '' },
+    callHomeControlApi: () => new Promise((resolve, reject) => waiting.push({ resolve, reject })),
+    renderPaluruRoster_() {}, renderPendingPaluruUserLinks_: (data) => shown.push(data.id),
+  });
+  vm.runInContext(source, context);
+  const calls = [context.loadPendingPaluruUserLinks_(), context.loadPendingPaluruUserLinks_()];
+  waiting[1].resolve({ id: 'new' });
+  await calls[1];
+  waiting[0].resolve({ id: 'old' });
+  await calls[0];
+  assert.deepStrictEqual(shown, ['new']);
+  const late = context.loadPendingPaluruUserLinks_();
+  assert.strictEqual(context.authAdminLinkingList.cleared, 3, 'old rows are gone while loading');
+  context.clearPendingPaluruUserLinks_();
+  waiting[2].reject(new Error('late'));
+  await late;
+  assert.deepStrictEqual([shown, context.authAdminLinkingStatus.textContent], [['new'], '']);
+  const lock = app.slice(app.indexOf('function showAuthenticationState'));
+  assert(lock.slice(0, lock.indexOf('splash?.classList')).includes('clearPendingPaluruUserLinks_();'));
 });

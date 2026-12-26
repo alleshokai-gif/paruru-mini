@@ -216,8 +216,7 @@
     if (!response.ok || !payload || payload.success !== true) {
       throw codedError_(payload && payload.error && payload.error.code || fallbackCode, {
         transportClassification: 'business',
-        httpStatus: response && response.status,
-        accountEmail: payload && payload.data && payload.data.accountEmail
+        httpStatus: response && response.status
       });
     }
     return payload;
@@ -283,7 +282,6 @@
     const error = new Error(String(code || 'AUTH_UNAVAILABLE'));
     error.code = String(code || 'AUTH_UNAVAILABLE');
     const input = details || {};
-    if (input.accountEmail) error.accountEmail = String(input.accountEmail);
     if (input.transportClassification) error.transportClassification = input.transportClassification;
     if (Number.isFinite(Number(input.httpStatus))) error.httpStatus = Number(input.httpStatus);
     return error;
