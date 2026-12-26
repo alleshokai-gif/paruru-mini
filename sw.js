@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261226-member-home-v1");
+importScripts("./build.js?v=v20261226-member-access-v14");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;

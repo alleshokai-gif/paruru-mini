@@ -777,7 +777,7 @@ function publicMiniAgentTrace_(trace) {
   };
 }
 
-const PALURU_MINI_BUILD_ID = 'mini-20261226-member-home-v1';
+const PALURU_MINI_BUILD_ID = 'mini-20261226-member-access-v14';
 
 function logMiniAgentTrace_(event, trace, details) {
   const source = details || {};
