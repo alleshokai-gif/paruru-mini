@@ -88,7 +88,7 @@ function world(options = {}) {
     } },
     nowTokyoString_: () => `2026-01-02 03:04:${String(control.writes % 60).padStart(2, '0')}`,
   });
-  ['HomeMemberPolicy', 'HomeMembershipService', 'FirebaseAuthVerifier', 'HomeIdentityService',
+  ['HomeMemberPolicy', 'HomeMembershipService', 'FeatureAccessService', 'FirebaseAuthVerifier', 'HomeIdentityService',
     'AuthenticatedActorService', 'PaluruUserAccountService'].forEach((name) => {
     vm.runInContext(fs.readFileSync(path.join(root, 'gas', `${name}.js`), 'utf8'), context);
   });

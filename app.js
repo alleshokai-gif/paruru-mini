@@ -8,6 +8,7 @@ const assetUrl = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const PROFILE_STORAGE_KEY = "paruru-mini-profile";
 const AGENT_CHAT_SESSION_STORAGE_KEY = "paruru-mini-agent-chat-session-v1";
 const PET_HEALTH_DASHBOARD_CACHE_STORAGE_KEY = "paruru-mini-pet-health-dashboard-popio-v1";
+const NURSE_COMMENT_CACHE_STORAGE_KEY = "paluru:nurse-okan-comment:v1";
 const PET_HEALTH_DASHBOARD_CACHE_SCHEMA_VERSION = "pet-health-1.0";
 const PET_HEALTH_DASHBOARD_TIMEOUT_MS = 30000;
 const FAMILY_INBOX_MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -443,11 +444,13 @@ function resolveNextHealthTask(dailyRecord, now) {
 }
 
 async function fetchNextHealthTask_() {
+  const membership = activeMembershipContext;
   if (
     appAuthenticationState !== "active_member"
     || !normalPwaInitialized
     || activeMembershipContext?.role !== "self_record"
     || !activeMembershipContext?.memberUserId
+    || activeMembershipContext?.features?.nurse === false
     || !hasMembershipCapability_("health.self.read")
   ) {
     return null;
@@ -457,11 +460,12 @@ async function fetchNextHealthTask_() {
       localDate: new Date().toLocaleDateString("sv-SE", { timeZone: TOKYO_TIME_ZONE }),
       targetMemberUserId: activeMembershipContext.memberUserId,
     });
+    if (activeMembershipContext !== membership || membership.features?.nurse === false) return null;
     const task = resolveNextHealthTask(daily, new Date());
     healthTaskCache = task ? Object.assign({}, task, { targetUserId: activeMembershipContext.memberUserId }) : null;
     return healthTaskCache;
   } catch (error) {
-    debugLog("[Paruru] health task failed", error?.message || error);
+    if (error?.code !== "FORBIDDEN") debugLog("[Paruru] health task failed", error?.message || error);
     healthTaskCache = null;
     return null;
   }
@@ -650,6 +654,7 @@ async function callAuthenticatedHealth_(action, body = {}) {
   if (appAuthenticationState !== "active_member" || !normalPwaInitialized) {
     throw createHomeControlError("AUTHENTICATION_REQUIRED");
   }
+  if (activeMembershipContext?.features?.nurse === false) throw createHomeControlError("FORBIDDEN");
   if (!NURSE_OKAN_HEALTH_ACTIONS.has(action)) {
     throw createHomeControlError("HEALTH_ACTION_NOT_ALLOWED");
   }
@@ -668,6 +673,7 @@ async function callNurseOkanComment_(body = {}) {
   if (appAuthenticationState !== "active_member" || !normalPwaInitialized) {
     throw createHomeControlError("AUTHENTICATION_REQUIRED");
   }
+  if (activeMembershipContext?.features?.nurse === false) throw createHomeControlError("FORBIDDEN");
   return callHomeControlApi({
     action: "nurseOkanComment",
     targetMemberUserId: String(body.targetMemberUserId || "").trim(),
@@ -728,6 +734,7 @@ async function callAuthenticatedPetHealth_(action, body = {}) {
   if (appAuthenticationState !== "active_member" || !normalPwaInitialized) {
     throw createHomeControlError("AUTHENTICATION_REQUIRED");
   }
+  if (activeMembershipContext?.features?.popio === false) throw createHomeControlError("FORBIDDEN");
   if (!PET_HEALTH_ACTIONS.has(action)) {
     throw createHomeControlError("PET_HEALTH_ACTION_NOT_ALLOWED");
   }
@@ -791,6 +798,7 @@ function withPetHealthDashboardTimeout_(request) {
 
 function loadPetHealthDashboardCache_() {
   try {
+    if (activeMembershipContext?.features?.popio === false) return null;
     const value = JSON.parse(localStorage.getItem(PET_HEALTH_DASHBOARD_CACHE_STORAGE_KEY) || "");
     return value && value.schemaVersion === PET_HEALTH_DASHBOARD_CACHE_SCHEMA_VERSION
       && Number.isFinite(Date.parse(String(value.fetchedAt || "")))
@@ -803,6 +811,7 @@ function loadPetHealthDashboardCache_() {
 }
 
 function savePetHealthDashboardCache_(dashboard) {
+  if (activeMembershipContext?.features?.popio === false) return;
   if (!dashboard || typeof dashboard !== "object" || dashboard.petId !== "popio") return;
   localStorage.setItem(PET_HEALTH_DASHBOARD_CACHE_STORAGE_KEY, JSON.stringify({
     dashboard,
@@ -827,6 +836,7 @@ function showAuthenticationState(message, state = "locked") {
     try { globalThis.PALURUBusHub?.setActive(false); } catch { /* Hub lifecycle must not block authentication. */ }
     try { globalThis.PALURUBusHomeRoute?.setActive(false); } catch { /* Route decision must not block authentication. */ }
     globalThis.PALURUNotifications?.setSession(null);
+    globalThis.PALURUHomePins?.setSession(null);
     activeMembershipContext = null;
     clearPendingPaluruUserLinks_();
     pendingHomeShopping = null;
@@ -867,17 +877,17 @@ function renderAuthenticationOnboardingState_(state) {
 }
 
 function initializeNormalPwaOnce() {
-  if (normalPwaInitialized) return;
-  normalPwaInitialized = true;
   document.body.classList.add("is-authenticated");
   if (authLock) authLock.hidden = true;
+  splash?.classList.add("is-hidden");
+  if (normalPwaInitialized) return;
+  normalPwaInitialized = true;
   notificationBoundaryTimerEnabled = true;
   renderProfileForm();
   setParuruState("normal");
   if (buildVersion) {
     buildVersion.textContent = `アプリVersion: ${APP_VERSION} / Build: ${globalThis.BUILD_ID}`;
   }
-  splash?.classList.add("is-hidden");
 }
 
 async function initializeAuthenticatedPwa() {
@@ -1110,6 +1120,32 @@ function scheduleAuthenticatedBackgroundReads_(membershipContext, initialViewLoa
   });
 }
 
+function purgeDeniedFeatureCaches_(features) {
+  if (features?.popio === false) {
+    try { localStorage.removeItem(PET_HEALTH_DASHBOARD_CACHE_STORAGE_KEY); } catch (_) {}
+  }
+  if (features?.nurse === false) {
+    healthTaskCache = null;
+    try { sessionStorage.removeItem(NURSE_COMMENT_CACHE_STORAGE_KEY); } catch (_) {}
+  }
+}
+
+const refreshMembershipFeatures_ = globalThis.PALURUMembershipRefresh?.create({
+  current: () => appAuthenticationState === "active_member" ? activeMembershipContext : null,
+  resolve: () => firebaseAuthService?.refreshActor(),
+  apply: (context, changed) => {
+    Object.assign(activeMembershipContext, context, { features: context.features });
+    if (changed) purgeDeniedFeatureCaches_(context.features);
+    applyAllowedViews_();
+    applyMembershipCapabilityVisibility_();
+    if (!changed) {
+      document.dispatchEvent(new CustomEvent("paruru:membership-refreshed", { detail: { context } }));
+    }
+  },
+  beforeReload: () => globalThis.PALURUHomePins?.flushBeforeReload(),
+  reload: () => location.reload(),
+});
+
 const activateMembershipContext_ = function(membershipContext) {
   activeMembershipContext = {
     memberUserId: membershipContext.memberUserId,
@@ -1119,7 +1155,10 @@ const activateMembershipContext_ = function(membershipContext) {
     addressTerms: Object.assign({}, membershipContext.addressTerms || {}),
     capabilities: Array.isArray(membershipContext.capabilities) ? membershipContext.capabilities.slice() : [],
     allowedViews: Array.isArray(membershipContext.allowedViews) ? membershipContext.allowedViews.slice() : [],
+    features: membershipContext.features ? { ...membershipContext.features } : undefined,
+    homePins: membershipContext.homePins,
   };
+  purgeDeniedFeatureCaches_(activeMembershipContext.features);
   if (authAccountStatus) authAccountStatus.textContent = `${membershipContext.displayName}としてログイン中`;
   if (typeof familyInboxSubjectMember !== "undefined" && familyInboxSubjectMember && Array.from(familyInboxSubjectMember.options).some((option) => option.value === membershipContext.memberUserId)) {
     familyInboxSubjectMember.value = membershipContext.memberUserId;
@@ -1128,6 +1167,7 @@ const activateMembershipContext_ = function(membershipContext) {
   initializeNormalPwaOnce();
   if (authAdminLinkingSection) authAdminLinkingSection.hidden = membershipContext.role !== "admin";
   applyAllowedViews_();
+  globalThis.PALURUHomePins?.setSession(membershipContext, saveHomePins_);
   applyMembershipCapabilityVisibility_();
   globalThis.PALURUNotifications?.setSession(isViewAllowed_("notifications")
     ? () => appAuthenticationState === "active_member" ? firebaseAuthService?.getAuthEnvelope(false) : null
@@ -1142,6 +1182,7 @@ const activateMembershipContext_ = function(membershipContext) {
         addressTerms: Object.assign({}, membershipContext.addressTerms || {}),
         capabilities: membershipContext.capabilities,
         allowedViews: membershipContext.allowedViews,
+        features: membershipContext.features,
       },
       kazOsProjectsApi: callAuthenticatedKazOsProjects_,
       kazOsWorkApi: callAuthenticatedKazOsWork_,
@@ -1174,6 +1215,10 @@ const activateMembershipContext_ = function(membershipContext) {
       nurseOkanCommentApi: callNurseOkanComment_,
       petHealthApi: callAuthenticatedPetHealth_,
       petHealthDashboardCache: petHealthDashboardCacheFacade_(),
+      memberAccessApi: (action, payload) => {
+        if (!isViewAllowed_("member-access")) throw createHomeControlError("FORBIDDEN");
+        return callHomeControlApi({ ...payload, action });
+      },
     },
   }));
   if (/^#kaz-os(?:\/|$)/.test(globalThis.location?.hash || "")) activeView = "kaz-os";
@@ -1188,6 +1233,8 @@ const activateMembershipContext_ = function(membershipContext) {
   if (globalThis.location?.hash === "#daily-study" && isViewAllowed_("daily-study")) activeView = "daily-study";
   if (globalThis.location?.hash === "#shopping" && isViewAllowed_("shopping")) activeView = "shopping";
   if (globalThis.location?.hash === "#location-history" && isViewAllowed_("location-history")) activeView = "location-history";
+  const featureHash = globalThis.location?.hash?.slice(1);
+  if (["member-access", "bus", "nurse-okan", "popio-health"].includes(featureHash) && isViewAllowed_(featureHash)) activeView = featureHash;
   if (globalThis.PALURUNotifications?.isLaunchTarget() && isViewAllowed_("notifications")) activeView = "notifications";
   const initialViewLoad = switchView(activeView);
   void scheduleAuthenticatedBackgroundReads_(membershipContext, initialViewLoad);
@@ -1201,6 +1248,7 @@ window.addEventListener("load", () => {
 if (typeof document.addEventListener === "function") {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
+      void refreshMembershipFeatures_?.("visible");
       if (normalPwaInitialized) loadNotificationCandidates({ force: true });
     }
   });
@@ -2033,8 +2081,10 @@ async function switchView(viewName) {
   activeView = resolvedView;
   globalThis.PALURUNotifications?.setActive(resolvedView === "notifications");
   if (resolvedView !== "match-videos") document.dispatchEvent(new CustomEvent("match-videos:closed"));
-  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "family-health", "daily-study", "notifications"];
-  if (standaloneHashes.includes(resolvedView) || standaloneHashes.includes(globalThis.location?.hash?.slice(1))) {
+  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "family-health", "daily-study", "notifications", "member-access", "bus", "nurse-okan", "popio-health"];
+  const currentHash = globalThis.location?.hash?.slice(1);
+  if (standaloneHashes.includes(resolvedView) || standaloneHashes.includes(currentHash)
+      || ["infection", "ecocute", "cashflow"].includes(currentHash)) {
     const hash = standaloneHashes.includes(resolvedView) ? "#" + resolvedView : "";
     globalThis.history?.replaceState?.(globalThis.history?.state ?? null, "", `${globalThis.location?.pathname || ""}${globalThis.location?.search || ""}${hash}`);
   }
@@ -2066,6 +2116,11 @@ async function switchView(viewName) {
   if (resolvedView === "location-history" && typeof CustomEvent === "function") {
     document.dispatchEvent(new CustomEvent("paruru:location-history-opened"));
     window.scrollTo({top: 0, behavior: "instant"});
+    return;
+  }
+  if (resolvedView === "member-access") {
+    window.scrollTo({top: 0, behavior: "instant"});
+    document.dispatchEvent(new CustomEvent("paruru:member-access-opened"));
     return;
   }
   if (resolvedView === "match-videos") {
@@ -2689,11 +2744,17 @@ async function callHomeControlApi(payload, options = {}) {
       transportClassification: String(cause?.name || "") === "AbortError" ? "timeout" : "network",
     });
   }
-  if (!response.ok) throw createHomeControlError("HOME_CONTROL_UNAVAILABLE", {
-    httpStatus: response.status,
-    response: await readHomeControlErrorResponse_(response),
-    transportClassification: "http",
-  });
+  const featureCall = /^(?:health\.|pet\.health\.|familyInbox\.|familyHealth\.|nurseOkanComment$|(?:list|get)HandballMatchVideo)/.test(String(payload?.action || ""));
+  if (!response.ok) {
+    const errorResponse = await readHomeControlErrorResponse_(response);
+    const forbidden = featureCall && errorResponse?.error?.code === "FORBIDDEN";
+    if (forbidden) void refreshMembershipFeatures_?.("forbidden");
+    throw createHomeControlError(forbidden ? "FORBIDDEN" : "HOME_CONTROL_UNAVAILABLE", {
+      httpStatus: response.status,
+      response: errorResponse,
+      transportClassification: "http",
+    });
+  }
   let result;
   try {
     result = await response.json();
@@ -2705,6 +2766,9 @@ async function callHomeControlApi(payload, options = {}) {
     });
   }
   if (!result || result.success !== true) {
+    if (featureCall && result?.error?.code === "FORBIDDEN") {
+      void refreshMembershipFeatures_?.("forbidden");
+    }
     throw createHomeControlError(String(result?.error?.code || "HOME_CONTROL_FAILED"), {
       httpStatus: response.status,
       response: result,
@@ -2733,6 +2797,22 @@ async function postAuthenticatedApi_(payload, options = {}) {
     body: JSON.stringify(request),
     signal: options.signal,
   });
+}
+
+async function saveHomePins_(payload, signal) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal.aborted) abort();
+  signal.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 15000);
+  try {
+    const response = await postAuthenticatedApi_({ action: "home.pins.save", ...payload }, { signal: controller.signal });
+    if (!response.ok) throw new Error("PINS_SAVE_FAILED");
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", abort);
+  }
 }
 
 async function callHomeControlReadOnlyApi_(payload) {
@@ -5670,11 +5750,13 @@ function saveUserProfileFromForm() {
 }
 
 function isViewAllowed_(viewName) {
+  const feature = viewName === "nurse-okan" ? "nurse" : viewName === "popio-health" ? "popio" : viewName;
+  if (activeMembershipContext?.features?.[feature] === false) return false;
   if (viewName === "notifications") return isViewAllowed_("home");
-  if (viewName === "location-history") return activeMembershipContext?.role === "admin" && isViewAllowed_("settings");
-  // A read-only child of the existing Home permission, with the same API roles.
+  if (viewName === "location-history" || viewName === "member-access") return activeMembershipContext?.role === "admin" && isViewAllowed_("settings");
   if (viewName === "family-schedules" || viewName === "shopping" || viewName === "match-videos" || viewName === "family-health") return isViewAllowed_("home")
-    && ["admin", "guardian", "self_record"].includes(activeMembershipContext?.role);
+    && (["admin", "guardian", "self_record"].includes(activeMembershipContext?.role)
+      || (viewName !== "family-health" && activeMembershipContext?.role === "" && activeMembershipContext.features?.[feature] === true));
   if (viewName === "kaz-os" && activeMembershipContext?.role !== "admin") return false;
   // One learner and the administrator; the server decides again on every request.
   if (viewName === "daily-study") return isViewAllowed_("home") && (activeMembershipContext?.role === "admin"
@@ -5708,6 +5790,7 @@ function normalizeAllowedView_(viewName) {
 function applyAllowedViews_() {
   getViewNavigationItems_().forEach((item) => {
     const allowed = isViewAllowed_(item.dataset.visibilityView || item.dataset.targetView)
+      && activeMembershipContext?.features?.[item.dataset.navigationId] !== false
       && (!item.dataset.requiredCapability || hasMembershipCapability_(item.dataset.requiredCapability))
       && (!item.dataset.requiredRole || item.dataset.requiredRole === activeMembershipContext?.role);
     item.hidden = !allowed;
@@ -5720,6 +5803,7 @@ function applyAllowedViews_() {
     if (heading?.classList.contains("drawer-menu-section-title")) heading.hidden = !hasVisibleItem;
   });
   views.forEach((view) => { view.hidden = !isViewAllowed_(view.dataset.view); });
+  globalThis.PALURUHomePins?.syncVisibility();
 }
 
 async function callAuthenticatedKazOsProjects_() {
@@ -5797,7 +5881,10 @@ async function callAuthenticatedShopping_(operation, requestId) {
       body: JSON.stringify({ operation, ...(requestId ? { request_id: requestId } : {}) }),
     });
     const body = await response.json();
-    if (!response.ok) throw createHomeControlError(body?.error?.code || "SHOPPING_UNAVAILABLE");
+    if (!response.ok) {
+      if (body?.error?.code === "FORBIDDEN") void refreshMembershipFeatures_?.("forbidden");
+      throw createHomeControlError(body?.error?.code || "SHOPPING_UNAVAILABLE");
+    }
     return body;
   } finally { clearTimeout(timer); }
 }
@@ -6034,7 +6121,10 @@ async function callAuthenticatedDailyStudy_(payload) {
       }
     }
     checkAccess();
-    if (!answer.ok) throw createHomeControlError(answer.data?.error?.code || "STUDY_UNAVAILABLE");
+    if (!answer.ok) {
+      if (answer.data?.error?.code === "FORBIDDEN") void refreshMembershipFeatures_?.("forbidden");
+      throw createHomeControlError(answer.data?.error?.code || "STUDY_UNAVAILABLE");
+    }
     return answer.data;
   };
   const timeout = createHomeControlError("DAILY_STUDY_TIMEOUT");
@@ -6068,11 +6158,9 @@ async function postDailyStudyXhr_(url, headers, body, signal, onResponse) {
 }
 
 async function callAuthenticatedFamilySchedule_(payload) {
-  if (appAuthenticationState !== "active_member"
-      || !["admin", "guardian", "self_record"].includes(activeMembershipContext?.role)) {
-    throw createHomeControlError("FORBIDDEN");
-  }
+  if (!isViewAllowed_("family-schedules") || !firebaseAuthService) throw createHomeControlError("FORBIDDEN");
   const auth = await firebaseAuthService.getAuthEnvelope(false);
+  if (!auth?.idToken || !isViewAllowed_("family-schedules")) throw createHomeControlError("FORBIDDEN");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
   try {
@@ -6083,7 +6171,11 @@ async function callAuthenticatedFamilySchedule_(payload) {
     });
     if (!response.ok) {
       let code = "FAMILY_SCHEDULE_UNAVAILABLE";
-      try { if ((await response.json())?.error?.code === "FAMILY_SCHEDULE_NOT_PUBLISHED") code = "FAMILY_SCHEDULE_NOT_PUBLISHED"; } catch (_) {}
+      try {
+        const responseCode = (await response.json())?.error?.code;
+        if (["FAMILY_SCHEDULE_NOT_PUBLISHED", "FORBIDDEN"].includes(responseCode)) code = responseCode;
+      } catch (_) {}
+      if (code === "FORBIDDEN") void refreshMembershipFeatures_?.("forbidden");
       throw createHomeControlError(code);
     }
     return await response.json();
