@@ -28,6 +28,7 @@ function resolveHomeIdentity_(provider, providerSubject) {
     provider: normalizedProvider,
     providerSubject: normalizedSubject,
     status: status,
+    createdAt: row[map.createdAt],
   };
   if (!identity.homeId || !identity.memberUserId) throw homeIdentityError_('IDENTITY_MAPPING_CONFLICT');
   return identity;

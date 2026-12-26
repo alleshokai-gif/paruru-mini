@@ -11,24 +11,24 @@
   const cashflowDashboardUrl = "https://script.google.com/macros/s/AKfycbxOdedxLYb-uKHWbN5xPg-nSNq3jIGTYamfYbN_buBf3x12R4WCmqBw2h-DpqOSlmsG/exec";
 
   const items = Object.freeze([
-    { id: "family-schedules", label: "家族予定", note: "学校・部活などの予定", icon: "📅", view: "family-schedules", home: true, menu: true, section: "毎日のこと" },
-    { id: "match-videos", label: "試合動画", note: "大会・試合ごとにYouTubeを開く", icon: "▶", view: "match-videos", home: true, menu: true, section: "毎日のこと" },
-    { id: "shopping", label: "買い物リスト", note: "家族LINEと共有", icon: "🛒", view: "shopping", home: true, menu: true, section: "毎日のこと" },
-    { id: "inbox", label: "Inbox", note: "保存した項目", icon: "📥", view: "inbox", menu: true, section: "毎日のこと" },
-    { id: "notifications", label: "通知", icon: "🔔", view: "notifications", menu: true, section: "毎日のこと" },
-    { id: "infection", label: "感染症ウォッチ", note: "川崎市の感染症情報", icon: "🦠", href: infectionWatchUrl.toString(), external: true, home: true, menu: true, section: "地域の情報" },
-    { id: "bus", label: "バス", note: "バスの情報", icon: "🚌", view: "bus", home: true, menu: true, section: "地域の情報" },
-    { id: "nurse", label: "ナースおかん", note: "健康記録", icon: "🌿", view: "nurse-okan", home: true, menu: true, section: "暮らし" },
-    { id: "family-health", label: "健康", note: "家族の薬・検査の記録", icon: "💊", view: "family-health", home: true, menu: true, section: "暮らし" },
-    { id: "popio", label: "ぽぴお", note: "ペットの健康", icon: "🐶", view: "popio-health", home: true, menu: true, section: "暮らし" },
-    { id: "ecocute", label: "エコキュート", icon: "♨️", href: ecoCuteMonitorUrl, external: true, menu: true, section: "暮らし" },
-    { id: "cashflow", label: "キャッシュフロー", icon: "💰", href: cashflowDashboardUrl, external: true, menu: true, section: "暮らし" },
-    { id: "daily-study", label: "今日の学習", note: "化学・科学・公共の3問", icon: "✏️", view: "daily-study", home: true, menu: true, section: "毎日のこと" },
-    { id: "study-sapuri", label: "スタサプ学習", note: "学習の記録", icon: "📘", view: "study-sapuri", adminOnly: true, menu: true, section: "暮らし" },
-    { id: "kaz-os", label: "Kaz OS", note: "やること・予定・確認", icon: "▦", view: "kaz-os", page: "today", menu: true, section: "やること・確認" },
+    { id: "family-schedules", label: "家族予定", short: "予定", pinnable: true, note: "学校・部活などの予定", icon: "📅", view: "family-schedules", menu: true, section: "毎日のこと" },
+    { id: "match-videos", label: "試合動画", short: "試合動画", pinnable: true, note: "大会・試合ごとにYouTubeを開く", icon: "▶", view: "match-videos", menu: true, section: "毎日のこと" },
+    { id: "shopping", label: "買い物リスト", short: "買い物", pinnable: true, note: "家族LINEと共有", icon: "🛒", view: "shopping", menu: true, section: "毎日のこと" },
+    { id: "inbox", label: "Inbox", short: "Inbox", pinnable: true, note: "保存した項目", icon: "📥", view: "inbox", menu: true, section: "毎日のこと" },
+    { id: "notifications", label: "通知", short: "通知", pinnable: true, icon: "🔔", view: "notifications", menu: true, section: "毎日のこと" },
+    { id: "infection", label: "感染症ウォッチ", short: "感染症", pinnable: true, note: "川崎市の感染症情報", icon: "🦠", href: infectionWatchUrl.toString(), external: true, menu: true, section: "地域の情報" },
+    { id: "bus", label: "バス", short: "バス", pinnable: true, note: "バスの情報", icon: "🚌", view: "bus", menu: true, section: "地域の情報" },
+    { id: "nurse", label: "ナースおかん", short: "おかん", pinnable: true, note: "健康記録", icon: "🌿", view: "nurse-okan", menu: true, section: "暮らし" },
+    { id: "family-health", label: "健康", short: "健康", pinnable: true, note: "家族の薬・検査の記録", icon: "💊", view: "family-health", menu: true, section: "暮らし" },
+    { id: "popio", label: "ぽぴお", short: "ぽぴお", pinnable: true, note: "ペットの健康", icon: "🐶", view: "popio-health", menu: true, section: "暮らし" },
+    { id: "ecocute", label: "エコキュート", short: "給湯", pinnable: true, icon: "♨️", href: ecoCuteMonitorUrl, external: true, menu: true, section: "暮らし" },
+    { id: "cashflow", label: "キャッシュフロー", short: "家計", pinnable: true, icon: "💰", href: cashflowDashboardUrl, external: true, menu: true, section: "暮らし" },
+    { id: "daily-study", label: "今日の学習", short: "学習", pinnable: true, note: "化学・科学・公共の3問", icon: "✏️", view: "daily-study", menu: true, section: "毎日のこと" },
+    { id: "study-sapuri", label: "スタサプ学習", short: "スタサプ", pinnable: true, note: "学習の記録", icon: "📘", view: "study-sapuri", adminOnly: true, menu: true, section: "暮らし" },
+    { id: "kaz-os", label: "Kaz OS", short: "Kaz OS", pinnable: true, note: "やること・予定・確認", icon: "▦", view: "kaz-os", page: "today", menu: true, section: "やること・確認" },
     { id: "memo", label: "ぱるるメモ", note: "思いついたことを残す", icon: "📝", view: "home", capability: "memo.self.create", openMemo: true, menu: true, section: "その他" },
-    { id: "settings", label: "設定", icon: "⚙️", view: "settings", menu: true, section: "その他" },
-    { id: "location-history", label: "訪問履歴", icon: "📍", view: "location-history", adminOnly: true, menu: true, section: "その他" },
+    { id: "settings", label: "設定", short: "設定", pinnable: true, icon: "⚙️", view: "settings", menu: true, section: "その他" },
+    { id: "location-history", label: "訪問履歴", short: "訪問履歴", pinnable: true, icon: "📍", view: "location-history", adminOnly: true, menu: true, section: "その他" },
   ]);
 
   function makeButton(item, className) {
@@ -60,52 +60,12 @@
     label.className = "navigation-item-label";
     label.textContent = item.label;
     button.append(icon, label);
-    if (item.note && className === "home-feature-item") {
-      const note = document.createElement("span");
-      note.className = "navigation-item-note";
-      note.textContent = item.note;
-      button.append(note);
-    }
     return button;
   }
 
   function renderMenu() {
-    const launcher = document.getElementById("homeFeatureLauncher");
     const menu = document.getElementById("drawerFeatureMenu");
-    if (!launcher || !menu) return;
-
-    items.filter(item => item.home).forEach(item => {
-      if (item.external) {
-        const link = document.createElement("a");
-        link.className = "home-feature-item is-external";
-        link.dataset.navigationId = item.id;
-        link.dataset.visibilityView = "home";
-        link.href = item.href;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.setAttribute("aria-label", `${item.label}。外部サイトを開く`);
-        const icon = document.createElement("span");
-        icon.className = "navigation-item-icon";
-        icon.setAttribute("aria-hidden", "true");
-        icon.textContent = item.icon;
-        const label = document.createElement("span");
-        label.className = "navigation-item-label";
-        label.textContent = item.label;
-        const note = document.createElement("span");
-        note.className = "navigation-item-note";
-        note.textContent = item.note;
-        link.append(icon, label, note);
-        launcher.append(link);
-      } else {
-        const button = makeButton(item, "home-feature-item");
-        button.addEventListener("click", () => {
-          document.dispatchEvent(new CustomEvent("paruru:view-request", {
-            detail: { viewName: item.view, anchorId: item.anchor || "", openMemo: Boolean(item.openMemo), navigationId: item.id },
-          }));
-        });
-        launcher.append(button);
-      }
-    });
+    if (!menu) return;
 
     let currentSection = null;
     let sectionNav = null;
@@ -147,6 +107,10 @@
   }
 
   global.PALURU_NAVIGATION_CONFIG = items;
+  global.PALURU_HOME_PIN_DEFAULTS = Object.freeze({
+    existing: Object.freeze(["family-schedules", "match-videos", "shopping", "infection", "bus", "nurse", "family-health", "popio", "daily-study"]),
+    new: Object.freeze(["family-schedules", "shopping", "bus"]),
+  });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", renderMenu, { once: true });
   else renderMenu();
 })(globalThis);
