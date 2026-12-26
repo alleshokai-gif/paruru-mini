@@ -52,6 +52,7 @@ function fixture(options = {}) {
       base64Decode: value => [...Buffer.from(value,'base64')],
       newBlob: bytes => ({getDataAsString:()=>Buffer.from(bytes).toString('utf8')})},
     ScriptApp: {getOAuthToken:()=> 'synthetic-oauth-not-a-real-token'},
+    SpreadsheetApp: {getActiveSpreadsheet: () => ({ getSheetByName: () => null })},
     PALURU_CALENDAR_SERVICE_HOME_SECRET: 'KAZ_OS_PROGRESS_OWNER_HOME_ID',
     loadInternalCalendarSecret_: name => {
       state.homeReads.push(name);
@@ -83,10 +84,10 @@ function fixture(options = {}) {
     authorizeCapability_: (actor, capability) => {state.capabilities.push(capability); if (state.failure === 'capability') throw fail('FORBIDDEN');},
     firebaseAuthError_: fail, homeMembershipError_: fail,
   });
-  for (const name of ['gas/TransportDiagnostics.js', 'gas/Code.js', 'gas/AuthenticatedActorService.js', 'gas/HandballMatchVideoService.js', 'gas/HandballMatchVideoSheet.js']) vm.runInContext(source(name), context);
+  for (const name of ['gas/TransportDiagnostics.js', 'gas/Code.js', 'gas/FeatureAccessService.js', 'gas/AuthenticatedActorService.js', 'gas/HandballMatchVideoService.js', 'gas/HandballMatchVideoSheet.js']) vm.runInContext(source(name), context);
   if(options.realCanonicalHome)vm.runInContext(source('gas/InternalCalendarApi.js'),context);
   if(options.realRolePolicy){
-    const roles=vm.createContext({});vm.runInContext(source('gas/HomeMembershipService.js'),roles);
+    const roles=vm.createContext({});vm.runInContext(source('gas/HomeMembershipService.js') + '\n' + source('gas/FeatureAccessService.js'),roles);
     for(const name of ['isHomeMemberAccessRole_','getEffectiveMemberCapabilities_','getEffectiveMemberAllowedViews_']) context[name]=roles[name];
     context.authorizeCapability_=(actor,capability)=>{state.capabilities.push(capability);return roles.authorizeCapability_(actor,capability);};
   }
@@ -278,7 +279,7 @@ test('read-only implementation cannot write, search, cache, log or use Family In
   assert.doesNotMatch(service, /CacheService|setProperty|setProperties|SpreadsheetApp|Logger\.|console\.|getServiceSecret_|familyInboxGatewayCallService_|searchFiles|getFilesByName|getFolders/);
   assert.match(service, /thumbnailUrl: 'https:\/\/i\.ytimg\.com\/vi\//);
   assert.match(service, /followRedirects: false/);
-  assert.match(source('gas/AuthenticatedActorService.js'),/function resolveHandballVideoReadActor_\(body\)\s*\{\s*const actor = resolveFirebaseAuthenticatedActor_\(body\)/);
+  assert.match(source('gas/AuthenticatedActorService.js'),/function resolveHandballVideoReadActor_\(body, featureId\)\s*\{\s*const actor = resolveFirebaseAuthenticatedActor_\(body\)/);
 });
 test('existing browser transport strips actor fields and uses authenticated no-store POST; SW ignores POST', () => {
   const app = source('app.js');

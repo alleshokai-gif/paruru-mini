@@ -31,6 +31,7 @@
     let actorContext = null;
     let generation = 0;
     let initialized = false;
+    let refreshingUser = null;
 
     function publish_(state, safeCode) {
       onState(Object.freeze({
@@ -114,6 +115,7 @@
         cancel_on_tap_outside: false,
       });
       firebase.onIdTokenChanged(auth, function(user) {
+        if (user && user.uid === refreshingUser?.uid && user.uid === currentUser?.uid) return;
         resolveCurrentUser_(user).catch(function() {});
       });
     }
@@ -147,6 +149,23 @@
     async function retryResolve() {
       if (!currentUser) throw authError_('AUTHENTICATION_REQUIRED');
       return resolveCurrentUser_(currentUser);
+    }
+
+    async function refreshActor() {
+      const user = currentUser;
+      const expectedGeneration = generation;
+      if (!user || !actorContext) return null;
+      refreshingUser = user;
+      try {
+        const idToken = await firebase.getIdToken(user);
+        if (generation !== expectedGeneration || currentUser !== user) return null;
+        const resolved = await resolveActor({ provider: 'firebase', idToken: idToken });
+        if (generation !== expectedGeneration || currentUser !== user) return null;
+        actorContext = validateActorContext_(resolved);
+        return cloneActor_(actorContext);
+      } finally {
+        if (refreshingUser === user) refreshingUser = null;
+      }
     }
 
     async function invalidateCurrentReadSession_(user) {
@@ -185,12 +204,26 @@
       getAuthEnvelope: getAuthEnvelope,
       register: register,
       retryResolve: retryResolve,
+      refreshActor: refreshActor,
       logout: logout,
       beginAccountSwitch: beginAccountSwitch,
       getSafeState: function() {
         return Object.freeze({ signedIn: Boolean(currentUser), actor: actorContext ? cloneActor_(actorContext) : null });
       },
     });
+  }
+
+  function cloneHomePins_(value) {
+    if (value === undefined) return {};
+    const profile = value?.profile === 'new' ? 'new' : 'existing';
+    if (value?.available === false || !['existing', 'new'].includes(value?.profile)
+        || typeof value.revision !== 'string' || value.revision.length > 80
+        || (value.pins === null ? value.revision !== '' : !Array.isArray(value.pins)
+          || !value.revision || value.pins.length > 24 || new Set(value.pins).size !== value.pins.length
+          || !value.pins.every(id => typeof id === 'string' && /^[a-z0-9-]{1,40}$/.test(id)))) {
+      return { homePins: { pins: null, revision: '', profile, available: false } };
+    }
+    return { homePins: { pins: value.pins === null ? null : value.pins.slice(), revision: value.revision, profile } };
   }
 
   function validateActorContext_(value) {
@@ -207,7 +240,9 @@
       addressTerms: actor.addressTerms && typeof actor.addressTerms === 'object' ? Object.assign({}, actor.addressTerms) : {},
       capabilities: Array.isArray(actor.capabilities) ? actor.capabilities.map(String) : [],
       allowedViews: Array.isArray(actor.allowedViews) ? actor.allowedViews.map(String) : [],
+      ...(actor.features === undefined ? {} : { features: validateFeatures_(actor.features) }),
       canHomeControl: actor.canHomeControl === true,
+      ...cloneHomePins_(actor.homePins),
     };
   }
 
@@ -220,8 +255,18 @@
       addressTerms: Object.assign({}, actor.addressTerms),
       capabilities: actor.capabilities.slice(),
       allowedViews: actor.allowedViews.slice(),
+      ...(actor.features === undefined ? {} : { features: Object.assign({}, actor.features) }),
       canHomeControl: actor.canHomeControl === true,
+      ...cloneHomePins_(actor.homePins),
     };
+  }
+
+  function validateFeatures_(features) {
+    if (!features || typeof features !== 'object' || Array.isArray(features)
+        || Object.values(features).some(function(value) { return typeof value !== 'boolean'; })) {
+      throw authError_('IDENTITY_MAPPING_INVALID');
+    }
+    return Object.fromEntries(Object.entries(features));
   }
 
   function isTransientAuthError_(error) {
