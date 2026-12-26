@@ -25,13 +25,15 @@
   }
 
   const {
-    make, action, messageFor, denied, invalidResponse, displayError, retryMessage, answerError, hints, clock, money, goHome, validInstant,
+    make, action, messageFor, denied, invalidResponse, displayError, reloadStudyPage, retryMessage, answerError, hints, clock, money, goHome, validInstant,
   } = root.PALURUDailyStudy;
   const roomSize = [941, 1672];
   const tower = ['tower-night', ...roomSize];
-  const scenes = root.PALURUStudyGuardians;
-  const sceneFor = q => Object.hasOwn(scenes, q.subject) ? scenes[q.subject]
-    : { name: `${q.subject}の守護者`, floorY: .76, accent: '#d9d9ed' };
+  function sceneFor(q) {
+    const scenes = root.PALURUStudyGuardians;
+    return scenes && Object.hasOwn(scenes, q.subject) ? scenes[q.subject]
+      : { name: `${q.subject}の守護者`, floorY: .76, accent: '#d9d9ed' };
+  }
   const groups = { streak: '連続', solved: '正解', cured: 'リベンジ', unit: '単元制覇' };
   const kinds = { term: '用語', formula: '化学式', order: '並べ替え', choice: '4択' };
   const kindTime = q => `${kinds[q.kind]}は${limits[q.kind]}秒。`;
@@ -439,8 +441,12 @@
   }
 
   function showTodayError(error, retry) {
-    const title = error?.code === 'DAILY_STUDY_DISPLAY' ? '塔を表示できません' : '塔につながりません';
-    show('error', title, body => towerScreen(body, text(messageFor(error)), button('もう一度', retry, true)));
+    if (error?.code === 'DAILY_STUDY_DISPLAY') {
+      refreshWindow = refreshWait = null;
+      show('error', '塔を表示できません', body => towerScreen(body, text(messageFor(error)), button('画面を読み直す', reloadStudyPage, true)));
+    } else {
+      show('error', '塔につながりません', body => towerScreen(body, text(messageFor(error)), button('もう一度', retry, true)));
+    }
   }
 
   async function refreshToday(point = null, banner = '') {
@@ -473,7 +479,7 @@
       if (point?.announced && !failedDisplay) deferRefresh(point, refreshWait, error);
       else if (point) refreshWait = { kind: point.kind, at: Infinity, error };
       if (denied(error)) showDenied(error);
-      else if (failedDisplay) showTodayError(error, () => void refreshToday(null, banner));
+      else if (failedDisplay) showTodayError(error);
       else if (foreground) showTodayError(error, () => void refreshToday(point && (currentRefresh() || point), banner));
       else showRefreshError(error, point);
     } finally {
@@ -909,7 +915,7 @@
       if (current !== generation) return;
       if (['STUDY_DAY_CHANGED', 'STUDY_BADGES_CHANGED'].includes(error?.code)) changed = error.code;
       else if (denied(error)) showDenied(error);
-      else if (error?.code === 'DAILY_STUDY_DISPLAY' && dialog.open) showTodayError(error, () => void refreshToday());
+      else if (error?.code === 'DAILY_STUDY_DISPLAY' && dialog.open) showTodayError(error);
       else if (before === 'quest' && dialog.open) {
         const round = roundFor(questionAt());
         round.failed = true;
