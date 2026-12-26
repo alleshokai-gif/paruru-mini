@@ -25,6 +25,7 @@ function fixture(resolveActor, registerUser, options = {}) {
   let authObserver = null;
   let gisCallback = null;
   let signOutResult = Promise.resolve();
+  let signInResult = Promise.resolve({ user: true });
   const firebase = {
     browserLocalPersistence: { name: 'LOCAL' },
     initializeApp: (config) => ({ config }),
@@ -33,7 +34,7 @@ function fixture(resolveActor, registerUser, options = {}) {
       return { name: 'auth' };
     },
     GoogleAuthProvider: { credential: (token) => ({ googleIdToken: token }) },
-    signInWithCredential: async (_auth, credential) => { calls.credentials.push(credential); return { user: true }; },
+    signInWithCredential: async (_auth, credential) => { calls.credentials.push(credential); return signInResult; },
     onIdTokenChanged: (_auth, callback) => { authObserver = callback; },
     getIdToken: async (user, forceRefresh) => {
       calls.idTokens.push({ uid: user.uid, forceRefresh: forceRefresh === true });
@@ -65,6 +66,7 @@ function fixture(resolveActor, registerUser, options = {}) {
     observe: (user) => authObserver(user),
     gisSignIn: (token) => gisCallback({ credential: token }),
     delaySignOut: (promise) => { signOutResult = promise; },
+    delaySignIn: (promise) => { signInResult = promise; },
   };
 }
 
@@ -216,6 +218,87 @@ test('registered but unlinked account stays locked until admin linking is comple
   linked = true;
   await f.service.retryResolve();
   assert(f.service.getSafeState().actor.memberUserId === 'second_son', 'linked user did not become active');
+});
+
+[false, true].forEach((failed) => test(`a late registration ${failed ? 'failure' : 'answer'} does not lock the account that was switched to`, async () => {
+  const answer = deferred();
+  const required = new Error('REGISTRATION_REQUIRED');
+  required.code = 'REGISTRATION_REQUIRED';
+  const f = fixture(async (auth) => {
+    if (String(auth.idToken).includes('new-user')) throw required;
+    return { memberUserId: 'father', displayName: '父', role: 'admin', capabilities: ['home.read'], allowedViews: ['home'] };
+  }, () => answer.promise);
+  await f.service.initialize();
+  f.observe({ uid: 'new-user' });
+  await flush();
+  const registering = f.service.register('テスト');
+  await flush();
+  f.observe({ uid: 'father-uid' });
+  await flush();
+  if (failed) answer.reject(new Error('late')); else answer.resolve({ status: 'pending_link' });
+  await registering;
+  assert(f.calls.states.at(-1).state === 'active', 'the late answer replaced the active account');
+  assert(!f.calls.states.some((state) => state.state === 'link_pending'), 'the late answer was published');
+}));
+
+test('a token refresh during sign-out or an account switch never opens the old session again', async () => {
+  for (const leave of ['logout', 'beginAccountSwitch']) {
+    const f = fixture(async () => ({ memberUserId: 'father', displayName: '父', role: 'admin', capabilities: ['home.read'], allowedViews: ['home'] }));
+    const pending = deferred();
+    f.delaySignOut(pending.promise);
+    await f.service.initialize();
+    f.observe({ uid: 'father-uid' });
+    await flush();
+    const leaving = f.service[leave]();
+    const seen = f.calls.states.length;
+    f.observe({ uid: 'father-uid' });
+    await flush();
+    assert(f.calls.states.slice(seen).length === 0 && f.service.getSafeState().actor === null, `${leave}: old session must stay closed`);
+    pending.resolve();
+    f.observe(null);
+    await leaving;
+    f.observe({ uid: 'father-uid' });
+    await flush();
+    assert(f.calls.states.at(-1).state === 'active', `${leave}: signing in again works`);
+  }
+});
+
+test('after a failed sign-out only a new sign-in opens the account again', async () => {
+  const f = fixture(async () => ({ memberUserId: 'father', displayName: '父', role: 'admin', capabilities: ['home.read'], allowedViews: ['home'] }));
+  const pending = deferred();
+  f.delaySignOut(pending.promise);
+  await f.service.initialize();
+  f.observe({ uid: 'father-uid' });
+  await flush();
+  const first = f.service.logout();
+  assert(f.calls.invalidations.length <= 1, 'one sign-out');
+  const second = f.service.beginAccountSwitch();
+  const signIn = deferred();
+  f.delaySignIn(signIn.promise);
+  f.gisSignIn('early');
+  await flush();
+  assert(f.calls.credentials.length === 0, 'a sign-in waits for the running sign-out');
+  pending.reject(new Error('storage'));
+  const failures = await Promise.allSettled([first, second]);
+  assert(failures.every((item) => item.status === 'rejected') && f.calls.invalidations.length === 1, 'a second press joins the first');
+  await flush();
+  assert(f.calls.credentials.length === 1, 'the waiting sign-in continues');
+  f.observe({ uid: 'father-uid' });
+  await flush();
+  assert(f.service.getSafeState().actor === null, 'an unfinished sign-in does not open the old session');
+  signIn.reject(new Error('cancelled'));
+  await flush();
+  f.observe({ uid: 'father-uid' });
+  await flush();
+  assert(f.service.getSafeState().actor === null, 'a failed sign-in does not open the old session');
+  f.delaySignIn(Promise.resolve({ user: { uid: 'father-uid' } }));
+  f.gisSignIn('again');
+  await flush();
+  assert(f.service.getSafeState().actor.memberUserId === 'father', 'the new sign-in opens the account');
+  await f.service.logout().catch(() => {});
+  f.observe({ uid: 'father-uid' });
+  await flush();
+  assert(f.service.getSafeState().actor === null, 'a token refresh after a failed sign-out stays closed');
 });
 
 test('logout clears actor context before Firebase sign-out completes', async () => {
