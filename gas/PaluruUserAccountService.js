@@ -99,12 +99,10 @@ function registerPaluruUser_(body) {
     }
 
     const sheet = ensurePaluruUsersSheet_();
+    // Still under the lock: take the next free second, so that waiting people never share a time.
     let now = nowTokyoString_();
-    // Still under the lock: wait for the next second so that every registration time is unique.
-    for (let tries = 0; hasSameRegistrationTime_('', now); tries += 1) {
-      if (tries >= 3) throw paluruUserError_('USER_ACCOUNT_CONFLICT');
-      Utilities.sleep(1000);
-      now = nowTokyoString_();
+    while (hasSameRegistrationTime_('', now)) {
+      now = formatRegisteredAt_(new Date(new Date(now.replace(' ', 'T') + '+09:00').getTime() + 1000));
     }
     const userAccountId = 'usr_' + String(Utilities.getUuid()).replace(/-/g, '');
     sheet.appendRow([
@@ -341,10 +339,11 @@ function isPlainTextSubject_(value) {
   return /^[A-Za-z0-9]+$/.test(value) && isNaN(Number(value));
 }
 
-// The admin matches the registration time with the person's own screen, so one time means one person.
+// The admin matches the registration time with the person's own screen, so one time means one waiting person.
 function hasSameRegistrationTime_(userAccountId, createdAt) {
   return readRowsByHeaders_(ensurePaluruUsersSheet_(), PALURU_USERS_HEADERS).some(function(row) {
-    return row.userAccountId !== userAccountId && formatRegisteredAt_(row.createdAt) === formatRegisteredAt_(createdAt);
+    return row.userAccountId !== userAccountId && row.status === 'pending_link'
+      && formatRegisteredAt_(row.createdAt) === formatRegisteredAt_(createdAt);
   });
 }
 

@@ -71,7 +71,6 @@ function world(options = {}) {
     }) },
     Utilities: {
       formatDate: tokyo,
-      sleep() { control.writes += 1; },
       getUuid: () => `id-${++ids}`,
       computeDigest: (_algorithm, value) => Array.from(Buffer.from(String(value))),
       DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 },
@@ -219,16 +218,18 @@ test('the waiting person and the admin see the same registration time', () => {
   assert.deepStrictEqual([response('Z').error.code, response('Z').data], ['REGISTRATION_REQUIRED', {}]);
 });
 
-test('two registrations never share a time', () => {
+test('waiting people never share a registration time', () => {
   const w = world();
-  let clock = 0;
-  w.context.nowTokyoString_ = () => `2026-01-02 03:04:0${clock}`;
-  w.context.Utilities.sleep = () => { assert.strictEqual(w.control.locked, true); clock += 1; };
-  const times = ['N', 'N2', 'N3'].map((uid) => w.register(uid).value.registeredAt);
-  assert.strictEqual(new Set(times).size, 3);
-  w.context.Utilities.sleep = () => {};
-  assert.strictEqual(w.register('N4').code, 'USER_ACCOUNT_CONFLICT');
-  assert.strictEqual(w.tabs.PALURU_Users.length, 4);
+  w.context.nowTokyoString_ = () => '2026-01-02 03:04:59';
+  assert.deepStrictEqual(['N', 'N2', 'N3'].map((uid) => w.register(uid).value.registeredAt),
+    ['2026-01-02 03:04:59', '2026-01-02 03:05:00', '2026-01-02 03:05:01']);
+  ['mother', 'eldest_son', 'youngest_daughter'].forEach((member, index) => {
+    assert.strictEqual(w.link(w.accountId(['N', 'N2', 'N3'][index]), member).ok, true);
+  });
+  // Somebody already linked with the same time is not in the list, so nobody is held up.
+  w.register('N4');
+  w.tabs.PALURU_Users[4][5] = w.tabs.PALURU_Users[1][5];
+  assert.notStrictEqual(w.link(w.accountId('N4'), 'mother').code, 'USER_ACCOUNT_CONFLICT');
 });
 
 test('the youngest member is never linked to a guardian or admin row', () => {

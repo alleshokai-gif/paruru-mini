@@ -139,11 +139,11 @@
     async function register(displayName) {
       if (!currentUser) throw authError_('AUTHENTICATION_REQUIRED');
       const uid = currentUser.uid;
-      const authEnvelope = await getAuthEnvelope(false);
       // A late answer must not lock an account that was switched to or became active meanwhile.
       const outdated = function() { return !currentUser || currentUser.uid !== uid || Boolean(actorContext); };
       let result;
       try {
+        const authEnvelope = await getAuthEnvelope(false);
         result = await registerUser(authEnvelope, { displayName: String(displayName || '').trim() });
       } catch (error) {
         if (outdated()) return null;
