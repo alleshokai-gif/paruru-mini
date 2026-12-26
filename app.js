@@ -1085,8 +1085,9 @@ function renderPendingPaluruUserLinks_(data) {
           targetMemberUserId,
           accountEmail,
         });
-        await loadPendingPaluruUserLinks_();
+        if (activeMembershipContext?.role === "admin") await loadPendingPaluruUserLinks_();
       } catch (error) {
+        if (activeMembershipContext?.role !== "admin") return;
         if (authAdminLinkingStatus) authAdminLinkingStatus.textContent = `紐付けできませんでした: ${String(error?.code || "UNKNOWN")}`;
       } finally {
         button.disabled = false;

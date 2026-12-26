@@ -32,6 +32,7 @@
     let generation = 0;
     let initialized = false;
     let refreshingUser = null;
+    let signingOutUid = '';
 
     function publish_(state, safeCode) {
       onState(Object.freeze({
@@ -115,6 +116,8 @@
         cancel_on_tap_outside: false,
       });
       firebase.onIdTokenChanged(auth, function(user) {
+        // A token refresh of the account being signed out must not open its session again.
+        if (user && user.uid === signingOutUid) return;
         if (user && user.uid === refreshingUser?.uid && user.uid === currentUser?.uid) return;
         resolveCurrentUser_(user).catch(function() {});
       });
@@ -188,24 +191,27 @@
       }
     }
 
-    async function logout() {
+    async function signOutCurrentUser_() {
+      signingOutUid = currentUser ? currentUser.uid : signingOutUid;
       const invalidation = invalidateCurrentReadSession_(currentUser);
       clearActor_();
       currentUser = null;
       publish_(AUTH_STATES.SIGNED_OUT);
-      await invalidation;
-      await firebase.signOut(auth);
+      try {
+        await invalidation;
+        await firebase.signOut(auth);
+      } finally {
+        signingOutUid = '';
+      }
       gis.disableAutoSelect();
     }
 
+    async function logout() {
+      return signOutCurrentUser_();
+    }
+
     async function beginAccountSwitch() {
-      const invalidation = invalidateCurrentReadSession_(currentUser);
-      clearActor_();
-      currentUser = null;
-      publish_(AUTH_STATES.SIGNED_OUT);
-      await invalidation;
-      await firebase.signOut(auth);
-      gis.disableAutoSelect();
+      return signOutCurrentUser_();
     }
 
     return Object.freeze({

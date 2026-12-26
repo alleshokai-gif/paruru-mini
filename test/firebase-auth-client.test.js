@@ -239,6 +239,28 @@ test('registered but unlinked account stays locked until admin linking is comple
   assert(!f.calls.states.some((state) => state.state === 'link_pending'), 'the late answer was published');
 }));
 
+test('a token refresh during sign-out or an account switch never opens the old session again', async () => {
+  for (const leave of ['logout', 'beginAccountSwitch']) {
+    const f = fixture(async () => ({ memberUserId: 'father', displayName: '父', role: 'admin', capabilities: ['home.read'], allowedViews: ['home'] }));
+    const pending = deferred();
+    f.delaySignOut(pending.promise);
+    await f.service.initialize();
+    f.observe({ uid: 'father-uid' });
+    await flush();
+    const leaving = f.service[leave]();
+    const seen = f.calls.states.length;
+    f.observe({ uid: 'father-uid' });
+    await flush();
+    assert(f.calls.states.slice(seen).length === 0 && f.service.getSafeState().actor === null, `${leave}: old session must stay closed`);
+    pending.resolve();
+    f.observe(null);
+    await leaving;
+    f.observe({ uid: 'father-uid' });
+    await flush();
+    assert(f.calls.states.at(-1).state === 'active', `${leave}: signing in again works`);
+  }
+});
+
 test('logout clears actor context before Firebase sign-out completes', async () => {
   const pending = deferred();
   const f = fixture(async () => ({ memberUserId: 'father', displayName: '父', role: 'admin', capabilities: ['home.read'], allowedViews: ['home'] }));

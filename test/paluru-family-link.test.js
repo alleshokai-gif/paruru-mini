@@ -466,7 +466,7 @@ test('the admin confirms the person before the link is sent', async () => {
   const sent = []; const asked = []; let answer = false;
   const list = element('div');
   const context = vm.createContext({
-    document: { createElement: element }, authAdminLinkingList: list, authAdminLinkingStatus: null,
+    document: { createElement: element }, authAdminLinkingList: list, authAdminLinkingStatus: null, activeMembershipContext: { role: 'admin' },
     window: { confirm: (text) => { asked.push(text); return answer; } },
     callHomeControlApi: async (body) => { sent.push(body); }, loadPendingPaluruUserLinks_: async () => {},
   });
