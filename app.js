@@ -336,6 +336,7 @@ const authLogoutButton = document.querySelector("#authLogoutButton");
 const authAdminLinkingSection = document.querySelector("#authAdminLinkingSection");
 const authAdminLinkingRefresh = document.querySelector("#authAdminLinkingRefresh");
 const authAdminLinkingStatus = document.querySelector("#authAdminLinkingStatus");
+const authAdminRoster = document.querySelector("#authAdminRoster");
 const authAdminLinkingList = document.querySelector("#authAdminLinkingList");
 const buildVersion = document.querySelector("#buildVersion");
 const transportDiagnosticsPanel = document.querySelector("#transportDiagnosticsPanel");
@@ -914,8 +915,8 @@ function handleFirebaseAuthenticationState_(value) {
     return;
   }
   if (state === "link_pending") {
-    const registeredAt = String(value.registeredAt || "");
-    showAuthenticationState(`ユーザー登録は完了しています。${registeredAt ? `登録時刻「${registeredAt}」を管理者に伝えてください。` : ""}家族との紐付けが完了すると利用できます。`, "link_pending");
+    const accountEmail = String(value.accountEmail || "");
+    showAuthenticationState(`ユーザー登録は完了しています。${accountEmail ? `登録したGoogleアカウント「${accountEmail}」を管理者に伝えてください。` : ""}家族との紐付けが完了すると利用できます。`, "link_pending");
     return;
   }
   const code = String(value?.safeCode || "AUTHENTICATION_FAILED");
@@ -982,11 +983,29 @@ async function loadPendingPaluruUserLinks_() {
   if (authAdminLinkingStatus) authAdminLinkingStatus.textContent = "確認中…";
   try {
     const data = await callHomeControlApi({ action: "auth.registration.pending.list" });
+    renderPaluruRoster_(data);
     renderPendingPaluruUserLinks_(data);
-    if (authAdminLinkingStatus) authAdminLinkingStatus.textContent = data.users?.length ? `${data.users.length}件の登録待ち` : "登録待ちはありません。";
+    if (authAdminLinkingStatus) authAdminLinkingStatus.textContent = `${data.users?.length ? `${data.users.length}件の登録待ち` : "登録待ちはありません"}（${new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })} 時点）`;
   } catch (error) {
     if (authAdminLinkingStatus) authAdminLinkingStatus.textContent = `取得できませんでした: ${String(error?.code || "UNKNOWN")}`;
   }
+}
+
+function renderPaluruRoster_(data) {
+  if (!authAdminRoster) return;
+  const states = { active: "利用中", not_linked: "未登録", no_row: "未登録・名簿の行なし", check: "要確認・名簿に不整合" };
+  const roles = { admin: "管理者", guardian: "保護者", self_record: "本人記録", "": "基本" };
+  const roster = Array.isArray(data?.roster) ? data.roster : [];
+  authAdminRoster.replaceChildren(...roster.map((member) => {
+    const item = document.createElement("li");
+    const name = document.createElement("span");
+    name.textContent = String(member.displayName || "");
+    const state = document.createElement("span");
+    const role = ["active", "not_linked"].includes(member.state) ? `・権限 ${roles[member.role] ?? "不明"}` : "";
+    state.textContent = `${states[member.state] || states.check}${role}`;
+    item.append(name, state);
+    return item;
+  }));
 }
 
 function renderPendingPaluruUserLinks_(data) {
@@ -1000,7 +1019,11 @@ function renderPendingPaluruUserLinks_(data) {
 
     const label = document.createElement("strong");
     label.textContent = String(user.displayName || "登録ユーザー");
-    // Anyone can type a family name. The person sees the same time on their own screen.
+    // Anyone can type a family name, so the admin compares the address Google verified.
+    const accountEmail = String(user.accountEmail || "");
+    const account = document.createElement("span");
+    account.className = "auth-link-account";
+    account.textContent = accountEmail || "Googleアカウントを確認できません。本人にPALURUを開き直してもらい、「更新」を押してください。";
     const registeredAt = String(user.createdAt || "");
     const nameKey = label.textContent.normalize("NFKC").replace(/\s/g, "");
     const repeated = users.filter((item) => String(item.displayName || "").normalize("NFKC").replace(/\s/g, "") === nameKey).length > 1;
@@ -1024,17 +1047,20 @@ function renderPendingPaluruUserLinks_(data) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = "紐付ける";
+    const resuming = Array.isArray(user.members);
+    button.disabled = !accountEmail && !resuming;
     button.addEventListener("click", async () => {
       const targetMemberUserId = String(select.value || "");
       if (!targetMemberUserId) return;
       const memberName = select.options[select.selectedIndex]?.textContent || "";
-      if (!window.confirm(`「${label.textContent}」さん（${registered.textContent || "登録日時は不明"}）を「${memberName}」として紐付けます。\n本人の画面に出ている登録時刻と同じですか？ この画面では取り消せません。`)) return;
+      if (!window.confirm(`「${label.textContent}」さんを「${memberName}」として紐付けます。\nGoogleアカウント: ${accountEmail || "前回確認済み"}\nこれは${memberName}本人のアカウントですか？ この画面では取り消せません。`)) return;
       button.disabled = true;
       try {
         await callHomeControlApi({
           action: "auth.registration.link",
           userAccountId: String(user.userAccountId || ""),
           targetMemberUserId,
+          accountEmail,
         });
         await loadPendingPaluruUserLinks_();
       } catch (error) {
@@ -1045,7 +1071,7 @@ function renderPendingPaluruUserLinks_(data) {
     });
 
     const who = document.createElement("div");
-    who.append(label, registered);
+    who.append(label, account, registered);
     row.append(who, select, button);
     authAdminLinkingList.appendChild(row);
   });

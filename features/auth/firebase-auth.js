@@ -32,13 +32,13 @@
     let generation = 0;
     let initialized = false;
 
-    function publish_(state, safeCode, registeredAt) {
+    function publish_(state, safeCode, accountEmail) {
       onState(Object.freeze(Object.assign({
         state: state,
         safeCode: String(safeCode || ''),
         signedIn: Boolean(currentUser),
         actor: actorContext ? cloneActor_(actorContext) : null,
-      }, registeredAt ? { registeredAt: String(registeredAt) } : {})));
+      }, accountEmail ? { accountEmail: String(accountEmail) } : {})));
     }
 
     function clearActor_() {
@@ -82,7 +82,7 @@
           return null;
         }
         if (code === 'MEMBER_LINK_PENDING') {
-          publish_(AUTH_STATES.LINK_PENDING, code, error && error.registeredAt);
+          publish_(AUTH_STATES.LINK_PENDING, code, error && error.accountEmail);
           return null;
         }
         publish_(AUTH_STATES.ERROR, code);
@@ -150,7 +150,7 @@
         throw error;
       }
       if (outdated()) return result;
-      publish_(AUTH_STATES.LINK_PENDING, 'MEMBER_LINK_PENDING', result && result.registeredAt);
+      publish_(AUTH_STATES.LINK_PENDING, 'MEMBER_LINK_PENDING', result && result.accountEmail);
       return result;
     }
 

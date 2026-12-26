@@ -3451,8 +3451,28 @@ body:not(.is-authenticated) .drawer-overlay {
   min-width: 0;
 }
 
-.auth-link-row small {
+.auth-link-row small,
+.auth-link-account {
   display: block;
+}
+
+.auth-link-account {
+  overflow-wrap: anywhere;
+}
+
+.auth-roster {
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auth-roster li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #d8dce3;
 }
 
 @media (max-width: 640px) {

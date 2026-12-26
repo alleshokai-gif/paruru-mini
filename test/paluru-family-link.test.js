@@ -54,6 +54,8 @@ function world(options = {}) {
     }),
   });
   let ids = 0;
+  const cache = {};
+  const accounts = {};
   const context = vm.createContext({
     SpreadsheetApp: {
       flush() { if (control.flushFails) throw new Error('injected flush failure'); control.dirty = false; },
@@ -76,6 +78,14 @@ function world(options = {}) {
       DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 },
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: () => '' }) },
+    CacheService: { getScriptCache: () => {
+      if (control.cacheFails) throw new Error('injected cache failure');
+      return {
+        get: (key) => (key in cache ? cache[key] : null),
+        put: (key, value, seconds) => { assert(seconds <= 21600); cache[key] = value; },
+        remove: (key) => { delete cache[key]; },
+      };
+    } },
     nowTokyoString_: () => `2026-01-02 03:04:${String(control.writes % 60).padStart(2, '0')}`,
   });
   ['HomeMemberPolicy', 'HomeMembershipService', 'FirebaseAuthVerifier', 'HomeIdentityService',
@@ -83,8 +93,13 @@ function world(options = {}) {
     vm.runInContext(fs.readFileSync(path.join(root, 'gas', `${name}.js`), 'utf8'), context);
   });
   // A token is "<uid>|<device>": two devices of one account share the uid.
-  vm.runInContext(`verifyFirebaseIdToken_ = function(token) {
+  context.lookupFirebaseAccount_ = (token) => {
+    const uid = token.split('|')[0];
+    return accounts[uid] || { emailVerified: true, providerUserInfo: [{ providerId: 'google.com', email: `${uid}@example.com` }] };
+  };
+  vm.runInContext(`verifyFirebaseIdToken_ = function(token, overrides) {
     if (!token) throw firebaseAuthError_('AUTH_TOKEN_INVALID');
+    if (overrides && overrides.lookupAccount) overrides.lookupAccount(token, {});
     return { provider: 'firebase:test', providerSubject: token.split('|')[0], authTime: 1 };
   };`, context);
   const call = (name, uid, extra) => {
@@ -94,10 +109,12 @@ function world(options = {}) {
     } catch (error) { return { ok: false, code: context.normalizeAuthRegistrationErrorCode_(error.code) }; }
   };
   return {
-    tabs, control, addMember, context,
+    tabs, control, addMember, context, cache, accounts,
     register: (uid, displayName = 'テスト') => call('registerPaluruUser_', uid, { displayName }),
     list: (uid = 'A') => call('listPendingPaluruUserLinks_', uid),
-    link: (userAccountId, targetMemberUserId, uid = 'A') => call('linkPaluruUserToMember_', uid, { userAccountId, targetMemberUserId }),
+    // The admin screen sends back the address it was shown.
+    link: (userAccountId, targetMemberUserId, uid = 'A', accountEmail = cache[`paluru_pending_email_v1_${userAccountId}`]) => (
+      call('linkPaluruUserToMember_', uid, { userAccountId, targetMemberUserId, accountEmail })),
     actor: (uid) => call('resolveFirebaseAuthenticatedActor_', uid),
     accountId: (uid) => tabs.PALURU_Users.find((row) => row[2] === uid)[0],
     everything: () => JSON.stringify(tabs),
@@ -205,31 +222,72 @@ test('an interrupted link keeps the approved pair and is finished by repeating',
   });
 });
 
-test('the waiting person and the admin see the same registration time', () => {
+test('the admin links by the address Google verified, which is never stored in a sheet', () => {
   const w = world();
-  const first = w.register('N').value.registeredAt;
-  assert.match(first, /^2026-01-02 03:04:\d\d$/);
-  assert(w.tabs.PALURU_Users[1][5] instanceof Date);
-  assert.strictEqual(w.register('N').value.registeredAt, first);
-  assert.strictEqual(w.list().value.users[0].createdAt, first);
-  w.context.json_ = (value) => value;
-  const response = (uid) => JSON.parse(JSON.stringify(w.context.authSessionResolve_({ auth: { provider: 'firebase', idToken: uid } })));
-  assert.deepStrictEqual([response('N').error.code, response('N').data], ['MEMBER_LINK_PENDING', { registeredAt: first }]);
-  assert.deepStrictEqual([response('Z').error.code, response('Z').data], ['REGISTRATION_REQUIRED', {}]);
+  assert.strictEqual(w.register('N', '母').value.accountEmail, 'n@example.com');
+  assert.strictEqual(w.register('Z', '母').value.accountEmail, 'z@example.com');
+  assert.deepStrictEqual(w.list().value.users.map((user) => user.accountEmail), ['n@example.com', 'z@example.com']);
+  const before = w.everything();
+  [undefined, '', 'z@example.com', 'N@example.com'].forEach((email) => {
+    const answer = w.link(w.accountId('N'), 'mother', 'A', email === undefined ? null : email);
+    assert.strictEqual(answer.code, 'ACCOUNT_CHECK_REQUIRED');
+  });
+  assert.strictEqual(w.everything(), before);
+  assert.strictEqual(w.link(w.accountId('N'), 'mother').ok, true);
+  assert(!w.everything().includes('@'));
+  assert.deepStrictEqual(Object.values(w.cache), ['z@example.com'], 'forgotten after the link');
 });
 
-test('waiting people never share a registration time', () => {
+test('a lost address stops only the link and returns when the person opens PALURU again', () => {
   const w = world();
-  w.context.nowTokyoString_ = () => '2026-01-02 03:04:59';
-  assert.deepStrictEqual(['N', 'N2', 'N3'].map((uid) => w.register(uid).value.registeredAt),
-    ['2026-01-02 03:04:59', '2026-01-02 03:05:00', '2026-01-02 03:05:01']);
-  ['mother', 'eldest_son', 'youngest_daughter'].forEach((member, index) => {
-    assert.strictEqual(w.link(w.accountId(['N', 'N2', 'N3'][index]), member).ok, true);
+  w.context.json_ = (value) => value;
+  const open = (uid) => JSON.parse(JSON.stringify(w.context.authSessionResolve_({ auth: { provider: 'firebase', idToken: uid } })));
+  w.control.cacheFails = true;
+  assert.strictEqual(w.register('N').ok, true);
+  assert.deepStrictEqual([open('N').error.code, open('N').data], ['MEMBER_LINK_PENDING', { accountEmail: 'n@example.com' }]);
+  assert.strictEqual(w.list().value.users[0].accountEmail, '');
+  assert.strictEqual(w.link(w.accountId('N'), 'mother', 'A', '').code, 'ACCOUNT_CHECK_REQUIRED');
+  assert.strictEqual(w.actor('A').ok, true);
+  w.control.cacheFails = false;
+  open('N');
+  assert.strictEqual(w.list().value.users[0].accountEmail, 'n@example.com');
+  assert.strictEqual(w.link(w.accountId('N'), 'mother').ok, true);
+  assert.deepStrictEqual([open('Z').error.code, open('Z').data], ['REGISTRATION_REQUIRED', {}]);
+});
+
+test('only an address that Google verified is used', () => {
+  const google = (email) => ({ providerId: 'google.com', email });
+  [
+    { emailVerified: false, providerUserInfo: [google('n@example.com')] },
+    { emailVerified: true, email: 'typed@example.com', providerUserInfo: [{ providerId: 'password', email: 'typed@example.com' }] },
+    { emailVerified: true, providerUserInfo: [google('n\u0430@example.com')] },
+    { emailVerified: true, providerUserInfo: [google('a@example.com'), google('b@example.com')] },
+    { emailVerified: true },
+  ].forEach((account) => {
+    const w = world();
+    w.accounts.N = account;
+    assert.strictEqual(w.register('N').value.accountEmail, '');
+    assert.strictEqual(w.link(w.accountId('N'), 'mother', 'A', '').code, 'ACCOUNT_CHECK_REQUIRED');
   });
-  // Somebody already linked with the same time is not in the list, so nobody is held up.
-  w.register('N4');
-  w.tabs.PALURU_Users[4][5] = w.tabs.PALURU_Users[1][5];
-  assert.notStrictEqual(w.link(w.accountId('N4'), 'mother').code, 'USER_ACCOUNT_CONFLICT');
+});
+
+test('the admin sees the current state of all six members without changing it', () => {
+  const w = world();
+  w.addMember('mother', '母', '');
+  const before = w.roster();
+  const states = () => Object.fromEntries(w.list().value.roster.map((member) => [member.memberUserId, `${member.state}:${member.role}`]));
+  assert.deepStrictEqual(states(), {
+    father: 'active:admin', mother: 'not_linked:', eldest_son: 'no_row:', eldest_daughter: 'active:self_record',
+    second_son: 'active:self_record', youngest_daughter: 'no_row:',
+  });
+  assert.strictEqual(w.roster(), before);
+  assert.strictEqual(w.list('B').code, 'FORBIDDEN');
+  assert.strictEqual(w.list('Z').code, 'IDENTITY_NOT_MAPPED');
+  // Two active links, a link without a row, and a disabled row are all shown as needing a check.
+  w.tabs.Home_Identities.push(['h1', 'second_son', 'firebase:test', 'B2', 'active', 't', 't']);
+  w.tabs.Home_Identities.push(['h1', 'eldest_son', 'firebase:test', 'D', 'active', 't', 't']);
+  w.addMember('youngest_daughter', '次女', '', 'disabled');
+  ['second_son', 'eldest_son', 'youngest_daughter'].forEach((id) => assert(states()[id].startsWith('check:'), id));
 });
 
 test('the youngest member is never linked to a guardian or admin row', () => {
@@ -285,12 +343,6 @@ test('odd stored data never opens a second link', () => {
   numeric.register('N');
   numeric.tabs.PALURU_Users[1][2] = 123;
   assert.strictEqual(numeric.link(numeric.tabs.PALURU_Users[1][0], 'mother').code, 'USER_ACCOUNT_CONFLICT');
-  // Older rows with the same time cannot be told apart, so neither is linked.
-  const twins = world();
-  twins.register('N');
-  twins.register('N2');
-  twins.tabs.PALURU_Users[2][5] = twins.tabs.PALURU_Users[1][5];
-  ['N', 'N2'].forEach((uid) => assert.strictEqual(twins.link(twins.accountId(uid), 'mother').code, 'USER_ACCOUNT_CONFLICT'));
   // An extra column does not stop the link.
   const extra = world();
   extra.tabs.Home_Identities[0].push('note');
@@ -377,20 +429,23 @@ test('the admin confirms the person before the link is sent', async () => {
   vm.runInContext(source, context);
   context.renderPendingPaluruUserLinks_({
     users: [
-      { userAccountId: 'u1', displayName: 'テスト', createdAt: '2026-01-02 03:04:05' },
+      { userAccountId: 'u1', displayName: 'テスト', createdAt: '2026-01-02 03:04:05', accountEmail: 'n@example.com' },
       { userAccountId: 'u2', displayName: 'テ スト', createdAt: '2026-01-02 09:00:00', members: [] },
+      { userAccountId: 'u3', displayName: '別', createdAt: '2026-01-02 09:00:00', accountEmail: '' },
     ], members: [{ memberUserId: 'mother', displayName: '母' }],
   });
   const [who, select, button] = list.children[0].children;
-  const registered = who.children[1];
+  const [, account, registered] = who.children;
+  assert.strictEqual(account.textContent, 'n@example.com');
+  assert.deepStrictEqual(list.children.map((row) => Boolean(row.children[2].disabled)), [false, false, true]);
   assert.strictEqual(list.children[1].children[1].options.length, 1, 'only the placeholder');
   select.value = 'mother'; select.selectedIndex = 1;
   await button.listeners.click();
   assert.strictEqual(sent.length, 0);
-  assert(['テスト', '母', '2026-01-02 03:04:05', '同じ名前'].every((text) => asked[0].includes(text)));
-  assert(registered.textContent.includes('2026-01-02 03:04'));
+  assert(['テスト', '母', 'n@example.com'].every((text) => asked[0].includes(text)));
+  assert(['2026-01-02 03:04', '同じ名前'].every((text) => registered.textContent.includes(text)));
   answer = true;
   await button.listeners.click();
   assert.strictEqual(sent.length, 1);
-  assert.deepStrictEqual([sent[0].userAccountId, sent[0].targetMemberUserId], ['u1', 'mother']);
+  assert.deepStrictEqual([sent[0].userAccountId, sent[0].targetMemberUserId, sent[0].accountEmail], ['u1', 'mother', 'n@example.com']);
 });
