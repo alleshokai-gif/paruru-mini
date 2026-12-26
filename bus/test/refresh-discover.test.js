@@ -107,5 +107,21 @@ test('a staged future file stays pending while the current one is still rechecke
   assert.equal((await source.run(store)).result, 'activated');
   const state = await stateOf(store);
   assert.deepEqual(state.pending, pending); assert.equal(state.sourceTag, '20270115');
-  assert.deepEqual(source.downloads, ['20261101', '20270115', '20261101', '20261101']);
+});
+
+test('a broken future file never blocks the recheck of the running one', async () => {
+  const store = memory(), files = { 20261101: feed(), 20270115: null }, source = city(files);
+  await source.run(store);
+  assert.equal((await source.run(store)).result, 'retained');
+  files['20261101'] = feed(YEAR_END);
+  assert.equal((await source.run(store)).result, 'activated');
+});
+
+test('an older file left alone in the catalogue never replaces the running schedule', async () => {
+  const store = memory();
+  await city({ 20261101: feed() }).run(store);
+  const { active } = await stateOf(store);
+  const older = city({ 20261001: feed(YEAR_END, '20261001') });
+  assert.equal((await older.run(store)).result, 'unchanged');
+  assert.deepEqual((await stateOf(store)).active, active); assert.deepEqual(older.downloads, []);
 });

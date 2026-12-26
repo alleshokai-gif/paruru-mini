@@ -64,7 +64,7 @@ export function buildSeibuArrivals({ artifact, realtime = null, now, realtimeErr
         if (!special && !active.has(serviceKey)) active.set(serviceKey, serviceActive(artifact, row.serviceId, day));
         if (!special && !active.get(serviceKey)) continue;
         const scheduledDeparture = day + row.scheduledSeconds;
-        const matches = (updates.get(row.tripId) || []).filter((update) => !update.trip.routeId || update.trip.routeId === row.routeId)
+        const matches = (special ? [] : updates.get(row.tripId) || []).filter((update) => !update.trip.routeId || update.trip.routeId === row.routeId)
           .filter((update) => !update.trip.startDate || update.trip.startDate === date);
         const update = matches.length === 1 ? matches[0] : null;
         const updateFresh = feedFresh && update && fresh(update.timestamp ?? realtime.timestamp, now, LIMITS.tripMaxAgeSec);

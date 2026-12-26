@@ -27,9 +27,13 @@ function expand(name) {
   return directions;
 }
 
-const SCHEDULES = Object.freeze(Object.fromEntries(Object.keys(YEAR_END_TRIPS).map((name) => [name, expand(name)])));
+// Expanded on first use, so ordinary days never depend on this data.
+const schedules = new Map();
 
 // Rows for a special service date (YYYYMMDD), or null when the GTFS calendar applies.
 export function yearEndRows(directionId, date) {
-  return Object.hasOwn(YEAR_END_DATES, date) ? SCHEDULES[YEAR_END_DATES[date]][directionId] ?? fail() : null;
+  if (!Object.hasOwn(YEAR_END_DATES, date)) return null;
+  const name = YEAR_END_DATES[date];
+  if (!schedules.has(name)) schedules.set(name, expand(name));
+  return schedules.get(name)[directionId] ?? fail();
 }
