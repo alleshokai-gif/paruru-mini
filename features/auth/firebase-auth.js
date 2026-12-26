@@ -97,9 +97,15 @@
       const googleIdToken = String(response && response.credential || '').trim();
       if (!googleIdToken) throw authError_('GOOGLE_CREDENTIAL_MISSING');
       if (leaving) await leaving.catch(function() {});
-      signedOutUid = '';
       const credential = firebase.GoogleAuthProvider.credential(googleIdToken);
-      return firebase.signInWithCredential(auth, credential);
+      const result = await firebase.signInWithCredential(auth, credential);
+      const user = result && result.user;
+      // Its token notice was ignored while the account counted as signed out.
+      if (user && user.uid && user.uid === signedOutUid) {
+        signedOutUid = '';
+        resolveCurrentUser_(user).catch(function() {});
+      }
+      return result;
     }
 
     async function initialize() {
@@ -119,7 +125,7 @@
         cancel_on_tap_outside: false,
       });
       firebase.onIdTokenChanged(auth, function(user) {
-        // After a sign-out only a new sign-in opens the same account again, not a late token
+        // After a sign-out only a completed new sign-in opens the same account again, not a late token
         // refresh, even when Firebase failed to sign out.
         if (user && user.uid === signedOutUid) return;
         signedOutUid = '';

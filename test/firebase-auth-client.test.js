@@ -25,6 +25,7 @@ function fixture(resolveActor, registerUser, options = {}) {
   let authObserver = null;
   let gisCallback = null;
   let signOutResult = Promise.resolve();
+  let signInResult = Promise.resolve({ user: true });
   const firebase = {
     browserLocalPersistence: { name: 'LOCAL' },
     initializeApp: (config) => ({ config }),
@@ -33,7 +34,7 @@ function fixture(resolveActor, registerUser, options = {}) {
       return { name: 'auth' };
     },
     GoogleAuthProvider: { credential: (token) => ({ googleIdToken: token }) },
-    signInWithCredential: async (_auth, credential) => { calls.credentials.push(credential); return { user: true }; },
+    signInWithCredential: async (_auth, credential) => { calls.credentials.push(credential); return signInResult; },
     onIdTokenChanged: (_auth, callback) => { authObserver = callback; },
     getIdToken: async (user, forceRefresh) => {
       calls.idTokens.push({ uid: user.uid, forceRefresh: forceRefresh === true });
@@ -65,6 +66,7 @@ function fixture(resolveActor, registerUser, options = {}) {
     observe: (user) => authObserver(user),
     gisSignIn: (token) => gisCallback({ credential: token }),
     delaySignOut: (promise) => { signOutResult = promise; },
+    delaySignIn: (promise) => { signInResult = promise; },
   };
 }
 
@@ -271,6 +273,8 @@ test('after a failed sign-out only a new sign-in opens the account again', async
   const first = f.service.logout();
   assert(f.calls.invalidations.length <= 1, 'one sign-out');
   const second = f.service.beginAccountSwitch();
+  const signIn = deferred();
+  f.delaySignIn(signIn.promise);
   f.gisSignIn('early');
   await flush();
   assert(f.calls.credentials.length === 0, 'a sign-in waits for the running sign-out');
@@ -280,6 +284,15 @@ test('after a failed sign-out only a new sign-in opens the account again', async
   await flush();
   assert(f.calls.credentials.length === 1, 'the waiting sign-in continues');
   f.observe({ uid: 'father-uid' });
+  await flush();
+  assert(f.service.getSafeState().actor === null, 'an unfinished sign-in does not open the old session');
+  signIn.reject(new Error('cancelled'));
+  await flush();
+  f.observe({ uid: 'father-uid' });
+  await flush();
+  assert(f.service.getSafeState().actor === null, 'a failed sign-in does not open the old session');
+  f.delaySignIn(Promise.resolve({ user: { uid: 'father-uid' } }));
+  f.gisSignIn('again');
   await flush();
   assert(f.service.getSafeState().actor.memberUserId === 'father', 'the new sign-in opens the account');
   await f.service.logout().catch(() => {});
