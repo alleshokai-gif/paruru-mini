@@ -5,6 +5,10 @@
   // Every payload string is rendered through textContent.
   const KINDS = ['term', 'formula', 'number', 'order', 'choice'];
   const SESSION_IDS = ['am', 'pm'];
+  const STUDY_HASH = '#daily-study';
+  const DISPLAY_CODE = 'DAILY_STUDY_DISPLAY';
+  const DISPLAY_LOCATION = Symbol();
+  const RELOAD_LABEL = '画面を読み直す';
   const MAX_SUBJECTS = 3, MAX_ROUNDS_PER_SUBJECT = 3;
   const HINT = Object.freeze({
     term: '漢字でもひらがなでも大丈夫。', formula: '半角の英数字で。大文字と小文字は区別します（例：H2O）。',
@@ -117,16 +121,54 @@
     DAILY_STUDY_NETWORK: '塔から返事が来ません。（N1）',
     DAILY_STUDY_UNREADABLE: '塔からの返事を読み取れませんでした。（R1）',
     STUDY_UNAVAILABLE: '今は塔を利用できません。（S1）',
-    DAILY_STUDY_DISPLAY: '画面を表示できませんでした。（D1）',
     STUDY_ANSWER_NOT_NUMBER: '数字として読めませんでした。0.5 のように、数字だけで入れてください。',
     STUDY_ANSWER_INVALID: '答えを入れてから押してください（80文字まで）。',
     STUDY_DAY_CHANGED: '新しいクエストの時間になりました。',
     STUDY_BADGES_CHANGED: 'バッジの枚数が変わりました。確かめてから、もう一度押してください。',
   };
-  const messageFor = error => Object.hasOwn(messages, error?.code) ? messages[error.code] : '通信できませんでした。（U1）';
+  const messageFor = error => error?.code === DISPLAY_CODE
+    ? `画面を表示できませんでした。（D1${error[DISPLAY_LOCATION] ? '・' + error[DISPLAY_LOCATION] : ''}）`
+    : Object.hasOwn(messages, error?.code) ? messages[error.code] : '通信できませんでした。（U1）';
   const denied = error => ['FORBIDDEN', 'UNAUTHENTICATED', 'AUTH_TOKEN_INVALID'].includes(error?.code);
   const invalidResponse = () => Object.assign(new Error('DAILY_STUDY_INVALID_RESPONSE'), { code: 'DAILY_STUDY_INVALID_RESPONSE' });
-  const displayError = cause => Object.assign(new Error('DAILY_STUDY_DISPLAY', { cause }), { code: 'DAILY_STUDY_DISPLAY' });
+  function displayLocation(cause) {
+    try {
+      const stack = cause?.stack;
+      if (typeof stack !== 'string') return '';
+      const scripts = new URL('./features/daily-study/', document.baseURI).href;
+      for (const frame of stack.split('\n')) {
+        // Chrome: "at function (URL:line:column)". Safari: "function@URL:line:column".
+        const match = frame.trim().match(/^(?:at (?:.*? \()?|[^@]*@)(https?:\/\/[^\s()]+?\.js(?:\?v=[\w.-]+)?):([1-9]\d{0,6})(?::\d+)?\)?$/);
+        if (!match) continue;
+        const [, url, line] = match;
+        const script = url.split('?')[0];
+        for (const file of ['game.js', 'page.js']) {
+          if (script === scripts + file) return `${file}:${line}`;
+        }
+      }
+    } catch (_) {
+      // Some thrown values do not expose a readable stack.
+    }
+    return '';
+  }
+  function displayError(cause) {
+    const location = displayLocation(cause);
+    try {
+      const diagnostics = root.PALURUTransportDiagnostics;
+      diagnostics?.record(diagnostics.start('study', 'study.render'), {
+        errorCode: location ? `D1_${location.toUpperCase().replace(/[.:]/g, '_')}` : 'D1',
+        classification: 'unknown',
+        outcome: 'unresolved',
+      });
+    } catch (_) {
+      // Diagnostics must never interrupt the recovery screen.
+    }
+    return { code: DISPLAY_CODE, [DISPLAY_LOCATION]: location };
+  }
+  function reloadStudyPage() {
+    if (root.location.hash !== STUDY_HASH) root.history.replaceState(root.history.state, '', STUDY_HASH);
+    root.location.reload();
+  }
   const retryMessage = error => messageFor(error) + (/^STUDY_ANSWER_/.test(error?.code || '') ? '' : 'もう一度押してください。二重に記録されることはありません。');
   const answerError = (question, value) => {
     if (question.kind === 'order') return value?.length === question.items.length ? '' : '全部の順番を選んでから押してください。';
@@ -138,7 +180,7 @@
 
   root.PALURUDailyStudy = Object.freeze({
     validate, validInstant, counts, period, dayText, badgeRows, badgeName, make, action, clock, money, goHome,
-    messageFor, denied, invalidResponse, displayError, retryMessage, answerError, hints: HINT, request,
+    messageFor, denied, invalidResponse, displayError, reloadStudyPage, retryMessage, answerError, hints: HINT, request,
   });
   if (typeof document === 'undefined') return;
   const admin = document.getElementById('dailyStudyAdmin');
@@ -147,9 +189,11 @@
   const content = document.getElementById('dailyStudyContent');
   const reload = document.getElementById('dailyStudyReload');
   if (!admin || !host || !status || !content || !reload) return;
+  const recordReloadLabel = reload.textContent;
 
   let call = null, role = '', member, epoch = 0, inFlight = null;
   let record = null, receivedAt = null, recordError = '', busy = false;
+  let recordDisplayFailed = false;
   const game = () => root.PALURUStudyGame;
 
   async function request(payload) {
@@ -198,6 +242,19 @@
     content.replaceChildren(...nodes);
   }
 
+  function renderRecordSafely() {
+    try {
+      renderRecord();
+      return true;
+    } catch (cause) {
+      recordDisplayFailed = true;
+      status.textContent = messageFor(displayError(cause));
+      content.replaceChildren();
+      reload.textContent = RELOAD_LABEL;
+      return false;
+    }
+  }
+
   function setBusy(value) {
     busy = value;
     reload.disabled = value;
@@ -208,6 +265,8 @@
     epoch++;
     record = receivedAt = null;
     recordError = '';
+    recordDisplayFailed = false;
+    reload.textContent = recordReloadLabel;
     admin.hidden = true;
     setBusy(false);
     content.replaceChildren();
@@ -216,13 +275,16 @@
   }
 
   async function loadRecord(payload = { action: 'status' }) {
-    if (busy || role !== 'admin') return;
+    if (busy || recordDisplayFailed || role !== 'admin') return;
     const current = epoch;
     const settling = payload.action === 'settle';
     recordError = '';
     setBusy(true);
     status.textContent = settling ? '保存中…' : '読み込み中…';
-    renderRecord();
+    if (!renderRecordSafely()) {
+      setBusy(false);
+      return;
+    }
     let data;
     try {
       data = await request(payload);
@@ -243,19 +305,12 @@
       if (current === epoch) setBusy(false);
     }
     if (current !== epoch) return;
-    if (!data) return renderRecord();
-    const previousRecord = record, previousReceivedAt = receivedAt;
-    try {
+    if (data) {
       record = { data };
       receivedAt = Date.now();
       status.textContent = '';
-      renderRecord();
-    } catch (cause) {
-      record = previousRecord?.data ? previousRecord : null;
-      receivedAt = previousReceivedAt;
-      status.textContent = messageFor(displayError(cause));
-      renderRecord();
     }
+    renderRecordSafely();
   }
   function table(names, rows) {
     const el = make('table', 'ds-table'), thead = make('thead'), head = make('tr'), body = make('tbody');
@@ -311,7 +366,10 @@
       ? `問題バンク ${record.data.bank_total}問。日付は、問題が出た日です。` : `問題バンク ${record.data.bank_total}問。内容の確認が終わるまで、本人には「準備中」と出ます。`), table(['日', '結果'], days));
   }
 
-  reload.addEventListener('click', () => { void loadRecord(); });
+  reload.addEventListener('click', () => {
+    if (recordDisplayFailed) reloadStudyPage();
+    else void loadRecord();
+  });
   document.getElementById('dailyStudyBack')?.addEventListener('click', goHome);
   document.addEventListener('paruru:authenticated', event => {
     const detail = event.detail || {}, nextRole = detail.context?.role, nextMember = detail.context?.memberUserId;
