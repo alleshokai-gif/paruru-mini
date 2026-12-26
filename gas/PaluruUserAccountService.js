@@ -436,7 +436,8 @@ function formatRegisteredAt_(value) {
 
 function readRowsByHeaders_(sheet, expectedHeaders) {
   const values = sheet.getDataRange().getValues();
-  if (!values.length) return [];
+  // A sheet whose header was never written reads as one blank cell; the next registration completes it.
+  if (!values.length || (values.length === 1 && values[0].length <= 1 && !String(values[0][0] || ''))) return [];
   const headers = values[0].map(String);
   if (headers.length !== expectedHeaders.length || !expectedHeaders.every(function(header, index) { return headers[index] === header; })) {
     throw paluruUserError_('SCHEMA_MISMATCH');

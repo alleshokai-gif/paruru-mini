@@ -40,7 +40,7 @@ function world(options = {}) {
     if (!header) control.dirty = true;
   };
   const sheet = (rows) => ({
-    getDataRange: () => ({ getValues: () => rows.map((row) => row.slice()) }),
+    getDataRange: () => ({ getValues: () => (rows.length ? rows.map((row) => row.slice()) : [['']]) }),
     getLastColumn: () => (rows[0] ? rows[0].length : 0),
     getLastRow: () => rows.length,
     setFrozenRows() {},
@@ -433,6 +433,17 @@ test('a failing flush does not hide the real error', () => {
   w.control.flushFails = true;
   assert.strictEqual(w.link(w.accountId('N'), 'stranger').code, 'MEMBERSHIP_NOT_FOUND');
   assert.strictEqual(w.control.locked, false);
+});
+
+test('a first registration that stopped before the header can be repeated', () => {
+  const w = world();
+  w.control.failWrite = 1;
+  assert.strictEqual(w.register('N').ok, false);
+  assert.deepStrictEqual(w.tabs.PALURU_Users, []);
+  w.control.failWrite = 0;
+  assert.deepStrictEqual(w.list().value.users, []);
+  assert.strictEqual(w.register('N').ok, true);
+  assert.strictEqual(w.link(w.accountId('N'), 'mother').ok, true);
 });
 
 test('text that a sheet would not keep as it is is refused', () => {
