@@ -4,7 +4,9 @@
   'use strict';
   const params = new URLSearchParams(location.search);
   const scenario = KazUi240Fixtures.scenarios.includes(params.get('scenario')) ? params.get('scenario') : 'normal';
-  const view = params.get('view') === 'progress' ? 'progress' : 'kaz';
+  const history = document.getElementById('locationHistory');
+  const view = history && location.hash === '#location-history' ? 'history'
+    : params.get('view') === 'progress' ? 'progress' : 'kaz';
   const read = key => async () => {
     if (scenario === 'loading') return new Promise(() => {});
     await new Promise(resolve => setTimeout(resolve, 30));
@@ -57,7 +59,26 @@
     kazOsProgressApi: read('progress'),
   } }));
 
-  if (view === 'progress') document.dispatchEvent(new CustomEvent('kaz-os:diagnostics-opened'));
+  if (view === 'history') {
+    history.querySelector('[data-location-summary]').textContent = '架空fixtureの訪問候補 2件';
+    const results = history.querySelector('[data-location-results]');
+    for (const title of ['架空の図書館', '架空の公園']) {
+      const item = document.createElement('li');
+      const details = document.createElement('details');
+      const summary = document.createElement('summary');
+      const name = document.createElement('strong');
+      const note = document.createElement('span');
+      name.textContent = title;
+      note.textContent = '名称推定 · 訪問候補 1回';
+      summary.append(name, note);
+      details.append(summary);
+      item.append(details);
+      results.append(item);
+    }
+    for (const form of history.querySelectorAll('form')) {
+      form.addEventListener('submit', event => event.preventDefault());
+    }
+  } else if (view === 'progress') document.dispatchEvent(new CustomEvent('kaz-os:diagnostics-opened'));
   else {
     if (!/^#kaz-os\//.test(location.hash)) location.hash = '#kaz-os/today';
     else document.dispatchEvent(new CustomEvent('kaz-os:opened', { detail: {} }));
@@ -70,7 +91,7 @@
     return node.tagName.toLowerCase() + id + cls;
   }
   function check() {
-    const content = view === 'progress' ? document.getElementById('kazOsContent') : document.getElementById('kazPersonalContent');
+    const content = view === 'history' ? history : document.getElementById(view === 'progress' ? 'kazOsContent' : 'kazPersonalContent');
     const width = document.documentElement.clientWidth;
     const offenders = [];
     for (const node of content.querySelectorAll('*')) {
@@ -93,7 +114,7 @@
     const bareFailed = (text.match(/(^|[^（A-Za-z_])FAILED/g) || []).length;
     const aiActiveWithoutRun = [...content.querySelectorAll('*')].filter(n => n.children.length === 0
       && /AI対応中|AI実行中/.test(n.textContent) && !/Run [0-9a-f]{6,}|AI対応中とは扱|AI対応中とは扱いません/.test(n.textContent)).length;
-    const nav = document.getElementById('harnessBottomNav').getBoundingClientRect();
+    const nav = document.querySelector('.bottom-nav, #harnessBottomNav').getBoundingClientRect();
     const tabs = document.getElementById('kazOsNav');
     const panelHeadInset = [...content.querySelectorAll('.panel > .panel-head')].filter(head => {
       const panel = head.parentElement.getBoundingClientRect(), band = head.getBoundingClientRect();

@@ -1,2 +1,2 @@
 // PALURU auth config cache (paruru-mini#263).
-globalThis.BUILD_ID = "v20261227-study-fever-v17";
+globalThis.BUILD_ID = "v20261228-kaz-phone-density-v18";

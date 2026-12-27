@@ -37,6 +37,20 @@
         [{title:'架空の作業',summary:'確認用資料を更新',at:iso(-5)}] }
     };
     if (scenario === 'missing') { overview.owner.count = null; overview.owner.items = []; overview.changes = {total:null,items:[]}; }
+    if (scenario === 'long') {
+      overview.owner = { count: 105, partial: true, checking: 12,
+        items: Array.from({ length: 5 }, (_, index) => ({
+          title: `架空案件 ${index + 1}：共有資料の更新手順と通知先を見直すための事前確認について`,
+          ask: '関係者から届いた確認用の資料を読み、更新の順番と担当を決めてください。判断に必要な条件がそろっているか確かめて、足りないものがあれば担当へ戻してください。',
+          url: index % 2 === 0 ? `https://github.com/example/repo/pull/${index + 1}` : null,
+        })),
+      };
+      overview.requests = { unreceived: { count: 120, partial: true }, running: { count: 246, partial: false },
+        reported: { count: 308, partial: false }, stalled: { count: 14, partial: false } };
+      overview.changes = { total: 9, items: Array.from({ length: 5 }, (_, index) => ({
+        title: `架空の作業 ${index + 1}`, summary: '確認用資料を更新し、手順と担当の一覧をそろえました。関係者への案内も差し替え、次の確認に必要な資料をまとめました。', at: iso(-5),
+      })) };
+    }
 
     // ---------- Work / Projects / CAPA (fictional) ----------
     const projects = [
@@ -277,5 +291,5 @@
     }
     return { overview: scenario === 'overview-failed' ? failure('OVERVIEW_UNAVAILABLE') : overview, snapshot, plan: degraded ? failure('DIRECT_READ_FAILED') : plan, autonomous, context, metrics, progress };
   }
-  root.KazUi240Fixtures = Object.freeze({ build, nightDayOf, scenarios: ['normal', 'attention', 'degraded', 'empty', 'stale', 'missing', 'overview-failed', 'failed', 'loading'] });
+  root.KazUi240Fixtures = Object.freeze({ build, nightDayOf, scenarios: ['normal', 'long', 'attention', 'degraded', 'empty', 'stale', 'missing', 'overview-failed', 'failed', 'loading'] });
 })(globalThis);
