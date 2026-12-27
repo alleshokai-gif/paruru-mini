@@ -273,13 +273,14 @@ function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z', {hash = '#
     diagnostics: () => JSON.parse(stored.get(diagnostics.storageKey) ?? '[]'),
     loadGuardians: () => runScript('features/daily-study/guardians.js'),
     recordReload: () => nodes.dailyStudyReload,
+    request: payload => c.PALURUDailyStudy.request(payload),
     now: () => now,
     failNextElement: (tag, error) => { renderFailure = { tag, error }; },
     signIn: role => emit('paruru:authenticated', {
       context: {role}, dailyStudyApi: p => { view.calls.push(p); return view.respond(p); },
     }),
     open: () => { let pending; emit('daily-study:opened', {waitUntil: x => { pending = x; }}); return pending; },
-    text: () => all(dialog).map(n => n.textContent).filter(Boolean).join('|'),
+    text: (root = dialog) => all(root).map(n => n.textContent).filter(Boolean).join('|'),
     adminText: () => all(nodes.dailyStudyContent).map(n => n.textContent).filter(Boolean).join('|'),
     status: () => nodes.dailyStudyStatus.textContent, adminHidden: () => nodes.dailyStudyAdmin.hidden,
     find: tag => all(dialog).filter(n => n.tag === tag),
@@ -334,6 +335,15 @@ const sampleQuestions = () => [
   question(2, {subject: '科学', prompt: '架空 B', kind: 'number'}),
   question(3, {subject: '公共', prompt: '架空 C', kind: 'order', items: ['架空項目一', '架空項目二'], review: true}),
 ];
+const reviewFolder = 'https://drive.google.com/drive/folders/synthetic-test-example';
+const testFever = (extra = {}) => ({
+  state: 'active', checked: true, upload_url: reviewFolder, started_at: '2026-12-31T20:55:00+09:00',
+  ends_at: '2027-01-01T07:00:00+09:00', correct: 2, bonus: 10, next: {correct: 5, bonus: 20},
+  good: false, queued: false, week_left: 1, ...extra,
+});
+const idleFever = (extra = {}) => testFever({
+  state: 'idle', started_at: null, ends_at: null, correct: 0, bonus: 0, next: null, ...extra,
+});
 function grade(v, questions = sampleQuestions(), attach = null) {
   v.respond = async p => {
     if (p.action === 'answer') questions = questions.map(q => q.slot === p.slot && !q.result
@@ -348,6 +358,335 @@ async function begin(v) {
   await v.press('冒険に出る');
   if (v.stage() === 'ready') await v.press('スタート');
 }
+
+test('optional fever is isolated from quests and only strict Drive folders can reach a link', async () => {
+  const old = {...today(), badges: badges()};
+  assert.equal(api.validate(old), old);
+  const invalid = [
+    null, testFever({checked: 0}), testFever({week_left: 3}), testFever({good: 'true'}),
+    testFever({correct: -1}), testFever({bonus: 51}), testFever({queued: null}),
+    testFever({next: {correct: 5, bonus: 40}}), testFever({next: {correct: 2, bonus: 20}}),
+    testFever({ends_at: '2027-02-30T07:00:00+09:00'}), testFever({ends_at: '2026-12-31T22:00:00Z'}),
+    testFever({ends_at: '2026-12-31T20:00:00+09:00'}), idleFever({started_at: testFever().started_at}),
+    ...['javascript:alert(1)', 'https://drive.google.com.evil.invalid/drive/folders/synthetic',
+      'https://drive.google.com@evil.invalid/drive/folders/synthetic', 'http://drive.google.com/drive/folders/synthetic',
+      'https://drive.google.com/drive/folders/%2fsynthetic'].map(upload_url => testFever({upload_url})),
+  ];
+  for (const fever of invalid) {
+    const response = api.validate({...old, badges: badges({fever, bonus: 20, requests: [{...asked('open')[0], bonus: 20}]})});
+    assert.equal(response.questions, old.questions);
+    assert.equal(response.badges.fever, undefined);
+    assert.equal(response.badges.bonus, undefined);
+    assert.equal(response.badges.requests[0].bonus, undefined);
+  }
+  assert.equal(api.validate({...old, badges: badges({fever: testFever(), bonus: '10'})}).badges.fever, undefined);
+  const requestBonus = [{...asked('open')[0], bonus: 201}];
+  const sanitized = api.validate({...old, badges: badges({fever: testFever(), bonus: 10, requests: requestBonus})});
+  assert(sanitized.badges.fever);
+  assert.equal(sanitized.badges.requests[0].bonus, undefined);
+
+  const v = screen();
+  grade(v, sampleQuestions(), badges({fever: invalid.at(-1), bonus: 20}));
+  await begin(v);
+  assert.equal(v.stage(), 'quest');
+  await v.press('もどる');
+  await v.press('紋章');
+  assert.doesNotMatch(v.text(), /フィーバー|小テスト/);
+  assert.match(v.text(), /2枚 = 200円/);
+});
+
+test('only a crest tag appears on Home, and Palulu shows progress and refreshes after upload', async () => {
+  const v = screen();
+  let current = testFever({ends_at: '2027-01-02T01:11:00+09:00'});
+  v.respond = async () => ({...today(), badges: badges({ready: 0, fever: current, bonus: current.bonus})});
+  v.signIn('self_record');
+  await v.open();
+  assert.equal(v.select('.dsg-fever-crest').attributes['aria-label'], '紋章・フィーバー');
+  assert.equal(v.select('.dsg-fever-tag').textContent, 'フィーバー');
+  assert.doesNotMatch(v.text(), /残り時間|フィーバー中|\+10円/);
+  await v.press('紋章・フィーバー');
+  assert.match(v.text(), /いまフィーバー中やで！.*残り時間.*あと1日4時間.*次の交換に.*\+10円.*あと3問.*正解で.*\+20円/);
+  const gauge = v.find('progress').find(el => /次のボーナス/.test(el.attributes['aria-label']));
+  assert.deepEqual([gauge.value, gauge.max], [2, 5]);
+  const [upload] = v.find('a').filter(a => a.textContent === '小テストを出す');
+  assert.deepEqual([upload.href, upload.target, upload.rel], [reviewFolder, '_blank', 'noopener noreferrer']);
+  assert.match(upload.className, /dsg-primary/);
+  assert.match(v.text(), /写真を出すと \+10円。.*5問正解で \+20円、.*10問で \+40円。.*最高 \+50円.*朝7時.*週に2回/);
+  upload.onclick();
+  v.hidden(true);
+  current = testFever({correct: 8, bonus: 20, next: {correct: 10, bonus: 40}});
+  v.hidden(false);
+  await v.advance(0);
+  assert.equal(v.stage(), 'badges');
+  assert.match(v.text(), /\+20円.*あと2問.*正解で.*\+40円/);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+  current = testFever({correct: 10, bonus: 50, next: null, good: true, queued: true});
+  await v.press('出したよ');
+  assert.match(v.text(), /\+50円.*最高まで育ったよ.*いい点のごほうび \+10円.*次のフィーバーも1回/);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today', 'today']);
+});
+
+test('idle shows the normal guide, the checked error, or the weekly limit and pending bonus as supplied', async () => {
+  const v = screen();
+  let current = idleFever(), bonus = 0;
+  v.respond = async () => ({...today(), badges: badges({ready: 0, fever: current, bonus})});
+  v.signIn('self_record');
+  await v.open();
+  assert.equal(v.select('.dsg-fever-tag'), undefined);
+  await v.press('紋章');
+  assert.equal(v.select('.dsg-palulu-balloon').textContent, 'おつかれさま。よう頑張ったね');
+  assert.match(v.text(), /小テストの写真を出すと.*フィーバーになるよ/);
+  current = idleFever({checked: false});
+  await v.press('出したよ');
+  assert.match(v.text(), /写真の確認がうまくいかんかった。.*あとでもう一回見てみるね/);
+  current = idleFever({week_left: 0}); bonus = 20;
+  await v.press('出したよ');
+  assert.match(v.text(), /今週のフィーバーはおしまい。.*また来週な.*前のフィーバーの.*\+20円.*次の交換で渡すね/);
+  assert.doesNotMatch(v.text(), /小テストの写真を出すと|のこり|育ったよ/);
+});
+
+test('a successful submission recheck adds the matching guide until the learner leaves the room', async t => {
+  for (const [fever, crest, line] of [
+    [idleFever(), '紋章', '確認できたら始まるよ'],
+    [testFever(), '紋章・フィーバー', '確認できたら順番に入れるね'],
+  ]) {
+    for (const trigger of ['button', 'folder']) {
+      await t.test(`${fever.state} via ${trigger}`, async () => {
+        const v = screen();
+        v.respond = async () => ({...today(), badges: badges({fever, bonus: fever.bonus})});
+        v.signIn('self_record'); await v.open(); await v.press(crest);
+        v.hidden(true);
+        v.hidden(false);
+        await v.advance(0);
+        assert.doesNotMatch(v.text(), /ありがとう。/);
+        assert.equal(v.calls.length, 1);
+        assert.match(v.text(), /フィーバーのきまり\|確認は朝と夕方の1日2回。\|出した時からの正解も数えるよ。/);
+        if (trigger === 'button') await v.press('出したよ');
+        else {
+          v.find('a').find(a => a.textContent === '小テストを出す').onclick();
+          v.hidden(true);
+          v.hidden(false);
+          await v.advance(0);
+        }
+        assert.equal(v.calls.length, 2);
+        assert.equal(v.text(v.select('.dsg-fever-confirmation-wait')), `ありがとう。|${line}`);
+        await v.advance(60000);
+        assert.match(v.text(), /ありがとう。/);
+        await v.press('もどる');
+        assert.doesNotMatch(v.text(), /ありがとう。|確認できたら/);
+        await v.press(crest);
+        assert.doesNotMatch(v.text(), /ありがとう。/);
+      });
+    }
+  }
+});
+
+test('a submission recheck suppresses the confirmation wait when the response settles or blocks it', async t => {
+  for (const [label, previous, next, expected] of [
+    ['new fever', idleFever(), testFever(), /いまフィーバー中やで！/],
+    ['replacement fever', testFever(), testFever({started_at: '2026-12-31T20:58:00+09:00'}), /いまフィーバー中やで！/],
+    ['new queue', testFever(), testFever({queued: true}), /次のフィーバーも1回/],
+    ['unchecked', idleFever(), idleFever({checked: false}), /写真の確認がうまくいかんかった/],
+    ['weekly limit', idleFever(), idleFever({week_left: 0}), /今週のフィーバーはおしまい/],
+    ['weekly limit while active', testFever(), testFever({week_left: 0}), /いまフィーバー中やで！/],
+  ]) {
+    await t.test(label, async () => {
+      const v = screen();
+      let fever = previous;
+      v.respond = async () => ({...today(), badges: badges({fever, bonus: fever.bonus})});
+      v.signIn('self_record'); await v.open();
+      await v.press(previous.state === 'active' ? '紋章・フィーバー' : '紋章');
+      fever = next;
+      await v.press('出したよ');
+      assert.match(v.text(), expected);
+      assert.doesNotMatch(v.text(), /ありがとう。/);
+    });
+  }
+});
+
+test('a failed submission recheck reports the error without leaving a confirmation wait', async () => {
+  const v = screen();
+  v.respond = async () => ({...today(), badges: badges({fever: idleFever(), bonus: 0})});
+  v.signIn('self_record'); await v.open(); await v.press('紋章');
+  await v.press('出したよ');
+  assert.match(v.text(), /ありがとう。/);
+  v.respond = async () => { throw new Error('fixture request failed'); };
+  await v.press('出したよ');
+  assert.equal(v.stage(), 'badges');
+  assert(v.select('.dsg-error').textContent);
+  assert.doesNotMatch(v.text(), /ありがとう。/);
+});
+
+test('exchanging mid-fever shows the amount still to earn at the next step', async () => {
+  const v = screen();
+  const fever = testFever({correct: 8, bonus: 20, next: {correct: 10, bonus: 40}});
+  let current = badges({ready: 2, fever, bonus: 20});
+  v.respond = async ({action}) => {
+    if (action === 'redeem') current = badges({ready: 0, fever, bonus: 0, requests: [{...asked('open')[0], yen: 220, bonus: 20}]});
+    return {...today(), badges: current};
+  };
+  v.signIn('self_record'); await v.open(); await v.press('紋章・フィーバー');
+  assert.match(v.text(), /次の交換に.*\+20円.*あと2問.*正解で.*\+40円/);
+  await v.press('換金する');
+  assert.match(v.text(), /2枚を220円に換金します/);
+  await v.press('はい');
+  assert.match(v.text(), /申請中 2枚・220円/);
+  current = {...current, requests: [{...current.requests[0], state: 'paid', closed_at: '2026-12-31T21:00:00+09:00'}]};
+  await v.press('出したよ');
+  const guide = v.text(v.select('.dsg-fever-lines'));
+  assert.match(guide, /ここまでの分は渡したよ.*あと2問.*正解で.*\+20円/);
+  assert.doesNotMatch(guide, /次の交換に|\+0円|\+40円/);
+});
+
+test('the next step keeps good-mark and earlier fever yen in the exchange total', async () => {
+  for (const [extra, bonus, expected] of [
+    [{good: true, bonus: 20}, 20, 30],
+    [{}, 30, 40],
+    [{good: true, bonus: 30, correct: 8, next: {correct: 10, bonus: 40}}, 10, 30],
+  ]) {
+    const v = screen();
+    const fever = testFever({correct: 3, ...extra});
+    v.respond = async () => ({...today(), badges: badges({fever, bonus})});
+    v.signIn('self_record'); await v.open(); await v.press('紋章・フィーバー');
+    assert.match(v.text(v.select('.dsg-fever-lines')), new RegExp(`次の交換に.*\\+${bonus}円.*あと2問.*正解で.*\\+${expected}円`));
+  }
+});
+
+test('expiry at the legacy 07:00 check uses that same refresh and can show the queued fever', async () => {
+  const v = screen(undefined, '2027-01-01T06:59:00+09:00');
+  let current = testFever();
+  v.respond = async () => ({...today(), badges: badges({fever: current, bonus: current.bonus})});
+  v.signIn('self_record'); await v.open(); await v.press('紋章・フィーバー');
+  current = testFever({started_at: '2027-01-01T07:00:00+09:00', ends_at: '2027-01-02T07:00:00+09:00'});
+  await v.advance(60000);
+  assert.match(v.text(), /いまフィーバー中やで！.*あと1日0時間/);
+  assert.doesNotMatch(v.text(), /ありがとう。/);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+});
+
+test('the countdown ticks in place and expiry returns to idle and refreshes once', async () => {
+  const v = screen();
+  const current = testFever({ends_at: '2026-12-31T21:02:00+09:00'});
+  v.respond = async () => ({...today(), badges: badges({fever: current, bonus: 10})});
+  v.signIn('self_record'); await v.open(); await v.press('紋章・フィーバー');
+  const clock = v.select('.dsg-fever-time');
+  assert.equal(clock.textContent, 'あと2分');
+  await v.advance(60000);
+  assert.equal(v.select('.dsg-fever-time'), clock);
+  assert.equal(clock.textContent, 'あと1分');
+  assert.equal(v.calls.length, 1);
+  await v.advance(60000);
+  assert.equal(v.select('.dsg-fever-time'), undefined);
+  assert.doesNotMatch(v.text(), /いまフィーバー中|あと0分/);
+  assert.match(v.text(), /前のフィーバーの.*\+10円/);
+  await v.advance(180000);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+  await v.press('もどる');
+  assert.equal(v.select('.dsg-fever-tag'), undefined);
+});
+
+test('expiry while confirming an exchange defers refresh and never rewrites its total', async () => {
+  const v = screen();
+  let data = badges({ready: 1, bonus: 20, fever: testFever({ends_at: '2026-12-31T21:00:10+09:00'})});
+  v.respond = async () => ({...today(), badges: data});
+  v.signIn('self_record'); await v.open(); await v.press('紋章・フィーバー');
+  assert.match(v.text(), /1枚 100円 ＋ フィーバー 20円 = 120円/);
+  assert.doesNotMatch(v.find('a').find(el => el.textContent === '小テストを出す').className, /dsg-primary/);
+  await v.press('換金する');
+  assert.match(v.text(), /1枚を120円に換金します/);
+  data = badges({ready: 1, bonus: 20, fever: idleFever()});
+  await v.advance(10000);
+  assert.deepEqual(v.calls.map(p => p.action), ['today']);
+  await v.press('やめる');
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+  assert.match(v.text(), /前のフィーバーの.*\+20円/);
+});
+
+test('Palulu celebrates a crossed step using the amount still pending after the answer', async () => {
+  for (const [before, after, correct, expected, pending = after.bonus] of [
+    [4, testFever({correct: 5, bonus: 20, next: {correct: 10, bonus: 40}}), true, 20],
+    [9, testFever({correct: 10, bonus: 40, next: null}), true, 40],
+    [9, testFever({correct: 10, bonus: 40, next: null}), true, 20, 20],
+    [4, testFever({correct: 5, bonus: 20, next: {correct: 10, bonus: 40}}), true, 40, 40],
+    [2, testFever({correct: 3}), true, null],
+    [4, testFever({correct: 5, bonus: 20, started_at: '2026-12-31T21:00:00+09:00', next: {correct: 10, bonus: 40}}), true, null],
+    [4, testFever({correct: 5, bonus: 20, next: {correct: 10, bonus: 40}}), false, null],
+  ]) {
+    const v = screen();
+    const previous = testFever(before >= 5 ? {correct: before, bonus: 20, next: {correct: 10, bonus: 40}} : {correct: before});
+    v.respond = async p => {
+      const saved = p.action === 'answer', fever = saved ? after : previous;
+      const bonus = saved ? pending : previous.bonus + pending - after.bonus;
+      return {...today([question(1, {result: saved ? result(correct) : null})]), badges: badges({fever, bonus})};
+    };
+    await begin(v);
+    v.type('架空'); await v.submit();
+    assert.equal(v.stage(), 'judgement');
+    const pop = v.select('.dsg-fever-growth');
+    if (expected === null) assert.equal(pop, undefined);
+    else {
+      assert.equal(pop.children[1].textContent, `ボーナスが +${expected}円に育ったよ！`);
+      assert.match(pop.children[0].src, /palulu\.webp/);
+      await v.press('もどる');
+      await v.press('紋章・フィーバー');
+      assert.match(v.text(v.select('.dsg-fever-lines')), new RegExp(`次の交換に.*\\+${expected}円`));
+    }
+  }
+  assert.match(read('features/daily-study/game.css'), /prefers-reduced-motion: reduce[\s\S]*animation: none !important/);
+});
+
+test('admin status shows a fever ledger and requests with bonus; marks honor confirmation, busy and failures', async () => {
+  const v = screen();
+  const start = testFever().started_at, end = testFever().ends_at;
+  const rows = [
+    {number: 1, state: 'active', started_at: start, ends_at: end, photos: 2, correct: 5, bonus: 20, good: false},
+    {number: 2, state: 'waiting', started_at: null, ends_at: null, photos: 1, correct: 0, bonus: 10, good: false},
+    {number: 3, state: 'ended', started_at: start, ends_at: end, photos: 1, correct: 10, bonus: 50, good: true},
+    {number: 4, state: 'excluded', started_at: null, ends_at: null, photos: 1, correct: 0, bonus: 0, good: false},
+  ];
+  const response = (fevers = rows) => ({days: [], badges: badges({bonus: 20, fever: idleFever(), fevers,
+    requests: [{...asked('open')[0], yen: 220, bonus: 20}]})});
+  v.signIn('self_record');
+  await assert.rejects(v.request({action: 'fever_mark', number: 1, result: 'good'}), {code: 'FORBIDDEN'});
+  assert.equal(v.calls.length, 0);
+  v.signIn('admin');
+  v.respond = async () => response();
+  await v.open();
+  assert.match(v.adminText(), /換金の申請：.*2枚・220円.*内訳 200円 ＋.*フィーバー 20円/);
+  assert.match(v.adminText(), /まだ換金していないバッジ：.*2枚・220円.*内訳 200円 ＋.*フィーバー 20円/);
+  assert.match(v.adminText(), /小テストのフィーバー.*目安は6割以上.*開催中.*写真 2枚.*正解 5問.*ボーナス 20円.*順番待ち.*終了.*対象外/);
+  assert.deepEqual(v.findAdmin('a').map(el => [el.href, el.rel]), [[reviewFolder, 'noopener noreferrer']]);
+  assert.equal(v.findAdmin('button').filter(el => el.textContent === 'いい点（+10円）').length, 2);
+  v.confirm = () => false;
+  await v.press('いい点（+10円）', true);
+  assert.match(v.confirms.at(-1), /いい点.*あとから変えられません/);
+  assert.equal(v.calls.length, 1);
+  v.confirm = () => true;
+  let release;
+  v.respond = () => new Promise(resolve => { release = resolve; });
+  await v.press('いい点（+10円）', true);
+  assert.deepEqual({...v.calls.at(-1)}, {action: 'fever_mark', number: 1, result: 'good'});
+  assert.match(v.status(), /保存中/);
+  assert(v.findAdmin('button').every(el => el.disabled));
+  const marked = [{...rows[0], good: true, bonus: 30}, ...rows.slice(1)];
+  release(response(marked));
+  await v.advance(0);
+  assert.match(v.status(), /いい点.*記録しました/);
+  assert.equal(v.findAdmin('button').filter(el => el.textContent === 'いい点（+10円）').length, 1);
+  v.respond = async () => response(marked);
+  await v.press('対象外にする', true);
+  assert.match(v.confirms.at(-1), /対象外.*あとから変えられません/);
+  assert.deepEqual({...v.calls.at(-1)}, {action: 'fever_mark', number: 2, result: 'excluded'});
+  assert.match(v.adminText(), /受け取ったデータの形を確認できませんでした/);
+  v.respond = async () => response([marked[0], {...rows[1], state: 'excluded'}, ...rows.slice(2)]);
+  await v.press('対象外にする', true);
+  assert.match(v.status(), /対象外として記録しました/);
+  assert.equal(v.findAdmin('button').filter(el => el.textContent === '対象外にする').length, 0);
+  v.respond = async () => response([{...rows[0], photos: -1}]);
+  await v.open();
+  assert.doesNotMatch(v.adminText(), /小テストのフィーバー/);
+  assert.match(v.adminText(), /本人のバッジ/);
+});
 
 test('a number answer displays its unit separately from the submitted value', async () => {
   const v = screen();
