@@ -497,6 +497,7 @@
 #dailyStudyGame .dsg-form .dsg-row { flex-wrap: nowrap; }
 #dailyStudyGame .dsg-input {
   width: 100%;
+  min-width: 0;
   min-height: 48px;
   margin: 0;
   padding: 6px 10px;
@@ -506,6 +507,7 @@
   color: var(--dsg-text);
   font: inherit;
 }
+#dailyStudyGame .dsg-unit { flex: 0 0 auto; white-space: nowrap; }
 #dailyStudyGame .dsg-order { max-height: 24cqh; overflow: auto; padding: 2px 3px 4px; }
 #dailyStudyGame .dsg-order .dsg-button { min-height: 44px; justify-content: flex-start; gap: 10px; text-align: left; }
 #dailyStudyGame .dsg-order [aria-pressed="true"] { border-color: var(--dsg-gold); background: #4d3652; }
