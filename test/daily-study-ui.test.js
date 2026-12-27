@@ -445,6 +445,78 @@ test('idle shows the normal guide, the checked error, or the weekly limit and pe
   assert.doesNotMatch(v.text(), /小テストの写真を出すと|のこり|育ったよ/);
 });
 
+test('a successful submission recheck adds the matching guide until the learner leaves the room', async t => {
+  for (const [fever, crest, line] of [
+    [idleFever(), '紋章', '確認できたら始まるよ'],
+    [testFever(), '紋章・フィーバー', '確認できたら順番に入れるね'],
+  ]) {
+    for (const trigger of ['button', 'folder']) {
+      await t.test(`${fever.state} via ${trigger}`, async () => {
+        const v = screen();
+        v.respond = async () => ({...today(), badges: badges({fever, bonus: fever.bonus})});
+        v.signIn('self_record'); await v.open(); await v.press(crest);
+        v.hidden(true);
+        v.hidden(false);
+        await v.advance(0);
+        assert.doesNotMatch(v.text(), /ありがとう。/);
+        assert.equal(v.calls.length, 1);
+        assert.match(v.text(), /フィーバーのきまり\|確認は朝と夕方の1日2回。\|出した時からの正解も数えるよ。/);
+        if (trigger === 'button') await v.press('出したよ');
+        else {
+          v.find('a').find(a => a.textContent === '小テストを出す').onclick();
+          v.hidden(true);
+          v.hidden(false);
+          await v.advance(0);
+        }
+        assert.equal(v.calls.length, 2);
+        assert.equal(v.text(v.select('.dsg-fever-confirmation-wait')), `ありがとう。|${line}`);
+        await v.advance(60000);
+        assert.match(v.text(), /ありがとう。/);
+        await v.press('もどる');
+        assert.doesNotMatch(v.text(), /ありがとう。|確認できたら/);
+        await v.press(crest);
+        assert.doesNotMatch(v.text(), /ありがとう。/);
+      });
+    }
+  }
+});
+
+test('a submission recheck suppresses the confirmation wait when the response settles or blocks it', async t => {
+  for (const [label, previous, next, expected] of [
+    ['new fever', idleFever(), testFever(), /いまフィーバー中やで！/],
+    ['replacement fever', testFever(), testFever({started_at: '2026-12-31T20:58:00+09:00'}), /いまフィーバー中やで！/],
+    ['new queue', testFever(), testFever({queued: true}), /次のフィーバーも1回/],
+    ['unchecked', idleFever(), idleFever({checked: false}), /写真の確認がうまくいかんかった/],
+    ['weekly limit', idleFever(), idleFever({week_left: 0}), /今週のフィーバーはおしまい/],
+    ['weekly limit while active', testFever(), testFever({week_left: 0}), /いまフィーバー中やで！/],
+  ]) {
+    await t.test(label, async () => {
+      const v = screen();
+      let fever = previous;
+      v.respond = async () => ({...today(), badges: badges({fever, bonus: fever.bonus})});
+      v.signIn('self_record'); await v.open();
+      await v.press(previous.state === 'active' ? '紋章・フィーバー' : '紋章');
+      fever = next;
+      await v.press('出したよ');
+      assert.match(v.text(), expected);
+      assert.doesNotMatch(v.text(), /ありがとう。/);
+    });
+  }
+});
+
+test('a failed submission recheck reports the error without leaving a confirmation wait', async () => {
+  const v = screen();
+  v.respond = async () => ({...today(), badges: badges({fever: idleFever(), bonus: 0})});
+  v.signIn('self_record'); await v.open(); await v.press('紋章');
+  await v.press('出したよ');
+  assert.match(v.text(), /ありがとう。/);
+  v.respond = async () => { throw new Error('fixture request failed'); };
+  await v.press('出したよ');
+  assert.equal(v.stage(), 'badges');
+  assert(v.select('.dsg-error').textContent);
+  assert.doesNotMatch(v.text(), /ありがとう。/);
+});
+
 test('exchanging mid-fever shows the amount still to earn at the next step', async () => {
   const v = screen();
   const fever = testFever({correct: 8, bonus: 20, next: {correct: 10, bonus: 40}});
@@ -488,6 +560,7 @@ test('expiry at the legacy 07:00 check uses that same refresh and can show the q
   current = testFever({started_at: '2027-01-01T07:00:00+09:00', ends_at: '2027-01-02T07:00:00+09:00'});
   await v.advance(60000);
   assert.match(v.text(), /いまフィーバー中やで！.*あと1日0時間/);
+  assert.doesNotMatch(v.text(), /ありがとう。/);
   assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
 });
 

@@ -131,6 +131,7 @@
   let busy = false, generation = 0, dayAlarm = null;
   let refreshWindow = null, refreshWait = null, resumeCheck = false;
   let uploadOpened = false, feverRecheck = false, expiredFever = '';
+  let awaitingFeverConfirmation = false;
   let keepJudgement = false, selectEveningOnHome = false;
   let roundAlarm = null, running = null, timerView = null, notice, feedback;
 
@@ -188,7 +189,12 @@
     pendingConfirmation = null;
     if (dialog.open) dialog.close();
     dialog.replaceChildren();
+    clearFeverRoom();
     currentScreen = '';
+  }
+
+  function clearFeverRoom() {
+    uploadOpened = feverRecheck = awaitingFeverConfirmation = false;
   }
 
   function close() {
@@ -220,7 +226,6 @@
     data = null;
     notice = feedback = null;
     busy = false;
-    uploadOpened = feverRecheck = false;
     expiredFever = '';
     clearDay();
   }
@@ -228,6 +233,7 @@
   function show(screen, title, build, back = null) {
     pauseClock();
     if (!dialog.open) return;
+    if (currentScreen === 'badges' && screen !== 'badges') clearFeverRoom();
     currentScreen = screen;
     pendingConfirmation = null;
     dialog.dataset.screen = screen;
@@ -405,7 +411,7 @@
     }
   }
 
-  function applyToday(next, requestedAt, point, banner) {
+  function applyToday(next, requestedAt, point, banner, submissionRecheck) {
     const previous = data, previousWindow = refreshWindow, previousWait = refreshWait;
     const changedDay = previous?.day !== next.day;
     const pendingAnswer = currentScreen === 'quest' && rounds.get(slot)?.retry;
@@ -441,6 +447,12 @@
     } else if (currentScreen === 'home' && point?.kind === 'session' && !stillWaiting) {
       home();
     } else if (currentScreen === 'badges' && !pendingConfirmation && (previousFever || data.badges?.fever)) {
+      if (submissionRecheck) {
+        const fever = data.badges?.fever;
+        const started = fever?.state === 'active' && fever.started_at !== previousFever?.started_at;
+        const queued = fever?.queued && !previousFever?.queued;
+        awaitingFeverConfirmation = Boolean(fever?.checked && fever.week_left > 0 && !started && !queued);
+      }
       badgesRoom();
     } else if (currentScreen === 'home' && (previousFever || data.badges?.fever)) {
       paintCrest(dialog.querySelector('.dsg-fever-crest'));
@@ -475,6 +487,7 @@
     const morningProbe = point?.kind === 'morning';
     const foreground = !point || (point.kind === 'day' && !point.announced && !data.schedule);
     const feverCheck = pendingFeverRefresh(requestedAt);
+    const submissionRecheck = feverCheck && feverRecheck && currentScreen === 'badges';
     if (feverCheck) {
       feverRecheck = false;
       if (feverCheck !== 'upload') expiredFever = feverCheck;
@@ -493,12 +506,16 @@
       if (current !== generation || !next || !dialog.open) return;
       if (morningProbe && !feverCheck && next.day === data.day && !announcedQuestTime(next)) return;
       try {
-        applyToday(next, requestedAt, point, banner);
+        applyToday(next, requestedAt, point, banner, submissionRecheck);
       } catch (cause) {
         throw displayError(cause);
       }
     } catch (error) {
       if (current !== generation || !dialog.open) return;
+      if (submissionRecheck) {
+        awaitingFeverConfirmation = false;
+        dialog.querySelector('.dsg-fever-confirmation-wait')?.remove();
+      }
       const failedDisplay = error?.code === 'DAILY_STUDY_DISPLAY';
       if (morningProbe && !failedDisplay) return;
       if (point?.announced && !failedDisplay) deferRefresh(point, refreshWait, error);
@@ -1209,6 +1226,11 @@
     }
     if (badges.bonus > 0 && !badges.ready && active) lines.append(text('紋章が集まったら、いっしょに渡すね'));
     if (!fever.checked) lines.append(feverLine('写真の確認がうまくいかんかった。', 'あとでもう一回見てみるね'));
+    else if (awaitingFeverConfirmation && fever.week_left > 0) {
+      const wait = feverLine('ありがとう。', active ? '確認できたら順番に入れるね' : '確認できたら始まるよ');
+      wait.classList.add('dsg-fever-confirmation-wait');
+      lines.append(wait);
+    }
     return [balloon, lines];
   }
 
@@ -1224,6 +1246,7 @@
     });
     const rules = make('details', 'dsg-fever-rules');
     rules.append(make('summary', '', 'フィーバーのきまり'),
+      feverLine('確認は朝と夕方の1日2回。', '出した時からの正解も数えるよ。'),
       feverLine('写真を出すと +10円。', '5問正解で +20円、', '10問で +40円。'),
       feverLine(`いい点ならさらに +${goodFeverBonus}円で、`, '最高 +50円やで。'),
       feverLine('出した次の日の終わり（朝7時）まで。', '週に2回までで、', '重なった分は順番に始まるよ。'));
