@@ -98,6 +98,10 @@ function doPost(e) {
       return authSessionResolve_(body, transportTrace);
     }
 
+    if (action === 'home.pins.save') {
+      return homePinsSave_(body);
+    }
+
     if (action === 'auth.session.invalidate') {
       return authSessionInvalidate_(body);
     }

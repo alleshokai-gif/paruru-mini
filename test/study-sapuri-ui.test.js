@@ -127,7 +127,8 @@ test('static wiring: menu, view, build, service worker and storage boundaries', 
   const index = read('index.html'), app = read('app.js'), sw = read('sw.js'), build = read('build.js'), nav = read('features/navigation/config.js'), css = read('features/study/view.css');
   const buildId = build.match(/BUILD_ID = "([^"]+)"/)[1];
   assert.match(nav, /id: "study-sapuri", label: "スタサプ学習"[^\n]*adminOnly: true, menu: true, section: "暮らし"/);
-  assert.doesNotMatch(nav.match(/\{ id: "study-sapuri"[^\n]*/)[0], /home: true/, 'menu only, not a Home shortcut');
+  assert.match(nav, /id: "study-sapuri"[^\n]+pinnable: true/);
+  assert.doesNotMatch(nav.match(/existing: Object\.freeze\(\[[^\n]+/)[0], /"study-sapuri"/, 'not a default Home shortcut');
   assert.ok(index.includes('data-view="study-sapuri"') && index.includes(`./features/study/page.js?v=${buildId}`) && index.includes(`./features/study/view.css?v=${buildId}`));
   assert.ok(index.includes(`./app.js?v=${buildId}`) && sw.includes(`importScripts("./build.js?v=${buildId}")`));
   assert.ok(sw.includes('versioned("features/study/page.js")'));

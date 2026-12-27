@@ -66,6 +66,7 @@ function resolveFirebaseAuthenticatedActor_(body, overrides, transportTrace) {
     allowedViews: getEffectiveMemberAllowedViews_(member.memberUserId, member.role),
     authBindingKey: firebaseAuthBindingKey_(verified.provider, verified.providerSubject),
     authTime: verified.authTime,
+    identityCreatedAt: identity.createdAt,
   };
   recordAuthenticatedActorStage_(transportTrace, 'ACTOR_RESOLVE_END', { outcome: 'progress' });
   return Object.freeze(actor);
@@ -250,5 +251,6 @@ function getFirebaseMembershipContext_(body, overrides, transportTrace) {
     capabilities: actor.capabilities.slice(),
     allowedViews: actor.allowedViews.slice(),
     canHomeControl: hasRoleCapability_(actor, 'home.control'),
+    ...(typeof readHomePins_ === 'function' ? { homePins: readHomePins_(actor) } : {}),
   };
 }

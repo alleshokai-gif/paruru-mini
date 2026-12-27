@@ -825,6 +825,7 @@ function showAuthenticationState(message, state = "locked") {
     try { globalThis.PALURUBusHub?.setActive(false); } catch { /* Hub lifecycle must not block authentication. */ }
     try { globalThis.PALURUBusHomeRoute?.setActive(false); } catch { /* Route decision must not block authentication. */ }
     globalThis.PALURUNotifications?.setSession(null);
+    globalThis.PALURUHomePins?.setSession(null);
     activeMembershipContext = null;
     pendingHomeShopping = null;
     homeShoppingDraft = null;
@@ -864,17 +865,17 @@ function renderAuthenticationOnboardingState_(state) {
 }
 
 function initializeNormalPwaOnce() {
-  if (normalPwaInitialized) return;
-  normalPwaInitialized = true;
   document.body.classList.add("is-authenticated");
   if (authLock) authLock.hidden = true;
+  splash?.classList.add("is-hidden");
+  if (normalPwaInitialized) return;
+  normalPwaInitialized = true;
   notificationBoundaryTimerEnabled = true;
   renderProfileForm();
   setParuruState("normal");
   if (buildVersion) {
     buildVersion.textContent = `アプリVersion: ${APP_VERSION} / Build: ${globalThis.BUILD_ID}`;
   }
-  splash?.classList.add("is-hidden");
 }
 
 async function initializeAuthenticatedPwa() {
@@ -1077,6 +1078,7 @@ const activateMembershipContext_ = function(membershipContext) {
   initializeNormalPwaOnce();
   if (authAdminLinkingSection) authAdminLinkingSection.hidden = membershipContext.role !== "admin";
   applyAllowedViews_();
+  globalThis.PALURUHomePins?.setSession(membershipContext, saveHomePins_);
   applyMembershipCapabilityVisibility_();
   globalThis.PALURUNotifications?.setSession(isViewAllowed_("notifications")
     ? () => appAuthenticationState === "active_member" ? firebaseAuthService?.getAuthEnvelope(false) : null
@@ -2682,6 +2684,22 @@ async function postAuthenticatedApi_(payload, options = {}) {
     body: JSON.stringify(request),
     signal: options.signal,
   });
+}
+
+async function saveHomePins_(payload, signal) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal.aborted) abort();
+  signal.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 15000);
+  try {
+    const response = await postAuthenticatedApi_({ action: "home.pins.save", ...payload }, { signal: controller.signal });
+    if (!response.ok) throw new Error("PINS_SAVE_FAILED");
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", abort);
+  }
 }
 
 async function callHomeControlReadOnlyApi_(payload) {
@@ -5669,6 +5687,7 @@ function applyAllowedViews_() {
     if (heading?.classList.contains("drawer-menu-section-title")) heading.hidden = !hasVisibleItem;
   });
   views.forEach((view) => { view.hidden = !isViewAllowed_(view.dataset.view); });
+  globalThis.PALURUHomePins?.syncVisibility();
 }
 
 async function callAuthenticatedKazOsProjects_() {

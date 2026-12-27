@@ -193,6 +193,19 @@
     });
   }
 
+  function cloneHomePins_(value) {
+    if (value === undefined) return {};
+    const profile = value?.profile === 'new' ? 'new' : 'existing';
+    if (value?.available === false || !['existing', 'new'].includes(value?.profile)
+        || typeof value.revision !== 'string' || value.revision.length > 80
+        || (value.pins === null ? value.revision !== '' : !Array.isArray(value.pins)
+          || !value.revision || value.pins.length > 24 || new Set(value.pins).size !== value.pins.length
+          || !value.pins.every(id => typeof id === 'string' && /^[a-z0-9-]{1,40}$/.test(id)))) {
+      return { homePins: { pins: null, revision: '', profile, available: false } };
+    }
+    return { homePins: { pins: value.pins === null ? null : value.pins.slice(), revision: value.revision, profile } };
+  }
+
   function validateActorContext_(value) {
     const actor = value && typeof value === 'object' ? value : {};
     const memberUserId = String(actor.memberUserId || '').trim();
@@ -208,6 +221,7 @@
       capabilities: Array.isArray(actor.capabilities) ? actor.capabilities.map(String) : [],
       allowedViews: Array.isArray(actor.allowedViews) ? actor.allowedViews.map(String) : [],
       canHomeControl: actor.canHomeControl === true,
+      ...cloneHomePins_(actor.homePins),
     };
   }
 
@@ -221,6 +235,7 @@
       capabilities: actor.capabilities.slice(),
       allowedViews: actor.allowedViews.slice(),
       canHomeControl: actor.canHomeControl === true,
+      ...cloneHomePins_(actor.homePins),
     };
   }
 
