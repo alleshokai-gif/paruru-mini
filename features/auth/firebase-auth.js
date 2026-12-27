@@ -32,6 +32,8 @@
     let generation = 0;
     let initialized = false;
     let refreshingUser = null;
+    let signedOutUid = '';
+    let leaving = null;
 
     function publish_(state, safeCode) {
       onState(Object.freeze({
@@ -94,8 +96,16 @@
     async function handleGoogleCredential_(response) {
       const googleIdToken = String(response && response.credential || '').trim();
       if (!googleIdToken) throw authError_('GOOGLE_CREDENTIAL_MISSING');
+      if (leaving) await leaving.catch(function() {});
       const credential = firebase.GoogleAuthProvider.credential(googleIdToken);
-      return firebase.signInWithCredential(auth, credential);
+      const result = await firebase.signInWithCredential(auth, credential);
+      const user = result && result.user;
+      // Its token notice was ignored while the account counted as signed out.
+      if (user && user.uid && user.uid === signedOutUid) {
+        signedOutUid = '';
+        resolveCurrentUser_(user).catch(function() {});
+      }
+      return result;
     }
 
     async function initialize() {
@@ -115,6 +125,10 @@
         cancel_on_tap_outside: false,
       });
       firebase.onIdTokenChanged(auth, function(user) {
+        // After a sign-out only a completed new sign-in opens the same account again, not a late token
+        // refresh, even when Firebase failed to sign out.
+        if (user && user.uid === signedOutUid) return;
+        signedOutUid = '';
         if (user && user.uid === refreshingUser?.uid && user.uid === currentUser?.uid) return;
         resolveCurrentUser_(user).catch(function() {});
       });
@@ -140,8 +154,18 @@
 
     async function register(displayName) {
       if (!currentUser) throw authError_('AUTHENTICATION_REQUIRED');
-      const authEnvelope = await getAuthEnvelope(false);
-      const result = await registerUser(authEnvelope, { displayName: String(displayName || '').trim() });
+      const uid = currentUser.uid;
+      // A late answer must not lock an account that was switched to or became active meanwhile.
+      const outdated = function() { return !currentUser || currentUser.uid !== uid || Boolean(actorContext); };
+      let result;
+      try {
+        const authEnvelope = await getAuthEnvelope(false);
+        result = await registerUser(authEnvelope, { displayName: String(displayName || '').trim() });
+      } catch (error) {
+        if (outdated()) return null;
+        throw error;
+      }
+      if (outdated()) return result;
       publish_(AUTH_STATES.LINK_PENDING, 'MEMBER_LINK_PENDING');
       return result;
     }
@@ -178,7 +202,13 @@
       }
     }
 
-    async function logout() {
+    function signOutCurrentUser_() {
+      if (!leaving) leaving = leaveCurrentUser_().finally(function() { leaving = null; });
+      return leaving;
+    }
+
+    async function leaveCurrentUser_() {
+      if (currentUser) signedOutUid = currentUser.uid;
       const invalidation = invalidateCurrentReadSession_(currentUser);
       clearActor_();
       currentUser = null;
@@ -188,14 +218,12 @@
       gis.disableAutoSelect();
     }
 
+    async function logout() {
+      return signOutCurrentUser_();
+    }
+
     async function beginAccountSwitch() {
-      const invalidation = invalidateCurrentReadSession_(currentUser);
-      clearActor_();
-      currentUser = null;
-      publish_(AUTH_STATES.SIGNED_OUT);
-      await invalidation;
-      await firebase.signOut(auth);
-      gis.disableAutoSelect();
+      return signOutCurrentUser_();
     }
 
     return Object.freeze({
