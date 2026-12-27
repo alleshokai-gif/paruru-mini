@@ -21,6 +21,7 @@ function nurseOkanComment_(body) {
       auth: request.auth,
       targetMemberUserId: request.targetMemberUserId,
     });
+    if (healthContext.actor.featureAccess && !isActorFeatureAllowed_(healthContext.actor, 'nurse')) throw healthGatewayError_('FORBIDDEN');
     if (!healthContext.targetUserId) throw healthGatewayError_('INVALID_INPUT');
     const facts = loadNurseOkanCommentFacts_(healthContext, nurseOkanCommentLocalDate_());
     const commentContext = buildNurseOkanCommentContext_(facts, new Date());

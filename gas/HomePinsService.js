@@ -97,9 +97,12 @@ function homePinsSave_(body) {
 
     const pins = JSON.stringify(body.pins);
     if (pins === JSON.stringify(current.pins)) return json_({ success: true, data: snapshot });
-    if (typeof isActorFeatureAllowed_ === 'function' && body.pins.some(function(id) {
-      return !(current.pins || []).includes(id) && !isActorFeatureAllowed_(actor, id);
-    })) return homePinsFailure_('FORBIDDEN');
+    const added = body.pins.filter(function(id) { return !(current.pins || []).includes(id); });
+    if (added.length && actor.role !== 'admin') {
+      // Access saves use the same lock and may have finished after actor resolution.
+      const latestActor = Object.assign({}, actor, { featureAccess: resolveMemberFeatureAccess_(actor) });
+      if (added.some(function(id) { return !isActorFeatureAllowed_(latestActor, id); })) return homePinsFailure_('FORBIDDEN');
+    }
 
     // UTC ISO text is the revision. Advance even for two writes in the same
     // millisecond or a backwards clock, so clients can reject stale reads.

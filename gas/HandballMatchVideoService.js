@@ -18,7 +18,7 @@ function handballMatchVideos_(body) {
     const homeAt = Date.now();
     const properties = PropertiesService.getScriptProperties();
     const input = handballVideoInput_(body);
-    // Same existing family/Home boundary as shopping; never a per-member video grant.
+    // The feature gate and the canonical Home check both precede catalog access.
     const catalog = handballVideoLoadCatalog_(properties, homeId);
     if (input.catalogRevision && input.catalogRevision !== catalog.revision) throw handballVideoError_('REVISION_CONFLICT');
     const rows = catalog.items.filter(function(row) { return row.homeId === actor.homeId; });
