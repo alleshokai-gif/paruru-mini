@@ -294,3 +294,33 @@ test('stale, contradictory and regressing Seibu sequence evidence fails safe', (
   assert.equal(summary.sameTripPairs, 1); assert.equal(summary.sequenceRegressions, 1);
   assert.equal(summary.publicSupported, 0);
 });
+
+test('Seibu Dec 31 - Jan 3 use the special timetable, all other days keep GTFS, without realtime joins', () => {
+  const artifact = structuredClone(artifactFixture());
+  artifact.feedInfo.feed_end_date = '20270131';
+  const everyDay = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+  artifact.calendar.forEach((row) => { row.end_date = '20270131'; everyDay.forEach((day) => { row[day] = '1'; }); });
+  const at = (date, time) => Date.parse(`${date}T${time}:00+09:00`) / 1000;
+  const walkMinutes = { [STOPS.schoolInbound]: 0, [STOPS.schoolWestInbound]: 0 };
+  const day = (date, sourceId = SCHOOL_TO_TACHIKAWA_SOURCE) => buildSeibuArrivals({ artifact, now: at(date, '04:00'),
+    access: { sourceId, until: at(date, '04:00') + 86399, walkMinutes: sourceId === SCHOOL_TO_TACHIKAWA_SOURCE
+      ? walkMinutes : Object.fromEntries(Object.values(STOPS).map((id) => [id, 0])) } })
+    .filter((row) => row.serviceDate === date.replaceAll('-', ''));
+  for (const date of ['2026-12-29', '2026-12-30', '2027-01-04'])
+    assert.ok(day(date).length && day(date).every((row) => row.tripId.startsWith('in-')), date);
+  // Official counts: 104 + 18 and 119 + 18 toward Tachikawa, 105 + 19 and 124 + 19 toward the school.
+  for (const [date, inbound, outbound] of [['2026-12-31', 122, 124], ['2027-01-01', 122, 124],
+    ['2027-01-02', 137, 143], ['2027-01-03', 137, 143]]) {
+    assert.equal(day(date).length, inbound); assert.equal(day(date, TACHIKAWA_TO_SCHOOL_SOURCE).length, outbound);
+    assert.ok(day(date).every((row) => row.tripId.startsWith('year-end:') && row.departureTiming === 'scheduled'
+      && row.arrivalAt > row.departureAt && row.stopName.startsWith('昭和第一学園')));
+    const board = buildSeibuArrivals({ artifact, now: at(date, '06:30'), realtime: { timestamp: at(date, '06:30'),
+      updates: [{ trip: { tripId: 'in-0', startDate: date.replaceAll('-', '') }, stops: [{ departure: { delay: 600 } }] }] } });
+    const home = board.filter((row) => row.sourceId === SCHOOL_TO_TACHIKAWA_SOURCE);
+    assert.equal(home[0].scheduledDeparture, at(date, '06:35'));
+    assert.ok(board.every((row) => row.estimatedDeparture === null && row.position.supported === false));
+  }
+  // The day after the last special date starts from the GTFS service again.
+  const midnight = buildSeibuArrivals({ artifact, now: at('2027-01-03', '23:59') });
+  assert.ok(midnight.every((row) => row.id.startsWith('seibu:20270104:') === !row.id.includes('year-end')));
+});
