@@ -12,6 +12,11 @@
     "Tokyu official train detail",
     "Odakyu official train detail"
   ],
+  "calendarOverrides": {
+    "2026-12-30": "weekend",
+    "2026-12-31": "weekend",
+    "2027-01-01": "weekend"
+  },
   "legs": [
     {
       "segment": "chiyoda",

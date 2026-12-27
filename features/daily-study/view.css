@@ -35,3 +35,16 @@
 #dailyStudyView .ds-day-results li + li {margin-top:4px;}
 .ds-table .is-ok {color:var(--ds-ok);font-weight:600;}
 #dailyStudyView button.is-danger {color:var(--ds-error);}
+#dailyStudyView .ds-amount, #dailyStudyView .ds-amount-parts {display:flex;flex-wrap:wrap;gap:0 4px;}
+#dailyStudyView .ds-amount-parts {flex-basis:100%;}
+#dailyStudyView .ds-amount strong, #dailyStudyView .ds-amount span {white-space:nowrap;}
+#dailyStudyView .ds-folder-link {
+  display:inline-flex;align-items:center;justify-self:start;min-height:48px;padding:0 16px;
+  border:1px solid var(--ds-strong);border-radius:4px;color:var(--ds-accent);font-weight:600;
+}
+#dailyStudyView .ds-fever-list {list-style:none;margin:0;padding:0;}
+#dailyStudyView .ds-fever-row {display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--ds-border);}
+#dailyStudyView .ds-fever-start {font-weight:600;}
+#dailyStudyView .ds-fever-stats {display:flex;flex-wrap:wrap;gap:4px 16px;}
+#dailyStudyView .ds-fever-stats span {white-space:nowrap;}
+#dailyStudyView .ds-fever-row button {padding-inline:12px;}

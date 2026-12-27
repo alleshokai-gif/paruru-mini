@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { YEAR_END_OVERRIDES } from '../rail/year-end.js';
 import { readFile } from 'node:fs/promises';
 import { listRailTrains, validateRailStatic } from '../rail/static-provider.js';
 
@@ -92,4 +94,15 @@ test('malformed, duplicated and reverse-order input fails closed', () => {
   assert.throws(() => validateRailStatic(unknownHoliday), /RAIL_STATIC_INVALID/);
   assert.throws(() => listRailTrains({ artifact: example, journeyId: 'unknown',
     now: epoch('2026-09-28', '18:00') }), /RAIL_STATIC_INVALID/);
+});
+
+test('released rail Statics run the weekend timetable through the year-end period only', () => {
+  const json = (name) => JSON.parse(readFileSync(new URL(`../release-static/${name}.json`, import.meta.url), 'utf8'));
+  assert.deepEqual(json('commute-static').calendarOverrides, YEAR_END_OVERRIDES);
+  for (const [name, journeyId] of [['rail-odakyu-static', 'university'], ['rail-nambu-challenge-static', 'high_school']]) {
+    const artifact = json(name);
+    for (const [date, calendarType] of [['2026-12-29', 'weekday'], ['2026-12-30', 'weekend'], ['2026-12-31', 'weekend'],
+      ['2027-01-01', 'weekend'], ['2027-01-02', 'weekend'], ['2027-01-03', 'weekend'], ['2027-01-04', 'weekday']])
+      assert.equal(listRailTrains({ artifact, journeyId, now: epoch(date, '18:00') }).calendarType, calendarType);
+  }
 });

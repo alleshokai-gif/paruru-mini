@@ -1,4 +1,5 @@
 import { validateRailStatic } from './static-provider.js';
+import { YEAR_END_OVERRIDES } from './year-end.js';
 
 const OPERATOR = 'odpt.Operator:JR-East';
 const RAILWAY = 'odpt.Railway:JR-East.Nambu';
@@ -72,7 +73,7 @@ export function buildJrNambuStatic(rows, { generatedAt = new Date().toISOString(
     sourceCheckedAt, sourceMetadata: { operator: OPERATOR, railway: RAILWAY,
       endpoint: 'odpt:TrainTimetable', stationTimeSource: 'departure',
       serviceCalendars: ['weekday', 'weekend'], earliestSourceDeparture: '12:00' },
-    calendarOverrides: {}, trains };
+    calendarOverrides: { ...YEAR_END_OVERRIDES }, trains };
   validateRailStatic(artifact);
   return artifact;
 }
