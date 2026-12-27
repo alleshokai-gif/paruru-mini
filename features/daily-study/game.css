@@ -676,6 +676,60 @@
   border-left: 0;
   border-right: 9px solid #fff0cf;
 }
+#dailyStudyGame .dsg-fever-tag {
+  margin-left: 6px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #fff0cf;
+  color: #503449;
+  font-size: 14px;
+  white-space: nowrap;
+}
+#dailyStudyGame .dsg-fever-guide {
+  align-items: start;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--dsg-line);
+  border-radius: 10px;
+  background: var(--dsg-card);
+}
+#dailyStudyGame .dsg-fever-guide > .dsg-palulu-figure { height: 86px; }
+#dailyStudyGame .dsg-fever-copy, #dailyStudyGame .dsg-fever-lines {
+  display: grid;
+  gap: 6px;
+}
+#dailyStudyGame .dsg-fever-lines { padding: 2px 0; }
+#dailyStudyGame .dsg-fever-guide .dsg-palulu-balloon { text-wrap: balance; }
+#dailyStudyGame .dsg-fever-lines p { text-wrap: pretty; }
+#dailyStudyGame .dsg-fever-phrase { display: inline-block; max-width: 100%; }
+#dailyStudyGame .dsg-fever-fact {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+#dailyStudyGame .dsg-fever-lines strong, #dailyStudyGame .dsg-fever-exchange { color: var(--dsg-gold); font-weight: 800; }
+#dailyStudyGame .dsg-fever-nowrap { white-space: nowrap; }
+#dailyStudyGame .dsg-fever-lines p > strong:last-child { margin-inline-start: 4px; }
+#dailyStudyGame .dsg-fever-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-column: 1 / -1;
+  gap: 8px;
+}
+#dailyStudyGame .dsg-fever-actions .dsg-button { min-width: 48px; }
+#dailyStudyGame .dsg-fever-guide > .dsg-error { grid-column: 1 / -1; }
+#dailyStudyGame .dsg-fever-rules {
+  grid-column: 1 / -1;
+  color: var(--dsg-muted);
+}
+#dailyStudyGame .dsg-fever-rules summary {
+  align-content: center;
+  min-height: 48px;
+  cursor: pointer;
+}
+#dailyStudyGame .dsg-fever-rules p { margin: 0 0 8px; }
+#dailyStudyGame .dsg-fever-growth { animation: dsg-pop 260ms ease-out both; }
+#dailyStudyGame .dsg-fever-growth .dsg-palulu-figure { height: 56px; }
 #dailyStudyGame .dsg-treasure {
   display: grid;
   justify-items: center;

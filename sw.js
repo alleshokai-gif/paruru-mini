@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261226-study-unit-v16");
+importScripts("./build.js?v=v20261227-study-fever-v17");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;

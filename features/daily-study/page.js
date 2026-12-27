@@ -58,6 +58,54 @@
     && Array.isArray(b.requests) && b.requests.every(r => r && [r.number, r.count, r.yen].every(Number.isInteger) && ['open', 'paid', 'cancelled'].includes(r.state) && isText(r.at))
     && Array.isArray(b.badges) && b.badges.every(x => x && isText(x.id) && ['streak', 'solved', 'cured', 'unit'].includes(x.kind)
       && isText(x.label) && [x.now, x.goal].every(Number.isInteger) && (x.day === null || isText(x.day))));
+  const FEVER_STATES = { waiting: '順番待ち', active: '開催中', ended: '終了', excluded: '対象外' };
+  const nonnegative = value => Number.isSafeInteger(value) && value >= 0;
+  const feverBonus = value => nonnegative(value) && value <= 50;
+  const driveFolder = value => isText(value) && /^https:\/\/drive\.google\.com\/drive\/folders\/[\w-]+$/.test(value);
+  const jstInstant = value => validInstant(value) && value.endsWith('+09:00');
+  const feverDates = row => jstInstant(row.started_at) && jstInstant(row.ends_at)
+    && Date.parse(row.started_at) < Date.parse(row.ends_at);
+  const noFeverDates = row => row.started_at === null && row.ends_at === null;
+
+  function validFever(fever) {
+    if (!fever || !['active', 'idle'].includes(fever.state) || !driveFolder(fever.upload_url)
+      || ![fever.checked, fever.good, fever.queued].every(value => typeof value === 'boolean')
+      || !nonnegative(fever.correct) || !feverBonus(fever.bonus) || ![0, 1, 2].includes(fever.week_left)) return false;
+    if (fever.state === 'idle') return noFeverDates(fever) && fever.next === null;
+    const step = fever.next;
+    return feverDates(fever) && (step === null || (step && fever.correct < step.correct
+      && ((step.correct === 5 && step.bonus === 20) || (step.correct === 10 && step.bonus === 40))));
+  }
+
+  function validFeverRows(rows) {
+    return Array.isArray(rows) && rows.every(row => row && isText(row.state) && Object.hasOwn(FEVER_STATES, row.state)
+      && Number.isSafeInteger(row.number) && row.number > 0 && nonnegative(row.photos)
+      && nonnegative(row.correct) && feverBonus(row.bonus) && typeof row.good === 'boolean'
+      && (feverDates(row) || (['waiting', 'excluded'].includes(row.state) && noFeverDates(row))))
+      && new Set(rows.map(row => row.number)).size === rows.length;
+  }
+
+  function withValidatedBonus(data, adminStatus = false) {
+    if (!data.badges) return data;
+    const { fever, fevers, bonus, ...badges } = data.badges;
+    if (!adminStatus && !Object.hasOwn(data.badges, 'fever') && !Object.hasOwn(data.badges, 'fevers')
+      && !Object.hasOwn(data.badges, 'bonus') && !badges.requests.some(r => Object.hasOwn(r, 'bonus'))) return data;
+    const validLearnerFever = validFever(fever) && nonnegative(bonus)
+      && Number.isSafeInteger(badges.yen * badges.ready + bonus);
+    const validAdminFever = adminStatus && validFeverRows(fevers);
+    if (validLearnerFever) badges.fever = fever;
+    if (validAdminFever) badges.fevers = fevers;
+    if ((validLearnerFever || validAdminFever) && nonnegative(bonus)
+      && Number.isSafeInteger(badges.yen * badges.ready + bonus)) badges.bonus = bonus;
+    badges.requests = badges.requests.map(request => {
+      if (!Object.hasOwn(request, 'bonus') || ((validLearnerFever || validAdminFever)
+        && nonnegative(request.bonus) && request.bonus <= request.yen)) return request;
+      const { bonus: discardedBonus, ...remaining } = request;
+      return remaining;
+    });
+    return { ...data, badges };
+  }
+
   function validate(data) {
     const ok = data && ['ready', 'preparing'].includes(data.status) && /^\d{4}-\d{2}-\d{2}$/.test(data.day) && Array.isArray(data.questions) && isBadges(data.badges)
       && data.questions.every(q => q && Number.isInteger(q.slot) && isText(q.subject) && isText(q.unit) && KINDS.includes(q.kind) && isText(q.prompt)
@@ -66,7 +114,7 @@
         && (q.result === null || (typeof q.result?.correct === 'boolean' && isText(q.result.answer) && isText(q.result.explanation) && isText(q.result.given))))
       && (!Object.hasOwn(data, 'schedule') || validSchedule(data.schedule, data.questions));
     if (!ok) throw invalidResponse();
-    return data;
+    return withValidatedBonus(data);
   }
   function counts(questions) {
     const answered = questions.filter(q => q.result);
@@ -95,6 +143,7 @@
     return [...rows, ...badges.filter(b => b.kind === 'unit').map(b => [b.label, `${b.now}/${b.goal}問`, b.day ? '獲得' : 'まだ', Boolean(b.day)])];
   }
   const money = request => `${request.count}枚・${request.yen}円`;
+  const yenWithBonus = (base, bonus) => `${base}円 ＋ フィーバー ${bonus}円 = ${base + bonus}円`;
 
   function make(tag, className, text) {
     const el = document.createElement(tag);
@@ -106,6 +155,13 @@
     const el = make('button', className, label); el.type = 'button';
     el.addEventListener('click', run);
     return el;
+  }
+  function photoFolderLink(label, className, url) {
+    const link = make('a', className, label);
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return link;
   }
   function panel(title, side, ...body) {
     const section = make('section', 'ds-panel'), head = make('h2', 'ds-panel-head', title), inner = make('div', 'ds-panel-body');
@@ -179,7 +235,7 @@
   const goHome = () => document.dispatchEvent(new CustomEvent('paruru:view-request', { detail: { viewName: 'home' } }));
 
   root.PALURUDailyStudy = Object.freeze({
-    validate, validInstant, counts, period, dayText, badgeRows, badgeName, make, action, clock, money, goHome,
+    validate, validInstant, counts, period, dayText, badgeRows, badgeName, make, action, clock, money, yenWithBonus, photoFolderLink, goHome,
     messageFor, denied, invalidResponse, displayError, reloadStudyPage, retryMessage, answerError, hints: HINT, request,
   });
   if (typeof document === 'undefined') return;
@@ -192,16 +248,17 @@
   const recordReloadLabel = reload.textContent;
 
   let call = null, role = '', member, epoch = 0, inFlight = null;
-  let record = null, receivedAt = null, recordError = '', busy = false;
+  let record = null, receivedAt = null, recordError = null, busy = false;
   let recordDisplayFailed = false;
   const game = () => root.PALURUStudyGame;
+  const adminActions = ['status', 'settle', 'fever_mark'];
 
   async function request(payload) {
     const current = epoch;
     // A new session may open while the preceding transport is winding down.
     while (inFlight) await inFlight.catch(() => {});
     if (current !== epoch) return null;
-    if (!call || (['status', 'settle'].includes(payload.action) && role !== 'admin')) {
+    if (!call || (adminActions.includes(payload.action) && role !== 'admin')) {
       throw Object.assign(new Error('FORBIDDEN'), { code: 'FORBIDDEN' });
     }
     const transport = call;
@@ -216,13 +273,19 @@
     try {
       const data = await pending;
       if (current !== epoch) return null;
-      if (['status', 'settle'].includes(payload.action)) {
+      if (adminActions.includes(payload.action)) {
         if (!Array.isArray(data?.days) || !isBadges(data.badges)) throw invalidResponse();
-      } else {
-        validate(data);
-        if (Boolean(data.trial) !== (role === 'admin')) throw invalidResponse();
+        const status = withValidatedBonus(data, true);
+        if (payload.action === 'fever_mark') {
+          const marked = status.badges?.fevers?.find(row => row.number === payload.number);
+          if (!marked || (payload.result === 'good' ? !marked.good || marked.state === 'excluded' : marked.state !== 'excluded')) {
+            throw invalidResponse();
+          }
+        }
+        return status;
       }
-      return data;
+      if (Boolean(data?.trial) !== (role === 'admin')) throw invalidResponse();
+      return validate(data);
     } catch (error) {
       if (current === epoch) throw error;
       return null;
@@ -234,6 +297,7 @@
   function renderRecord() {
     const nodes = [];
     if (record?.data?.badges) nodes.push(moneyPanel(record.data.badges));
+    if (record?.data?.badges?.fevers) nodes.push(feverPanel(record.data.badges));
     if (record) nodes.push(recordPanel());
     const trial = action('本人の画面を試す', '', () => { if (role === 'admin' && !busy) void game()?.open(); });
     trial.disabled = busy;
@@ -264,7 +328,7 @@
   function reset() {
     epoch++;
     record = receivedAt = null;
-    recordError = '';
+    recordError = null;
     recordDisplayFailed = false;
     reload.textContent = recordReloadLabel;
     admin.hidden = true;
@@ -277,10 +341,10 @@
   async function loadRecord(payload = { action: 'status' }) {
     if (busy || recordDisplayFailed || role !== 'admin') return;
     const current = epoch;
-    const settling = payload.action === 'settle';
-    recordError = '';
+    const saving = payload.action !== 'status';
+    recordError = null;
     setBusy(true);
-    status.textContent = settling ? '保存中…' : '読み込み中…';
+    status.textContent = saving ? '保存中…' : '読み込み中…';
     if (!renderRecordSafely()) {
       setBusy(false);
       return;
@@ -293,8 +357,8 @@
       if (denied(error)) {
         record = receivedAt = null;
         status.textContent = messageFor(error);
-      } else if (settling) {
-        recordError = retryMessage(error);
+      } else if (saving) {
+        recordError = { action: payload.action, message: retryMessage(error) };
         status.textContent = '';
       } else {
         if (!record?.data) record = { error: messageFor(error) };
@@ -308,7 +372,8 @@
     if (data) {
       record = { data };
       receivedAt = Date.now();
-      status.textContent = '';
+      status.textContent = payload.action === 'fever_mark'
+        ? (payload.result === 'good' ? 'いい点（+10円）を記録しました。' : '対象外として記録しました。') : '';
     }
     renderRecordSafely();
   }
@@ -329,24 +394,71 @@
     const closed = badges.requests.filter(r => r.state !== 'open').slice(0, 5);
     return closed.length ? [make('p', 'ds-sub', `これまでの換金：${closed.map(r => `${clock(r.at)} ${money(r)}（${r.state === 'paid' ? '受け渡しずみ' : '取り消し'}）`).join('、')}`)] : [];
   }
-  function badgeError() { return recordError ? [make('p', 'ds-error', recordError)] : []; }
+  function badgeError(action) {
+    return recordError?.action === action ? [make('p', 'ds-error', recordError.message)] : [];
+  }
+
+  function recordAction(label, className, payload, question) {
+    const button = action(label, className, () => {
+      if (!busy && root.confirm(question)) void loadRecord(payload);
+    });
+    button.disabled = busy;
+    return button;
+  }
+
+  function recordAmount(label, count, total, bonus, context, className = '') {
+    if (!bonus) return make('p', className, `${label}${money({ count, yen: total })}${context}`);
+    const line = make('p', `ds-amount ${className}`.trim());
+    line.append(make('span', '', label), make('strong', '', money({ count, yen: total })), make('span', '', context));
+    const breakdown = make('span', 'ds-amount-parts');
+    breakdown.append(make('span', '', `内訳 ${total - bonus}円 ＋`), make('span', '', `フィーバー ${bonus}円`));
+    line.append(breakdown);
+    return line;
+  }
 
   function moneyPanel(badges) {
     const open = badges.requests.find(r => r.state === 'open'), body = [];
     if (open) {
-      const settle = (label, className, result, question) => {
-        const button = action(label, className, () => { if (root.confirm(question)) void loadRecord({ action: 'settle', number: open.number, result }); });
-        button.disabled = busy; return button;
-      };
+      const settle = (label, className, result, question) => recordAction(label, className,
+        { action: 'settle', number: open.number, result }, question);
       const buttons = make('div', 'ds-buttons');
       buttons.append(settle('渡した', 'is-main', 'paid', `${open.yen}円を渡したと記録します。あとから変えられません。`),
         settle('取り消す', 'is-danger', 'cancelled', `この申請を取り消します。バッジ${open.count}枚は本人に戻ります。`));
-      body.push(make('p', 'ds-note', `換金の申請：${money(open)}（${clock(open.at)}）`), buttons);
+      body.push(recordAmount('換金の申請：', open.count, open.yen, open.bonus, `（${clock(open.at)}）`, 'ds-note'), buttons);
     }
-    body.push(make('p', '', `まだ換金していないバッジ：${badges.ready}枚・${badges.ready * badges.yen}円（1枚 ${badges.yen}円）`));
-    const section = panel('本人のバッジ', open ? '申請あり' : '', ...body, ...badgeError(), badgeTable(badges), ...requestList(badges));
+    const base = badges.ready * badges.yen;
+    const bonus = badges.bonus ?? 0;
+    body.push(recordAmount('まだ換金していないバッジ：', badges.ready, base + bonus, bonus, `（1枚 ${badges.yen}円）`));
+    const section = panel('本人のバッジ', open ? '申請あり' : '', ...body, ...badgeError('settle'), badgeTable(badges), ...requestList(badges));
     section.setAttribute('data-slot', 'badges');
     return section;
+  }
+
+  function feverPanel(badges) {
+    const body = [], list = make('ul', 'ds-fever-list');
+    if (badges.fever) body.push(photoFolderLink('写真フォルダを開く', 'ds-folder-link', badges.fever.upload_url));
+    body.push(make('p', 'ds-sub', 'いい点の目安は6割以上。'), ...badgeError('fever_mark'));
+    for (const fever of badges.fevers) {
+      const item = make('li', 'ds-fever-row');
+      const start = fever.started_at ? `開始 ${clock(fever.started_at)}` : '開始前';
+      item.append(make('p', 'ds-fever-start', `${start}・${FEVER_STATES[fever.state]}`));
+      const stats = make('p', 'ds-fever-stats');
+      stats.append(make('span', '', `写真 ${fever.photos}枚`), make('span', '', `正解 ${fever.correct}問`),
+        make('span', '', `ボーナス ${fever.bonus}円`));
+      item.append(stats);
+      if (fever.good) item.append(make('p', 'ds-sub', 'いい点（+10円）を記録済み'));
+      if (fever.state !== 'excluded' && !fever.good) {
+        const buttons = make('div', 'ds-buttons');
+        const mark = (label, className, result, message) => recordAction(label, className,
+          { action: 'fever_mark', number: fever.number, result }, `${start}のフィーバーを${message}あとから変えられません。`);
+        buttons.append(mark('いい点（+10円）', '', 'good', 'いい点（+10円）として記録します。'),
+          mark('対象外にする', 'is-danger', 'excluded', '対象外にします。'));
+        item.append(buttons);
+      }
+      list.append(item);
+    }
+    body.push(badges.fevers.length ? list : make('p', '', 'フィーバーの記録はまだありません。'));
+    return panel('小テストのフィーバー', '', ...body);
   }
 
   function recordPanel() {
