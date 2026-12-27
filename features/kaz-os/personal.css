@@ -402,9 +402,12 @@
   #kazOsView .kaz-heading h1,
   #locationHistory h1 {
     margin: 0;
-    color: #1A1A1C;
     font-size: var(--kaz-page-title);
     line-height: 1.25;
+  }
+
+  #kazOsView .kaz-heading h1 {
+    color: #1A1A1C;
   }
 
   #kazOsView .kaz-metrics-link {
@@ -659,21 +662,8 @@
     box-shadow: none;
   }
 
-  #locationHistory {
-    color: #1A1A1C;
-    --muted: #59595F;
-    --line: #D8DCE3;
-    --accent: #4B4F57;
-    --accent-dark: #4B4F57;
-  }
-
   #locationHistory h2 {
     margin-block-start: var(--kaz-inset);
-  }
-
-  #locationHistory :is(.location-search, .location-import, [data-location-results] > li, button, input, select) {
-    border-radius: 4px;
-    box-shadow: none;
   }
 
   #locationHistory :is(.location-search, .location-import) {
