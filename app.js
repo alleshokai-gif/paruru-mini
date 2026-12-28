@@ -5813,6 +5813,8 @@ function setCurrentNavigation_(navigationId) {
 }
 
 function normalizeAllowedView_(viewName) {
+  // The administrator page already contains the reward view, so pins and #study-reward land there.
+  if (viewName === "study-reward" && isViewAllowed_("study-reward") && isViewAllowed_("study-sapuri")) return "study-sapuri";
   return isViewAllowed_(viewName) ? viewName : isViewAllowed_("home") ? "home" : "";
 }
 

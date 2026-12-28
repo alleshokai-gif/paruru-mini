@@ -16,7 +16,7 @@
     { id: "shopping", label: "買い物リスト", short: "買い物", pinnable: true, note: "家族LINEと共有", icon: "🛒", view: "shopping", menu: true, section: "毎日のこと" },
     { id: "inbox", label: "Inbox", short: "Inbox", pinnable: true, note: "保存した項目", icon: "📥", view: "inbox", menu: true, section: "毎日のこと" },
     { id: "notifications", label: "通知", short: "通知", pinnable: true, icon: "🔔", view: "notifications", menu: true, section: "毎日のこと" },
-    { id: "study-reward", label: "スタサプごほうび", short: "ごほうび", pinnable: true, icon: "⭐", view: "study-reward", menu: true, section: "毎日のこと", authenticatedOnly: true },
+    { id: "study-reward", label: "スタサプごほうび", short: "ごほうび", pinnable: true, icon: "⭐", view: "study-reward", menu: true, section: "毎日のこと", authenticatedOnly: true, mergedInto: "study-sapuri" },
     { id: "infection", label: "感染症ウォッチ", short: "感染症", pinnable: true, note: "川崎市の感染症情報", icon: "🦠", href: infectionWatchUrl.toString(), external: true, menu: true, section: "地域の情報" },
     { id: "bus", label: "バス", short: "バス", pinnable: true, note: "バスの情報", icon: "🚌", view: "bus", menu: true, section: "地域の情報" },
     { id: "nurse", label: "ナースおかん", short: "おかん", pinnable: true, note: "健康記録", icon: "🌿", view: "nurse-okan", menu: true, section: "暮らし" },
