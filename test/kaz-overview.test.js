@@ -42,10 +42,12 @@ function setup() {
 }
 test('phone-only overview uses shared type tokens and two equally sized KPI columns', () => {
   const css = fs.readFileSync('features/kaz-os/personal.css', 'utf8');
-  const start = css.lastIndexOf('@media (max-width: 600px) {');
+  const start = css.lastIndexOf('@media (max-width: 768px), (hover: none) and (pointer: coarse) {');
   assert(start >= 0);
   assert.doesNotMatch(css.slice(0, start), /--kaz-(page-title|section-title|kpi):|\.overview-requests\s*\{/);
   const mobile = css.slice(start);
+  const shell = fs.readFileSync('style.css', 'utf8');
+  assert(shell.includes('@media (max-width: 768px), (hover: none) and (pointer: coarse) {'));
   assert.match(mobile, /#kazOsView,\s*#locationHistory\s*\{[^}]*--kaz-page-title:\s*1\.375rem;[^}]*--kaz-section-title:\s*1rem;[^}]*--kaz-kpi:\s*1\.625rem;/);
   assert.match(mobile, /#kazOsView \.overview-requests\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
 });
