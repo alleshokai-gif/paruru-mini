@@ -5759,9 +5759,10 @@ function isViewAllowed_(viewName) {
     && (["admin", "guardian", "self_record"].includes(activeMembershipContext?.role)
       || (viewName !== "family-health" && activeMembershipContext?.role === "" && activeMembershipContext.features?.[feature] === true));
   if (viewName === "kaz-os" && activeMembershipContext?.role !== "admin") return false;
-  // One learner and the administrator; the server decides again on every request.
+  // Learner, administrator and granted viewers; the server decides again on every request.
   if (viewName === "daily-study") return isViewAllowed_("home") && (activeMembershipContext?.role === "admin"
-    || (activeMembershipContext?.role === "self_record" && activeMembershipContext?.memberUserId === "second_son"));
+    || (activeMembershipContext?.role === "self_record" && activeMembershipContext?.memberUserId === "second_son")
+    || activeMembershipContext?.features?.["daily-study"] === true);
   // Child study data: the server additionally requires the canonical Home.
   if (viewName === "study-sapuri") return activeMembershipContext?.role === "admin" && isViewAllowed_("home");
   return appAuthenticationState === "active_member"

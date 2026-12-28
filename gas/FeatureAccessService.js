@@ -5,7 +5,7 @@ const MEMBER_FEATURES = Object.freeze({
   'family-schedules': { label: '家族予定', kind: 'enforced', familyRole: true, grantable: true, view: 'family-schedules' },
   'match-videos': { label: '試合動画', kind: 'enforced', familyRole: true, grantable: true, view: 'match-videos' },
   'family-health': { label: '健康', kind: 'enforced', familyRole: true, view: 'family-health' },
-  'daily-study': { label: '今日の学習', kind: 'enforced', learnerOnly: true, view: 'daily-study' },
+  'daily-study': { label: '今日の学習', kind: 'enforced', learnerOnly: true, viewGrant: true, view: 'daily-study' },
   nurse: { label: 'ナースおかん', kind: 'enforced', view: 'nurse-okan', capabilityPrefixes: ['health.self.', 'health.supervision.'] },
   popio: { label: 'ぽぴお', kind: 'enforced', view: 'popio-health', capabilityPrefixes: ['pet.health.'] },
   'family-documents': { label: '家族の書類', kind: 'enforced', capabilityPrefixes: ['family.inbox.'] },
@@ -51,10 +51,11 @@ function describeMemberFeatures_(member, rows) {
     const base = admin || (feature.learnerOnly
       ? member.role === 'self_record' && member.memberUserId === 'second_son'
       : !feature.familyRole || ['guardian', 'self_record'].indexOf(member.role) >= 0);
-    const eligible = base || (feature.grantable === true && member.role === '');
+    const viewGrant = feature.viewGrant === true && !admin && member.memberUserId !== 'second_son';
+    const eligible = base || viewGrant || (feature.grantable === true && member.role === '');
     return {
       id: id,
-      label: feature.label,
+      label: viewGrant ? feature.label + '（見るだけ）' : feature.label,
       kind: feature.kind,
       allowed: admin || (eligible && (last.has(id) ? last.get(id) === 'allow' : base)),
       base: base,

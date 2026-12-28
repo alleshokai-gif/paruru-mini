@@ -29,6 +29,7 @@ test('missing tab preserves every role baseline and list creation is lazy', () =
   assert.deepEqual(list.map(member => member.memberUserId), ['father', 'mother', 'second_son', 'eldest_son']);
   assert.equal(list[0].locked, true);
   assert(list.every(member => member.revision === 0 && member.features.length === 12));
+  for (const member of [list[0], list[2]]) assert.equal(feature(member, 'daily-study').label, '今日の学習');
   assert.equal(feature(list[3], 'family-health').changeable, false);
   assert.equal(feature(list[3], 'match-videos').changeable, true);
   assert.equal(save(w, 'second_son', 0, { nurse: true }).success, true);
@@ -99,7 +100,7 @@ test('only a fresh admin can edit active members of their own home', () => {
   for (const target of ['eldest_daughter', 'youngest_daughter']) {
     assert.equal(errorCode(save(w, target, 0, { nurse: false })), 'INVALID_INPUT');
   }
-  for (const changes of [{ role: true }, { settings: true }, { 'home.control': true }, { 'family-health': true }, { 'daily-study': true }, { nurse: 'deny' }, JSON.parse('{"__proto__":true}')]) {
+  for (const changes of [{ role: true }, { settings: true }, { 'home.control': true }, { 'family-health': true }, { nurse: 'deny' }, JSON.parse('{"__proto__":true}')]) {
     assert.equal(errorCode(save(w, 'eldest_son', 0, changes)), 'INVALID_INPUT');
   }
   assert.equal(errorCode(w.call('owner', 'members.access.list', { homeId: 'fixture-other' })), 'INVALID_INPUT');
@@ -109,7 +110,7 @@ test('only a fresh admin can edit active members of their own home', () => {
   assert.equal(errorCode(save(w, 'second_son', 0, { nurse: false })), 'FORBIDDEN');
 });
 
-test('role-less grants are scoped and cannot grant health data or study', () => {
+test('role-less grants are scoped and leave health and study off by default', () => {
   const w = createWorld();
   assert.equal(errorCode(w.call('member', 'listHandballMatchVideos')), 'FORBIDDEN');
   const granted = save(w, 'eldest_son', 0, { shopping: true, 'family-schedules': true, 'match-videos': true });
@@ -121,6 +122,48 @@ test('role-less grants are scoped and cannot grant health data or study', () => 
   assert.equal(w.call('member', 'listHandballMatchVideos').success, true);
   assert.equal(errorCode(w.call('member', 'familyHealth.get')), 'FORBIDDEN');
   assert.equal(actor.featureAccess['daily-study'], false);
+});
+
+test('study viewer grants are off by default and scoped to a non-learner across member roles', () => {
+  for (const role of ['', 'self_record', 'guardian']) {
+    const w = createWorld();
+    const id = 'daily-study', memberId = 'eldest_son';
+    w.tabs.Home_Members.find(row => row[4] === memberId)[2] = role;
+    const before = w.actor('member');
+    const beforeOther = w.actor('parent');
+    const listed = w.call('owner', 'members.access.list').data.members.find(member => member.memberUserId === memberId);
+    assert.deepEqual(feature(listed, id), {
+      id, label: '今日の学習（見るだけ）', kind: 'enforced', allowed: false, base: false, changeable: true, reason: '',
+    });
+    assert.equal(errorCode(save(w, memberId, 0, { [id]: true }, 'parent')), 'FORBIDDEN');
+    assert.equal(errorCode(w.call('member', 'home.pins.save', { pins: [id], revision: '' })), 'FORBIDDEN');
+    const granted = save(w, memberId, 0, { [id]: true });
+    assert.equal(granted.success, true);
+    assert.equal(feature(granted.data, id).allowed, true);
+    const after = w.actor('member');
+    assert.deepEqual(after, { ...before, featureAccess: { ...before.featureAccess, [id]: true } });
+    assert.equal(w.call('member', 'auth.session.resolve').data.features[id], true);
+    assert.deepEqual(w.actor('parent'), beforeOther);
+    const pinned = w.call('member', 'home.pins.save', { pins: [id], revision: '' });
+    assert.equal(pinned.success, true);
+    assert.deepEqual(pinned.data.pins, [id]);
+    const revoked = save(w, memberId, 1, { [id]: false });
+    assert.equal(revoked.success, true);
+    assert.equal(feature(revoked.data, id).allowed, false);
+    assert.deepEqual(w.actor('member'), before);
+    assert.equal(w.call('member', 'auth.session.resolve').data.features[id], false);
+  }
+});
+
+test('a role-less learner is ineligible even if a study allow exists in the ledger', () => {
+  const w = createWorld();
+  w.tabs.Home_Members.find(row => row[3] === HOME && row[4] === 'second_son')[2] = '';
+  w.tabs[ACCESS_TAB] = [ACCESS_HEADERS.slice(), ['', HOME, 'second_son', 'daily-study', 'allow', 'father']];
+  const learner = w.call('owner', 'members.access.list').data.members.find(member => member.memberUserId === 'second_son');
+  assert.equal(feature(learner, 'daily-study').label, '今日の学習');
+  assert.equal(feature(learner, 'daily-study').changeable, false);
+  assert.equal(w.actor('learner').featureAccess['daily-study'], false);
+  assert.equal(errorCode(save(w, 'second_son', 1, { 'daily-study': true })), 'INVALID_INPUT');
 });
 
 test('revision conflict, exact replay, first-write failure, and multi-row failure preserve the ledger', () => {
@@ -171,7 +214,7 @@ test('invalid persisted access means deny, admins ignore overrides, and malforme
     ['', HOME, 'father', 'nurse', 'deny', 'father'],
     ['', HOME, 'second_son', 'nurse', 'allow', 'father'],
     ['', HOME, 'second_son', 'nurse', 'unexpected', 'father'],
-    ['', HOME, 'eldest_son', 'daily-study', 'allow', 'father']];
+    ['', HOME, 'eldest_son', 'daily-study', 'unexpected', 'father']];
   assert.equal(w.actor('owner').featureAccess.nurse, true);
   assert.equal(w.actor('learner').featureAccess.nurse, false);
   assert.equal(w.actor('member').featureAccess['daily-study'], false);

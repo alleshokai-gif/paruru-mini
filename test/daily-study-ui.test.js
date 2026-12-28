@@ -36,12 +36,22 @@ test('page is wired and never persists, logs or injects study data', () => {
   for (const source of [page, read('features/daily-study/game.js')]) assert.doesNotMatch(source, /innerHTML|localStorage|sessionStorage|indexedDB|caches\.|console\./);
 });
 
-test('only the learner and the administrator see it', () => {
+test('study navigation requires Home access and allows the learner, admin and granted viewers', () => {
   const app = read('app.js'), c = vm.createContext({appAuthenticationState: 'active_member', activeMembershipContext: {allowedViews: ['home']}});
   vm.runInContext(app.slice(app.indexOf('function isViewAllowed_('), app.indexOf('\nfunction getViewNavigationItems_')), c);
-  const allowed = (role, memberUserId) => { Object.assign(c.activeMembershipContext, {role, memberUserId}); return c.isViewAllowed_('daily-study'); };
+  const allowed = (role, memberUserId, features) => {
+    Object.assign(c.activeMembershipContext, {role, memberUserId, features});
+    return c.isViewAllowed_('daily-study');
+  };
   assert(allowed('admin', 'x')); assert(allowed('self_record', 'second_son'));
   assert(!allowed('self_record', 'x')); assert(!allowed('guardian', 'second_son')); assert(!allowed('viewer', 'second_son'));
+  for (const role of ['', 'self_record', 'guardian']) {
+    assert(!allowed(role, 'x'));
+    assert(allowed(role, 'x', {'daily-study': true}));
+    assert(!allowed(role, 'x', {'daily-study': false}));
+  }
+  c.activeMembershipContext.allowedViews = [];
+  assert(!allowed('', 'x', {'daily-study': true}));
 });
 
 function studyTransport(fetchReply, xhrReply) {
@@ -276,8 +286,8 @@ function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z', {hash = '#
     request: payload => c.PALURUDailyStudy.request(payload),
     now: () => now,
     failNextElement: (tag, error) => { renderFailure = { tag, error }; },
-    signIn: role => emit('paruru:authenticated', {
-      context: {role}, dailyStudyApi: p => { view.calls.push(p); return view.respond(p); },
+    signIn: (role, memberUserId, features) => emit('paruru:authenticated', {
+      context: {role, memberUserId, features}, dailyStudyApi: p => { view.calls.push(p); return view.respond(p); },
     }),
     open: () => { let pending; emit('daily-study:opened', {waitUntil: x => { pending = x; }}); return pending; },
     text: (root = dialog) => all(root).map(n => n.textContent).filter(Boolean).join('|'),
@@ -649,7 +659,7 @@ test('admin status shows a fever ledger and requests with bonus; marks honor con
   v.signIn('self_record');
   await assert.rejects(v.request({action: 'fever_mark', number: 1, result: 'good'}), {code: 'FORBIDDEN'});
   assert.equal(v.calls.length, 0);
-  v.signIn('admin');
+  v.signIn('admin', 'fixture-admin', {'daily-study': true});
   v.respond = async () => response();
   await v.open();
   assert.match(v.adminText(), /換金の申請：.*2枚・220円.*内訳 200円 ＋.*フィーバー 20円/);
@@ -686,6 +696,59 @@ test('admin status shows a fever ledger and requests with bonus; marks honor con
   await v.open();
   assert.doesNotMatch(v.adminText(), /小テストのフィーバー/);
   assert.match(v.adminText(), /本人のバッジ/);
+});
+
+test('granted viewers only load the read-only record and a denied reload clears it', async () => {
+  for (const role of ['', 'self_record', 'guardian']) {
+    const v = screen();
+    v.respond = async () => ({released: true, bank_total: 42, days: [{day: '2026-12-31', opened_at: null, results: []}],
+      badges: badges({fever: idleFever(), fevers: [{number: 1, state: 'waiting', started_at: null, ends_at: null,
+        photos: 1, correct: 0, bonus: 0, good: false}], requests: [...asked('open'), {...asked('paid')[0], number: 2}]})});
+    v.signIn(role, 'fixture-viewer', {'daily-study': true});
+    await v.open();
+    assert.deepEqual(v.calls.map(p => p.action), ['status']);
+    assert.equal(v.adminHidden(), false);
+    assert.equal(v.stage(), null);
+    const [intro] = v.findAdmin('p');
+    assert.equal(intro.className, 'ds-sub');
+    assert.equal(intro.textContent, '見るだけの画面です。');
+    assert.match(v.adminText(), /^見るだけの画面です。.*本人のバッジ.*換金の申請：2枚・200円.*これまでの換金.*小テストのフィーバー.*順番待ち.*本人の記録（14日分）.*未開封.*最後に読み込んだ時刻/);
+    assert.equal(v.findAdmin('button').length, 0);
+    assert.equal(v.findAdmin('a').length, 0);
+    assert.doesNotMatch(v.adminText(), /渡した|取り消す|いい点の目安|対象外にする|写真フォルダ|本人の画面を試す/);
+    for (const action of ['settle', 'fever_mark', 'today', 'answer', 'redeem', 'nudge_seen']) {
+      await assert.rejects(v.request({action}), {code: 'FORBIDDEN'});
+    }
+    assert.equal(v.calls.length, 1);
+    v.respond = async () => { throw Object.assign(new Error('fixture access revoked'), {code: 'FORBIDDEN'}); };
+    v.recordReload().onclick();
+    await v.advance(0);
+    assert.deepEqual(v.calls.map(p => p.action), ['status', 'status']);
+    assert.match(v.status(), /使える人が決まっています/);
+    assert.equal(v.adminText(), '見るだけの画面です。');
+  }
+});
+
+test('changing between the granted learner and a viewer resets the previous screen', async () => {
+  const v = screen();
+  const features = {'daily-study': true};
+  v.signIn('self_record', 'second_son', features);
+  await v.open();
+  assert.equal(v.stage(), 'home');
+  assert(v.adminHidden());
+  v.signIn('self_record', 'fixture-viewer', features);
+  assert.equal(v.stage(), null);
+  v.respond = async p => p.action === 'status' ? {days: [], badges: badges()} : today();
+  await v.open();
+  assert.match(v.adminText(), /本人のバッジ/);
+  v.signIn('self_record', 'fixture-viewer', {'daily-study': false});
+  assert.equal(v.adminText(), '');
+  assert(v.adminHidden());
+  v.signIn('self_record', 'second_son', features);
+  await v.open();
+  assert.equal(v.stage(), 'home');
+  assert(v.adminHidden());
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'status', 'today']);
 });
 
 test('a number answer displays its unit separately from the submitted value', async () => {

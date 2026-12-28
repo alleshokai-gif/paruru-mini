@@ -258,7 +258,8 @@
     // A new session may open while the preceding transport is winding down.
     while (inFlight) await inFlight.catch(() => {});
     if (current !== epoch) return null;
-    if (!call || (adminActions.includes(payload.action) && role !== 'admin')) {
+    const adminAction = adminActions.includes(payload.action);
+    if (!call || (role === 'viewer' ? payload.action !== 'status' : adminAction && role !== 'admin')) {
       throw Object.assign(new Error('FORBIDDEN'), { code: 'FORBIDDEN' });
     }
     const transport = call;
@@ -273,7 +274,7 @@
     try {
       const data = await pending;
       if (current !== epoch) return null;
-      if (adminActions.includes(payload.action)) {
+      if (adminAction) {
         if (!Array.isArray(data?.days) || !isBadges(data.badges)) throw invalidResponse();
         const status = withValidatedBonus(data, true);
         if (payload.action === 'fever_mark') {
@@ -296,12 +297,15 @@
 
   function renderRecord() {
     const nodes = [];
+    if (role === 'viewer') nodes.push(make('p', 'ds-sub', '見るだけの画面です。'));
     if (record?.data?.badges) nodes.push(moneyPanel(record.data.badges));
     if (record?.data?.badges?.fevers) nodes.push(feverPanel(record.data.badges));
     if (record) nodes.push(recordPanel());
-    const trial = action('本人の画面を試す', '', () => { if (role === 'admin' && !busy) void game()?.open(); });
-    trial.disabled = busy;
-    nodes.push(trial);
+    if (role === 'admin') {
+      const trial = action('本人の画面を試す', '', () => { if (role === 'admin' && !busy) void game()?.open(); });
+      trial.disabled = busy;
+      nodes.push(trial);
+    }
     if (receivedAt) nodes.push(make('p', 'ds-sub', `最後に読み込んだ時刻：${clock(receivedAt)}`));
     content.replaceChildren(...nodes);
   }
@@ -339,7 +343,7 @@
   }
 
   async function loadRecord(payload = { action: 'status' }) {
-    if (busy || recordDisplayFailed || role !== 'admin') return;
+    if (busy || recordDisplayFailed || (role !== 'admin' && role !== 'viewer')) return;
     const current = epoch;
     const saving = payload.action !== 'status';
     recordError = null;
@@ -419,12 +423,15 @@
   function moneyPanel(badges) {
     const open = badges.requests.find(r => r.state === 'open'), body = [];
     if (open) {
-      const settle = (label, className, result, question) => recordAction(label, className,
-        { action: 'settle', number: open.number, result }, question);
-      const buttons = make('div', 'ds-buttons');
-      buttons.append(settle('渡した', 'is-main', 'paid', `${open.yen}円を渡したと記録します。あとから変えられません。`),
-        settle('取り消す', 'is-danger', 'cancelled', `この申請を取り消します。バッジ${open.count}枚は本人に戻ります。`));
-      body.push(recordAmount('換金の申請：', open.count, open.yen, open.bonus, `（${clock(open.at)}）`, 'ds-note'), buttons);
+      body.push(recordAmount('換金の申請：', open.count, open.yen, open.bonus, `（${clock(open.at)}）`, 'ds-note'));
+      if (role === 'admin') {
+        const settle = (label, className, result, question) => recordAction(label, className,
+          { action: 'settle', number: open.number, result }, question);
+        const buttons = make('div', 'ds-buttons');
+        buttons.append(settle('渡した', 'is-main', 'paid', `${open.yen}円を渡したと記録します。あとから変えられません。`),
+          settle('取り消す', 'is-danger', 'cancelled', `この申請を取り消します。バッジ${open.count}枚は本人に戻ります。`));
+        body.push(buttons);
+      }
     }
     const base = badges.ready * badges.yen;
     const bonus = badges.bonus ?? 0;
@@ -436,8 +443,10 @@
 
   function feverPanel(badges) {
     const body = [], list = make('ul', 'ds-fever-list');
-    if (badges.fever) body.push(photoFolderLink('写真フォルダを開く', 'ds-folder-link', badges.fever.upload_url));
-    body.push(make('p', 'ds-sub', 'いい点の目安は6割以上。'), ...badgeError('fever_mark'));
+    if (role === 'admin') {
+      if (badges.fever) body.push(photoFolderLink('写真フォルダを開く', 'ds-folder-link', badges.fever.upload_url));
+      body.push(make('p', 'ds-sub', 'いい点の目安は6割以上。'), ...badgeError('fever_mark'));
+    }
     for (const fever of badges.fevers) {
       const item = make('li', 'ds-fever-row');
       const start = fever.started_at ? `開始 ${clock(fever.started_at)}` : '開始前';
@@ -447,7 +456,7 @@
         make('span', '', `ボーナス ${fever.bonus}円`));
       item.append(stats);
       if (fever.good) item.append(make('p', 'ds-sub', 'いい点（+10円）を記録済み'));
-      if (fever.state !== 'excluded' && !fever.good) {
+      if (role === 'admin' && fever.state !== 'excluded' && !fever.good) {
         const buttons = make('div', 'ds-buttons');
         const mark = (label, className, result, message) => recordAction(label, className,
           { action: 'fever_mark', number: fever.number, result }, `${start}のフィーバーを${message}あとから変えられません。`);
@@ -484,16 +493,18 @@
   });
   document.getElementById('dailyStudyBack')?.addEventListener('click', goHome);
   document.addEventListener('paruru:authenticated', event => {
-    const detail = event.detail || {}, nextRole = detail.context?.role, nextMember = detail.context?.memberUserId;
-    const nextCall = ['admin', 'self_record'].includes(nextRole) && typeof detail.dailyStudyApi === 'function' ? detail.dailyStudyApi : null;
+    const detail = event.detail || {}, context = detail.context, nextMember = context?.memberUserId;
+    const viewer = context?.role !== 'admin' && nextMember !== 'second_son' && context?.features?.['daily-study'] === true;
+    const nextRole = viewer ? 'viewer' : context?.role;
+    const nextCall = (viewer || ['admin', 'self_record'].includes(nextRole)) && typeof detail.dailyStudyApi === 'function' ? detail.dailyStudyApi : null;
     if (!nextCall || nextRole !== role || nextMember !== member) reset();
     role = nextCall ? nextRole : '';
     member = nextCall ? nextMember : undefined;
     call = nextCall;
   });
   document.addEventListener('daily-study:opened', event => {
-    admin.hidden = role !== 'admin';
-    const pending = role === 'admin' ? loadRecord() : game()?.open();
+    admin.hidden = role !== 'admin' && role !== 'viewer';
+    const pending = admin.hidden ? game()?.open() : loadRecord();
     if (pending) event.detail?.waitUntil?.(pending);
   });
   document.addEventListener('paruru:view-request', event => {
