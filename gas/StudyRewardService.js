@@ -166,9 +166,9 @@ function studyRewardSource_(tables, today) {
   const lessons = [];
   tables.Lessons.forEach(function(row) {
     const date = studySapuriDate_(row.date, false);
-    note(date);
     const name = studyRewardSourceName_(row.lesson);
     if (!date || date > today || !name) return;
+    note(date);
     const unit = name.replace(/\s+道場(?:\s*[\d０-９①-⑳㉑-㉟㊱-㊿]+)?$/u, '');
     const lesson = studyRewardNormalize_(name);
     const correct = studyRewardCount_(row.correct);
@@ -184,7 +184,7 @@ function studyRewardSource_(tables, today) {
   tables.Sessions.forEach(function(row) {
     const date = studySapuriDate_(row.header_date, false);
     if (!date || date > today) return;
-    const days = Math.max(1, Math.min(400, studyRewardCount_(row.streak_days)));
+    const days = Math.min(400, studyRewardCount_(row.streak_days) || 0);
     for (let offset = 0; offset < days; offset += 1) {
       const day = studyRewardDateOffset_(date, -offset);
       if (day < STUDY_REWARD_START) break;
@@ -296,11 +296,16 @@ function studyRewardSync_(existing, source, today) {
     add(studyRewardEvent_('coin:stamp:' + number, stamps[number * stampsPerCoin - 1], coinYen));
   }
   if (!source) return missing;
+  // A paid badge that vanished while a new name appears on the same date is a renamed badge, not a new one.
+  const badgeKeys = new Set(source.badges.map(row => 'coin:badge:' + studyRewardNormalize_(row.badge)));
+  const renamed = Array.from(events.values())
+    .filter(event => event.eventKey.startsWith('coin:badge:') && !badgeKeys.has(event.eventKey)).map(event => event.occurredOn);
   source.badges.forEach(function(row) {
     const key = studyRewardNormalize_(row.badge);
-    if (row.date >= STUDY_REWARD_START && !source.baseline.has(key)) {
-      add(studyRewardEvent_('coin:badge:' + key, row.date, coinYen, row.badge));
-    }
+    if (row.date < STUDY_REWARD_START || source.baseline.has(key) || events.has('coin:badge:' + key)) return;
+    const match = renamed.indexOf(row.date);
+    if (match >= 0) renamed.splice(match, 1);
+    else add(studyRewardEvent_('coin:badge:' + key, row.date, coinYen, row.badge));
   });
   const paidMonths = new Set(Array.from(events.values()).filter(event => event.eventKey.startsWith('coin:challenge:'))
     .map(event => event.occurredOn.slice(0, 7)));
@@ -318,7 +323,7 @@ function studyRewardSync_(existing, source, today) {
         if (!prior || day < previousCoinDay || day > today || paidMonths.has(month)
             || day < studyRewardDateOffset_(prior, challengeGapDays)) continue;
         const score = studyRewardTotals_(studyRewardDayAttempts_(rows, false));
-        if (score.total >= 5 && score.correct * 100 >= score.total * challengePassPct) {
+        if (score.total > 0 && score.correct * 100 >= score.total * challengePassPct) {
           add(studyRewardEvent_(key, day, coinYen, entry.detail));
           paidMonths.add(month);
           break;

@@ -487,3 +487,35 @@ test('ledger isolates homes, handles duplicate keys first-wins, grows as needed 
   assert.ok(v.ledgerReads >= 3);
 });
 
+
+test('rows without study evidence give no stamp', () => {
+  const w = setup('2026-12-30');
+  w.add('Lessons', { date: START });
+  w.add('Sessions', { header_date: '2026-12-29', streak_days: 0 });
+  w.add('Sessions', { header_date: '2026-12-30' });
+  w.add('Daily', { date: '2026-12-30', studied: 'なし', questions: 0 });
+  assert.equal(w.ok().stamps.confirmed, 0);
+  w.lesson('2026-12-30', '架空単元', 1, 1);
+  assert.equal(w.ok().stamps.confirmed, 1);
+});
+
+test('a badge renamed on its date is not paid again, while another new badge on that date is', () => {
+  const w = setup('2026-12-29');
+  w.badge(START, '架空バッジ');
+  assert.equal(w.ok().coins.unpaid, 1);
+  w.tables.Badges[1][1] = '架空バッジ（訂正）';
+  assert.equal(w.ok().coins.unpaid, 1);
+  assert.equal(w.ok().coins.unpaid, 1);
+  w.badge(START, '別の架空バッジ');
+  assert.equal(w.ok().coins.unpaid, 2);
+  assert.equal(w.ok().coins.unpaid, 2);
+  w.badge('2026-12-29', '翌日の架空バッジ');
+  assert.equal(w.ok().coins.unpaid, 3);
+});
+
+test('a challenge has no minimum question count', () => {
+  const w = setup('2027-01-04');
+  w.lesson(START, FIRST, 1, 4);
+  w.lesson('2027-01-04', FIRST, 4, 4);
+  assert.equal(w.ok().coins.unpaid, 1);
+});
