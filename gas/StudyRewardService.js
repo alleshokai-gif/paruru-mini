@@ -371,9 +371,9 @@ function studyRewardParentLedger_(events) {
     coinLedger: rows.filter(event => event.type === 'coin').map(coin).reverse(),
     requests: rows.filter(event => event.type === 'request').map(function(event) {
       const number = Number(event.eventKey.slice('request:'.length));
-      return { number: number, on: event.occurredOn, yen: Number(event.amount),
-        paidOn: events.get('paid:' + number)?.occurredOn || null,
-        coins: JSON.parse(event.detail).map(key => coin(events.get(key))) };
+      const coins = JSON.parse(event.detail).map(key => coin(events.get(key)));
+      return { number: number, on: event.occurredOn, yen: coins.length * STUDY_REWARD_RULES.coinYen,
+        paid: events.has('paid:' + number), paidOn: events.get('paid:' + number)?.occurredOn || null, coins: coins };
     }).reverse(),
   };
 }

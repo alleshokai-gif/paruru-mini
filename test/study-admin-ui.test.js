@@ -30,8 +30,8 @@ const history = () => [row('request', '07', 200, 2), row('badge', '07', 100, nul
   row('paid', '03', 100, 1), row('request', '02', 100, 1), row('stamp', '02', 100, 1)];
 const coin = (kind, day, detail = '') => ({ kind, occurredOn: '2027-01-' + day, detail, amount: 100 });
 const ledger = () => ({ coinLedger: [coin('badge', '07', '架空バッジB'), coin('stamp', '05'), coin('stamp', '02')],
-  requests: [{ number: 2, on: '2027-01-07', yen: 200, paidOn: null, coins: [coin('stamp', '05'), coin('badge', '07', '架空バッジB')] },
-    { number: 1, on: '2027-01-02', yen: 100, paidOn: '2027-01-03', coins: [coin('stamp', '02')] }] });
+  requests: [{ number: 2, on: '2027-01-07', yen: 200, paid: false, paidOn: null, coins: [coin('stamp', '05'), coin('badge', '07', '架空バッジB')] },
+    { number: 1, on: '2027-01-02', yen: 100, paid: true, paidOn: '2027-01-03', coins: [coin('stamp', '02')] }] });
 const admin = { memberUserId: 'father', homeId: 'h', role: 'admin', allowedViews: ['home'] };
 
 function state(overrides = {}) {
@@ -142,7 +142,7 @@ test('payment is confirmed, sent once and shown from the new answer', async () =
   global.confirm = () => true;
   let release;
   const paid = state({ ...quiet, coins: { unpaid: 0, unpaidYen: 0, requested: 0, requestable: 0, paidYen: 300 },
-    requests: ledger().requests.map(r => ({ ...r, paidOn: r.paidOn || '2027-01-07' })), history: [row('paid', '07', 200, 2), ...history()] });
+    requests: ledger().requests.map(r => ({ ...r, paid: true, paidOn: r.paidOn || '2027-01-07' })), history: [row('paid', '07', 200, 2), ...history()] });
   const w = setup(action => action === 'pay' ? new Promise(resolve => { release = () => resolve(paid); }) : state());
   await w.open();
   const pay = w.button('渡した');

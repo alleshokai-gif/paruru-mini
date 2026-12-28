@@ -147,9 +147,9 @@
         items.forEach(row => {
           const item = element('li');
           const head = element('div', undefined, 'reward-request-head');
-          const state = row.paidOn ? `渡し済み（${dateLabel(row.paidOn)}）` : '申請中';
+          const state = row.paid ? `渡し済み（${row.paidOn ? dateLabel(row.paidOn) : '日付不明'}）` : '申請中';
           const chip = element('span', state, 'reward-state');
-          chip.dataset.state = row.paidOn ? 'paid' : 'open';
+          chip.dataset.state = row.paid ? 'paid' : 'open';
           head.append(element('span', `${dateLabel(row.on)}申請`), chip, element('strong', yen(row.yen)));
           item.append(head, element('p', '対象: ' + coinSummary(row.coins)));
           ul.append(item);

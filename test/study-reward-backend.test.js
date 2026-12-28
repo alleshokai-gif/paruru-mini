@@ -371,7 +371,7 @@ test('two devices can create only one open request; later coins survive repeat p
   assert.deepEqual(w.keys('paid:'), ['paid:1']);
   assert.deepEqual(result.history.map(event => event.kind), ['paid', 'badge', 'request', 'badge']);
   const first = { kind: 'badge', occurredOn: START, detail: '架空バッジ一', amount: 100 };
-  assert.deepEqual(result.requests, [{ number: 1, on: START, yen: 100, paidOn: START, coins: [first] }]);
+  assert.deepEqual(result.requests, [{ number: 1, on: START, yen: 100, paid: true, paidOn: START, coins: [first] }]);
   assert.deepEqual(result.coinLedger, [{ ...first, detail: '架空バッジ二' }, first]);
   w.actor = learner;
   const learnerState = w.ok('request');
@@ -390,11 +390,17 @@ test('parent request lists use the ledger, not record times or the 50-row histor
   w.rows.find(row => row[0].endsWith('架空バッジ一'))[time] = '2027-01-01T00:00:09.000Z';
   w.rows.find(row => row[0].endsWith('架空バッジ二'))[time] = '2027-01-01T00:00:01.000Z';
   w.rows.find(row => row[0] === 'request:1')[time] = '2027-01-01T00:00:05.000Z';
+  // A damaged amount or date must not contradict the balance.
+  w.rows.find(row => row[0] === 'request:1')[w.rows[0].indexOf('amount')] = '999';
+  w.actor = parent;
+  w.ok('pay', { request: 1 });
+  w.rows.find(row => row[0] === 'paid:1')[w.rows[0].indexOf('occurredOn')] = '';
   for (let index = 0; index < 60; index += 1) w.badge(START, '架空の追加' + index);
   w.actor = parent;
   const result = w.ok();
   assert.equal(result.history.length, 50);
   assert.deepEqual(result.requests[0].coins.map(coin => coin.detail), ['架空バッジ一']);
+  assert.deepEqual([result.requests[0].yen, result.requests[0].paid, result.requests[0].paidOn], [100, true, null]);
   assert.equal(result.coinLedger.length, 62);
   assert.equal(result.coinLedger.reduce((total, coin) => total + coin.amount, 0), result.coins.unpaidYen + result.coins.paidYen);
 });
