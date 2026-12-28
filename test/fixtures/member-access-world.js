@@ -42,6 +42,8 @@ function createWorld() {
       getLastRow: () => rows.length,
       getLastColumn: () => rows[0]?.length || 0,
       getMaxRows: () => 1000,
+      appendRow(row) { assert(control.locked); rows.push(Array.from(row)); },
+      setFrozenRows() {},
       getDataRange: () => ({
         getValues() {
           if (name === ACCESS_TAB) {
@@ -99,7 +101,7 @@ function createWorld() {
   });
   const files = [
     'HomeMemberPolicy', 'HomeMembershipService', 'FirebaseAuthVerifier', 'HomeIdentityService', 'FeatureAccessService',
-    'AuthenticatedActorService', 'PaluruUserAccountService', 'Code', 'HandballMatchVideoService', 'FamilyHealthService',
+    'AuthenticatedActorService', 'PaluruUserAccountService', 'Code', 'HomePinsService', 'HandballMatchVideoService', 'FamilyHealthService',
     'HealthGatewayService', 'NurseOkanCommentService', 'PetHealthGatewayService', 'FamilyInboxGatewayService',
   ];
   for (const name of files) vm.runInContext(fs.readFileSync(path.join(root, 'gas', name + '.js'), 'utf8'), context, { filename: name });

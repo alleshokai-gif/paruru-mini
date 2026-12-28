@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261228-kaz-phone-density-v19");
+importScripts("./build.js?v=v20261228-study-viewer-v20");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;

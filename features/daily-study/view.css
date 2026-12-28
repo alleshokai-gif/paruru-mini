@@ -44,6 +44,7 @@
 }
 #dailyStudyView .ds-fever-list {list-style:none;margin:0;padding:0;}
 #dailyStudyView .ds-fever-row {display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--ds-border);}
+#dailyStudyView .ds-fever-list:first-child .ds-fever-row:first-child {padding-top:0;border-top:0;}
 #dailyStudyView .ds-fever-start {font-weight:600;}
 #dailyStudyView .ds-fever-stats {display:flex;flex-wrap:wrap;gap:4px 16px;}
 #dailyStudyView .ds-fever-stats span {white-space:nowrap;}
