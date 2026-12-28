@@ -74,6 +74,8 @@ const source = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
     destination: 'script',
   });
   assert.equal(response, cachedFallback, 'network-first fallback did not return cached app shell');
+  assert.equal(context.shouldIgnoreSearch({ url: 'https://paluru.example/features/kaz-os/personal.css?v=v-new' }), false, 'versioned CSS must never use another version');
+  assert.equal(context.shouldIgnoreSearch({ url: 'https://paluru.example/app.js?v=v-new' }), false, 'versioned JS must never use another version');
   assert(messages.some(message => message.detail.backendStage === 'NETWORK_FIRST_CACHE_HIT'
     && message.detail.outcome === 'cache_fallback'), 'cache fallback diagnostic missing');
 
