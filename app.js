@@ -562,11 +562,17 @@ if ("serviceWorker" in navigator) {
         };
         checkForAppUpdate();
         document.addEventListener("paruru:settings-opened", checkForAppUpdate);
-        document.addEventListener("visibilitychange", () => {
-          if (document.visibilityState === "visible" && ["family-schedules", "settings", "location-history"].includes(activeView)) {
+        // The read-only Kaz OS TODAY screen can remain open for days in an installed PWA.
+        // Check on foreground/network recovery without refreshing other editing screens.
+        const checkOnReturn = () => {
+          const today = activeView === "kaz-os" && ["", "#kaz-os", "#kaz-os/today"].includes(location.hash);
+          if (document.visibilityState === "visible" && !isSubmitting &&
+              (today || ["family-schedules", "settings", "location-history"].includes(activeView))) {
             checkForAppUpdate();
           }
-        });
+        };
+        document.addEventListener("visibilitychange", checkOnReturn);
+        window.addEventListener("online", checkOnReturn);
       })
       .catch((error) => {
         recordServiceWorkerDiagnostic_("service_worker.register", "REGISTRATION_FAILED", "unresolved", error);
@@ -885,9 +891,14 @@ function initializeNormalPwaOnce() {
   notificationBoundaryTimerEnabled = true;
   renderProfileForm();
   setParuruState("normal");
-  if (buildVersion) {
-    buildVersion.textContent = `アプリVersion: ${APP_VERSION} / Build: ${globalThis.BUILD_ID}`;
-  }
+  refreshBuildVersion_();
+}
+
+function refreshBuildVersion_() {
+  if (!buildVersion) return;
+  const kaz = document.getElementById("kazOsView");
+  const compact = kaz && getComputedStyle(kaz).getPropertyValue("--kaz-page-title").trim();
+  buildVersion.textContent = `アプリVersion: ${APP_VERSION} / Build: ${globalThis.BUILD_ID} / UI: ${compact ? "compact" : "standard"} (${window.innerWidth}px)`;
 }
 
 async function initializeAuthenticatedPwa() {
@@ -2112,6 +2123,7 @@ async function switchView(viewName) {
     return;
   }
   if (resolvedView === "settings" && typeof CustomEvent === "function") {
+    refreshBuildVersion_();
     document.dispatchEvent(new CustomEvent("paruru:settings-opened"));
   }
   if (resolvedView === "location-history" && typeof CustomEvent === "function") {

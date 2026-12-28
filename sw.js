@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261228-kaz-phone-density-v18");
+importScripts("./build.js?v=v20261228-kaz-phone-density-v19");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
@@ -328,7 +328,9 @@ function isCacheableSameOrigin(request) {
 
 function shouldIgnoreSearch(request) {
   const url = new URL(request.url);
-  return isAppShellRequest(request) && url.origin === self.location.origin;
+  // Never satisfy a versioned script/style from a different release.
+  // Navigation fallback is intentionally separate and retains offline support.
+  return isAppShellRequest(request) && url.origin === self.location.origin && !url.searchParams.has("v");
 }
 
 

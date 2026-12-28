@@ -379,7 +379,7 @@
 #kazOsView .kai-entry>p,#kazOsView .kai-action-row p {font-size:16px}
 
 /* Kaz OS phone typography, also used by the standalone visit-history view. */
-@media (max-width: 600px) {
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
   #kazOsView,
   #locationHistory {
     --kaz-page-title: 1.375rem;
