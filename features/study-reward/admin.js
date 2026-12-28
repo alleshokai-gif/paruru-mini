@@ -3,10 +3,10 @@
   // Administrator view of the reward ledger inside スタサプ学習. Amounts and days come from
   // studyReward.get; this file only arranges them. Render with textContent only.
 
-  const HISTORY_LIMIT = 50; // studyReward.get returns at most this many history rows.
   const PENDING_SHOWN = 2;
   const REQUESTS_SHOWN = 5;
   const COIN_KINDS = Object.freeze([['stamp', 'スタンプ3日分'], ['badge', 'バッジ'], ['challenge', 'チャレンジ']]);
+  const LIST_MISSING = '一覧をまだ取得できません（サーバーの更新待ち）。';
   const SOURCE_DOWN = '学習データを読めないため、記録済みの分だけを表示しています。';
   const TEXTS = Object.freeze({
     unknownWrite: '記録できたか確認できません。再読み込みで確かめてください。',
@@ -29,40 +29,17 @@
     return `${clock(receivedAt)} 時点 ・ 学習記録 ${data.sourceLatest ? dateLabel(data.sourceLatest) + 'まで' : '未確認'}`;
   }
   const sum = rows => rows.reduce((total, row) => total + row.amount, 0);
-  const isCoin = row => COIN_KINDS.some(([kind]) => kind === row.kind);
   const nameKey = text => String(text || '').normalize('NFKC').replace(/\s+/g, '');
 
-  // The server puts every coin not yet requested into a request, so walking the ledger from
-  // the oldest row gives its coins. They are shown only when they add up to its amount.
-  function requestRows({ history, openRequest }) {
-    const paid = new Map(history.filter(row => row.kind === 'paid').map(row => [row.number, row.occurredOn]));
-    const rows = [];
-    let waiting = [];
-    history.slice().reverse().forEach(row => {
-      if (isCoin(row)) waiting.push(row);
-      if (row.kind !== 'request') return;
-      const state = paid.has(row.number) ? 'paid' : openRequest?.number === row.number ? 'open' : 'unknown';
-      rows.unshift({ number: row.number, on: row.occurredOn, yen: row.amount, state,
-        paidOn: paid.get(row.number) || null, coins: waiting.length && sum(waiting) === row.amount ? waiting : null });
-      waiting = [];
+  function coinSources(coinLedger) {
+    return COIN_KINDS.map(([kind, label]) => {
+      const own = coinLedger.filter(row => row.kind === kind);
+      return { kind, label, count: own.length, yen: sum(own) };
     });
-    if (openRequest && !rows.some(row => row.number === openRequest.number)) {
-      rows.unshift({ number: openRequest.number, on: openRequest.on, yen: openRequest.yen, state: 'open', paidOn: null, coins: null });
-    }
-    return rows;
   }
 
-  function coinSources({ history, coins }) {
-    const rows = history.filter(isCoin);
-    return { complete: sum(rows) === coins.unpaidYen + coins.paidYen,
-      kinds: COIN_KINDS.map(([kind, label]) => {
-        const own = rows.filter(row => row.kind === kind);
-        return { kind, label, count: own.length, yen: sum(own) };
-      }) };
-  }
-
-  function badgeGroups({ history, startDate }, listed) {
-    const rewarded = history.filter(row => row.kind === 'badge');
+  function badgeGroups({ coinLedger, startDate }, listed) {
+    const rewarded = coinLedger.filter(row => row.kind === 'badge');
     const names = new Set(rewarded.map(row => nameKey(row.detail)));
     return { rewarded,
       before: listed.filter(row => row.date && row.date < startDate),
@@ -136,8 +113,9 @@
       }
 
       const { stamps, coins, badges, challenge, openRequest } = data;
-      const sources = coinSources(data);
-      const cleared = data.history.filter(row => row.kind === 'challenge');
+      // A server released before these lists existed sends neither; say so instead of showing zero.
+      const listed = Array.isArray(data.coinLedger) && Array.isArray(data.requests);
+      const cleared = listed ? data.coinLedger.filter(row => row.kind === 'challenge') : [];
       const challengeNote = !data.sourceOk ? '学習データ未確認' : !challenge ? '次は未登録'
         : challenge.ready ? '挑戦できます' : challenge.nextDate ? `次は${dateLabel(challenge.nextDate)}から` : '次の日を確認中';
       const kpis = [
@@ -147,7 +125,7 @@
         ['支払い済み累計', yen(coins.paidYen), ['渡したと記録した分']],
         ['獲得バッジ', badges.total === null ? '—' : `${badges.total}個`, [badges.total === null ? '学習データ未確認'
           : badges.baselineMismatch ? '開始時の9個と一致しません' : `開始時9個＋新規${badges.total - 9}個`]],
-        ['苦手チャレンジ', `達成${cleared.length}回${sources.complete ? '' : '以上'}`, [challengeNote]],
+        ['苦手チャレンジ', listed ? `達成${cleared.length}回` : '—', [challengeNote]],
       ];
       const summary = element('dl', undefined, 'reward-kpis');
       kpis.forEach(([label, value, notes]) => {
@@ -161,18 +139,19 @@
       panel('ごほうびの状況', content).append(summary);
 
       const requests = panel('交換申請', content);
-      const rows = requestRows(data);
-      if (!rows.length) requests.append(element('p', '交換申請はまだありません。'));
+      const rows = listed ? data.requests : [];
+      if (!listed) requests.append(element('p', LIST_MISSING, 'reward-warning'));
+      else if (!rows.length) requests.append(element('p', '交換申請はまだありません。'));
       const requestList = (parent, items) => {
         const ul = element('ul', undefined, 'reward-requests');
         items.forEach(row => {
           const item = element('li');
           const head = element('div', undefined, 'reward-request-head');
-          const state = row.state === 'paid' ? `渡し済み（${dateLabel(row.paidOn)}）` : row.state === 'open' ? '申請中' : '状態を確認できません';
+          const state = row.paidOn ? `渡し済み（${dateLabel(row.paidOn)}）` : '申請中';
           const chip = element('span', state, 'reward-state');
-          chip.dataset.state = row.state;
+          chip.dataset.state = row.paidOn ? 'paid' : 'open';
           head.append(element('span', `${dateLabel(row.on)}申請`), chip, element('strong', yen(row.yen)));
-          item.append(head, element('p', '対象: ' + (row.coins ? coinSummary(row.coins) : '確認できません')));
+          item.append(head, element('p', '対象: ' + coinSummary(row.coins)));
           ul.append(item);
         });
         parent.append(ul);
@@ -184,26 +163,25 @@
         requestList(older, rows.slice(REQUESTS_SHOWN));
         requests.append(older);
       }
-      if (data.history.length >= HISTORY_LIMIT) requests.append(element('p', `最新${HISTORY_LIMIT}件の記録から表示しています。`, 'reward-note'));
 
       const origin = panel('100円玉はどこから増えたか', content);
       const table = element('dl', undefined, 'reward-sources');
-      sources.kinds.forEach(({ label, count, yen: amount }) => {
+      if (!listed) origin.append(element('p', LIST_MISSING, 'reward-warning'));
+      else coinSources(data.coinLedger).forEach(({ label, count, yen: amount }) => {
         const item = element('div');
         item.append(element('dt', label), element('dd', `${count}枚 ・ ${yen(amount)}`));
         table.append(item);
       });
-      origin.append(table);
-      if (!sources.complete) origin.append(element('p', '直近の記録分だけです。累計とは一致しません。', 'reward-warning'));
+      if (listed) origin.append(table);
 
       const grid = element('div', undefined, 'reward-grid');
       content.append(grid);
       const badgePanel = panel('バッジ', grid);
-      const groups = badgeGroups(data, analysis.badges);
+      const groups = badgeGroups({ coinLedger: listed ? data.coinLedger : [], startDate: data.startDate }, analysis.badges);
       if (badges.baselineMismatch) badgePanel.append(element('p', '開始前のバッジ数が基準の9個と一致しません。', 'reward-warning'));
       list(badgePanel, '新しく獲得（1個100円）', groups.rewarded.map(row => [row.occurredOn, row.detail, '＋' + yen(row.amount)]),
-        data.sourceOk ? '開始後の新しいバッジはまだありません。' : '新しいバッジは未確認です。');
-      if (groups.waiting.length) list(badgePanel, 'ごほうび未反映', groups.waiting.map(row => [row.date, row.badge]));
+        !listed ? LIST_MISSING : data.sourceOk ? '開始後の新しいバッジはまだありません。' : '新しいバッジは未確認です。');
+      if (listed && groups.waiting.length) list(badgePanel, 'ごほうび未反映', groups.waiting.map(row => [row.date, row.badge]));
       if (analysis.state === 'ready') {
         list(badgePanel, '開始時点から持っていた分（対象外）', groups.before.map(row => [row.date, row.badge]), '記録がありません。');
         if (groups.undated.length) list(badgePanel, '取得日が分からない分', groups.undated.map(row => [null, row.badge]));
@@ -213,7 +191,7 @@
       }
 
       const challengePanel = ui.renderChallenge(grid, false);
-      list(challengePanel, '達成', cleared.map(row => [row.occurredOn, row.detail, '＋' + yen(row.amount)]), 'まだ達成していません。');
+      list(challengePanel, '達成', cleared.map(row => [row.occurredOn, row.detail, '＋' + yen(row.amount)]), listed ? 'まだ達成していません。' : LIST_MISSING);
       challengePanel.append(element('h3', '未達（挑戦する順）'));
       if (data.challengeQueue.length) {
         const queue = element('ol', undefined, 'reward-queue');
@@ -234,6 +212,6 @@
     });
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = { mountAdmin, requestRows, coinSources, badgeGroups };
+  if (typeof module === 'object' && module.exports) module.exports = { mountAdmin, coinSources, badgeGroups };
   if (typeof document !== 'undefined' && global.PALURUStudyReward) mountAdmin(document, global.PALURUStudyReward.mount);
 })(globalThis);

@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { mount } = require('../features/study-reward/page');
-const { mountAdmin, requestRows, coinSources, badgeGroups } = require('../features/study-reward/admin');
+const { mountAdmin, coinSources, badgeGroups } = require('../features/study-reward/admin');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
 class Element {
@@ -28,6 +28,10 @@ const row = (kind, day, amount, number = null, detail = '') =>
 // Newest first, ties in reverse ledger order, exactly as studyReward.get returns it.
 const history = () => [row('request', '07', 200, 2), row('badge', '07', 100, null, '架空バッジB'), row('stamp', '05', 100, 2),
   row('paid', '03', 100, 1), row('request', '02', 100, 1), row('stamp', '02', 100, 1)];
+const coin = (kind, day, detail = '') => ({ kind, occurredOn: '2027-01-' + day, detail, amount: 100 });
+const ledger = () => ({ coinLedger: [coin('badge', '07', '架空バッジB'), coin('stamp', '05'), coin('stamp', '02')],
+  requests: [{ number: 2, on: '2027-01-07', yen: 200, paidOn: null, coins: [coin('stamp', '05'), coin('badge', '07', '架空バッジB')] },
+    { number: 1, on: '2027-01-02', yen: 100, paidOn: '2027-01-03', coins: [coin('stamp', '02')] }] });
 const admin = { memberUserId: 'father', homeId: 'h', role: 'admin', allowedViews: ['home'] };
 
 function state(overrides = {}) {
@@ -38,6 +42,7 @@ function state(overrides = {}) {
     badges: { total: 10, latest: { date: '2027-01-07', badge: '架空バッジB' } },
     challenge: { unit: '架空の単元', nextDate: '2027-01-09', ready: false, lastPct: 40, lastDate: '2027-01-02', doneThisMonth: false },
     pendingTaps: [{ date: '2027-01-06' }, { date: '2027-01-07' }], history: history(), weakUnits: [], challengeQueue: ['架空の単元'],
+    ...ledger(),
     ...overrides };
 }
 const quiet = { pendingTaps: [], openRequest: null, challengeQueue: [], challenge: null };
@@ -78,7 +83,7 @@ test('pending work comes first, then figures that match the server values', asyn
 });
 
 test('no request and a zero balance are zero; unread source values are not', async () => {
-  const empty = setup(async () => state({ ...quiet, history: [], coins: { unpaid: 0, unpaidYen: 0, requested: 0, requestable: 0, paidYen: 0 },
+  const empty = setup(async () => state({ ...quiet, history: [], coinLedger: [], requests: [], coins: { unpaid: 0, unpaidYen: 0, requested: 0, requestable: 0, paidYen: 0 },
     badges: { total: 9, latest: null } }));
   await empty.open();
   assert.match(empty.content.textContent, /対応することはありません/);
@@ -98,23 +103,24 @@ test('no request and a zero balance are zero; unread source values are not', asy
   assert.equal(odd.kpis()['獲得バッジ'], '8個|開始時の9個と一致しません');
 });
 
-test('request rows name their coins only when the amounts agree', () => {
-  const rows = requestRows(state());
-  assert.deepEqual(rows.map(r => [r.number, r.state, r.paidOn, r.coins.map(c => c.kind)]),
-    [[2, 'open', null, ['stamp', 'badge']], [1, 'paid', '2027-01-03', ['stamp']]]);
-  const later = requestRows(state({ history: [row('stamp', '08', 100, 3), ...history()] }));
-  assert.equal(later[0].coins.length, 2, 'a coin after the request is not part of it');
-  const cut = requestRows(state({ history: history().slice(0, 2) }));
-  assert.equal(cut[0].coins, null, 'a truncated history is never presented as complete');
-  assert.deepEqual(requestRows(state({ history: [] })).map(r => [r.number, r.state, r.yen, r.coins]), [[2, 'open', 200, null]]);
-  assert.equal(requestRows(state({ openRequest: null }))[0].state, 'unknown');
+test('request rows show the ledger coins; an older server is reported, never shown as zero', async () => {
+  const w = setup(async () => state({ history: [] }));
+  await w.open();
+  assert.match(w.content.textContent, /1月7日申請申請中200円対象: スタンプ3日分×1、バッジ「架空バッジB」/);
+  assert.match(w.content.textContent, /1月2日申請渡し済み（1月3日）100円対象: スタンプ3日分×1/);
+  assert.match(w.content.textContent, /スタンプ3日分2枚 ・ 200円バッジ1枚 ・ 100円チャレンジ0枚 ・ 0円/);
+
+  const old = setup(async () => state({ coinLedger: undefined, requests: undefined }));
+  await old.open();
+  assert.match(old.kpis()['苦手チャレンジ'], /^—/);
+  assert.match(old.kpis()['申請中'], /^200円/);
+  assert.doesNotMatch(old.content.textContent, /交換申請はまだありません|0枚|まだ達成していません|未反映/);
+  assert.match(old.content.textContent, /サーバーの更新待ち/);
+  assert.ok(old.button('渡した'), 'recording a payment does not depend on the lists');
 });
 
 test('coin sources and badges keep the start, new and not-yet-reflected apart', async () => {
-  const sources = coinSources(state());
-  assert.equal(sources.complete, true);
-  assert.deepEqual(sources.kinds.map(k => [k.kind, k.count, k.yen]), [['stamp', 2, 200], ['badge', 1, 100], ['challenge', 0, 0]]);
-  assert.equal(coinSources(state({ history: [] })).complete, false);
+  assert.deepEqual(coinSources(state().coinLedger).map(k => [k.kind, k.count, k.yen]), [['stamp', 2, 200], ['badge', 1, 100], ['challenge', 0, 0]]);
   const listed = [{ date: '2027-01-07', badge: '架空バッジ Ｂ' }, { date: '2027-01-06', badge: '架空バッジC' },
     { date: '2026-12-01', badge: '架空バッジA' }, { date: null, badge: '架空バッジD' }];
   const groups = badgeGroups(state(), listed);
@@ -136,7 +142,7 @@ test('payment is confirmed, sent once and shown from the new answer', async () =
   global.confirm = () => true;
   let release;
   const paid = state({ ...quiet, coins: { unpaid: 0, unpaidYen: 0, requested: 0, requestable: 0, paidYen: 300 },
-    history: [row('paid', '07', 200, 2), ...history()] });
+    requests: ledger().requests.map(r => ({ ...r, paidOn: r.paidOn || '2027-01-07' })), history: [row('paid', '07', 200, 2), ...history()] });
   const w = setup(action => action === 'pay' ? new Promise(resolve => { release = () => resolve(paid); }) : state());
   await w.open();
   const pay = w.button('渡した');
@@ -220,6 +226,7 @@ test('administrator links to the reward page land on the merged page; others are
   }
   assert.match(read('features/navigation/config.js'), /id: "study-reward"[^\n]+mergedInto: "study-sapuri"/);
   assert.match(read('features/navigation/home-pins.js'), /row\.hidden = destination\.hidden \|\| Boolean\(!pinned && item\.mergedInto && isVisible\(item\.mergedInto\)\)/);
+  assert.match(app, /detail\.navigationId && activeView === viewName/);
   assert.ok(read('sw.js').includes('versioned("features/study-reward/admin.js")'));
   assert.doesNotMatch(read('features/study-reward/admin.js'), /innerHTML|localStorage|sessionStorage|indexedDB|console\./);
 });

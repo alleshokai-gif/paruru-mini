@@ -119,7 +119,7 @@ body:has(:is(#studyRewardView, #studySapuriView).is-active:not([hidden])) { back
 .reward-request-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .reward-request-head strong { margin-left: auto; }
 .reward-state { padding: 2px 8px; border-radius: 4px; background: var(--reward-bg); color: var(--reward-ok); font-size: 14px; font-weight: 700; }
-.reward-state[data-state="open"], .reward-state[data-state="unknown"] { background: var(--reward-warn-bg); color: var(--reward-warn); }
+.reward-state[data-state="open"] { background: var(--reward-warn-bg); color: var(--reward-warn); }
 .reward-sources { display: grid; width: 100%; margin: 0; }
 .reward-sources > div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--reward-border); }
 .reward-sources dd { margin: 0; font-weight: 700; }
