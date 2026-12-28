@@ -1,0 +1,99 @@
+body:has(#studyRewardView.is-active:not([hidden])) { background: #F4F5F7; }
+#studyRewardView {
+  --reward-bg: #F4F5F7;
+  --reward-card: #FFF;
+  --reward-text: #1A1A1C;
+  --reward-sub: #59595F;
+  --reward-accent: #C2410C;
+  --reward-band: #4B4F57;
+  --reward-ok: #1E7A46;
+  --reward-warn: #8A5A00;
+  --reward-warn-bg: #FFF4D6;
+  --reward-error: #B42318;
+  --reward-border: #D8DCE3;
+  --reward-strong: #80858E;
+  background: var(--reward-bg);
+  color: var(--reward-text);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#studyRewardView .view-header { align-items: center; gap: 8px; flex-wrap: wrap; }
+#studyRewardView h1 { font-size: 24px; }
+.reward-toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+#studyRewardStatus { margin: 0; }
+#studyRewardStatus:not(:empty) { margin-bottom: 8px; }
+#studyRewardContent, .reward-grid { display: grid; gap: 8px; min-width: 0; }
+.reward-grid { grid-template-columns: minmax(0, 1fr); }
+.reward-panel { min-width: 0; border-radius: 4px; overflow: hidden; background: var(--reward-card); }
+.reward-panel-head { margin: 0; padding: 8px 16px; background: var(--reward-band); color: var(--reward-card); font-size: 18px; line-height: 1.4; }
+.reward-panel-body { display: grid; justify-items: start; align-content: start; gap: 8px; padding: 12px 16px; }
+.reward-learner-summary { display: grid; width: 100%; align-content: start; gap: 8px; }
+#studyRewardView p { margin-block: 0; }
+#studyRewardView .reward-note { font-size: 14px; color: var(--reward-sub); }
+#studyRewardView .reward-number { font-size: clamp(30px, 5vw, 40px); line-height: 1.15; font-weight: 700; color: var(--reward-accent); }
+.reward-emphasis { font-size: 20px; line-height: 1.35; font-weight: 700; }
+.reward-tap-state { font-weight: 700; }
+.reward-confirmed { color: var(--reward-ok); }
+.reward-pending, .reward-warning { color: var(--reward-warn); background: var(--reward-warn-bg); padding: 4px 8px; border-radius: 4px; }
+#studyRewardView button.reward-button {
+  min-height: 48px;
+  max-width: 100%;
+  padding: 8px 12px;
+  color: var(--reward-text);
+  background: var(--reward-card);
+  border: 1px solid var(--reward-strong);
+  border-radius: 4px;
+  box-shadow: none;
+  font-size: 16px;
+  font-weight: 700;
+}
+#studyRewardView button.reward-primary { background: var(--reward-accent); border-color: var(--reward-accent); color: var(--reward-card); }
+#studyRewardView .reward-toolbar button, #studyRewardView .reward-action-row button { width: auto; }
+#studyRewardView button.reward-danger { color: var(--reward-error); }
+#studyRewardView button.reward-button:focus-visible { outline: 2px solid var(--reward-accent); outline-offset: 2px; }
+#studyRewardView button.reward-button:disabled { background: var(--reward-bg); border-color: var(--reward-border); color: var(--reward-sub); cursor: default; }
+.reward-stamps, .reward-week, .reward-history { list-style: none; margin: 0; padding: 0; }
+.reward-stamps, .reward-coins { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.reward-stamps li {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 72px;
+  min-height: 72px;
+  border: 2px solid var(--reward-strong);
+  border-radius: 50%;
+  color: var(--reward-sub);
+  font-size: 20px;
+}
+.reward-stamps li[data-state="confirmed"] { background: var(--reward-ok); color: var(--reward-card); border-color: var(--reward-ok); font-size: 30px; }
+.reward-stamps li[data-state="pending"] { border: 2px dashed var(--reward-warn); color: var(--reward-warn); background: var(--reward-warn-bg); font-size: 14px; }
+.reward-coins span { display: grid; place-items: center; width: 36px; height: 36px; border: 2px solid var(--reward-warn); border-radius: 50%; background: var(--reward-warn-bg); color: var(--reward-warn); font-weight: 700; }
+.reward-week { display: grid; width: 100%; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.reward-week li { display: grid; gap: 4px; border: 1px solid var(--reward-border); border-radius: 4px; }
+.reward-week strong { color: var(--reward-sub); }
+.reward-week li[data-state="confirmed"] strong { color: var(--reward-ok); }
+.reward-week li[data-state="pending"] strong { color: var(--reward-warn); }
+.reward-action-row, .reward-action-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.reward-action-row { width: 100%; justify-content: space-between; border-bottom: 1px solid var(--reward-border); padding-bottom: 8px; }
+.reward-history { display: grid; width: 100%; }
+.reward-history li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--reward-border); }
+.reward-history time { color: var(--reward-sub); }
+.reward-table { width: 100%; border-collapse: collapse; font-size: 16px; text-align: left; }
+.reward-table th, .reward-table td { padding: 8px; border-bottom: 1px solid var(--reward-border); }
+.reward-table thead { background: var(--reward-band); color: var(--reward-card); }
+.reward-table thead th { white-space: nowrap; }
+@media (min-width: 760px) {
+  .app-shell:has(#studyRewardView.is-active:not([hidden])) { max-width: 960px; }
+  .reward-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reward-learner-summary { min-height: 107px; }
+}
+@media (max-width: 759px) {
+  .reward-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .reward-table, .reward-table tbody, .reward-table tr { display: block; }
+  .reward-table tr { padding-block: 8px; border-bottom: 1px solid var(--reward-border); }
+  .reward-table td, .reward-table tbody th { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 8px; border: 0; padding: 4px 0; }
+  .reward-table td::before { content: attr(data-label); color: var(--reward-sub); }
+}
+

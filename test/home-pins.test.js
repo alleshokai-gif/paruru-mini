@@ -13,6 +13,20 @@ const defaults = { existing: ['family-schedules', 'shopping', 'bus'], new: ['fam
 const firstRevision = '2026-12-26T03:00:00.000Z';
 const snapshot = (pins, revision = firstRevision, profile = 'existing') => ({ pins, revision, profile });
 
+test('youngest member defaults apply only when the member has no saved pins', () => {
+  const learnerDefaults = ['study-reward', 'family-schedules', 'shopping', 'bus', 'popio'];
+  const store = createStore({ defaults: { ...defaults, youngest_daughter: learnerDefaults }, changed() {} });
+  const memberUserId = 'youngest_daughter';
+  store.setSession({ memberUserId });
+  assert.deepEqual(store.state().pins, learnerDefaults);
+  store.setSession({ memberUserId, homePins: snapshot(null, '', 'new') });
+  assert.deepEqual(store.state().pins, learnerDefaults);
+  store.setSession({ memberUserId, homePins: snapshot([]) });
+  assert.deepEqual(store.state().pins, []);
+  store.setSession({ memberUserId: 'fixture_other_member', homePins: snapshot(null, '', 'new') });
+  assert.deepEqual(store.state().pins, defaults.new);
+});
+
 function server() {
   const tabs = {
     Home_Members: [

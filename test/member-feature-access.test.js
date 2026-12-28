@@ -54,6 +54,23 @@ test('mixed saves preserve feature kinds for the access page and keep admin link
   assert.equal(feature(saved.data, 'cashflow').allowed, false);
 });
 
+test('cashflow is ineligible for the youngest member even with a persisted allow row', () => {
+  const w = createWorld();
+  const member = { homeId: HOME, memberUserId: 'youngest_daughter', role: 'self_record' };
+  w.tabs[ACCESS_TAB] = [ACCESS_HEADERS.slice(), ['2026-12-28T00:00:00Z', HOME, member.memberUserId, 'cashflow', 'allow', 'father']];
+  const access = w.context.resolveMemberFeatureAccess_(member);
+  assert.equal(access.cashflow, false);
+  for (const id of ['shopping', 'family-schedules', 'match-videos', 'family-health', 'popio', 'nurse', 'family-documents', 'bus', 'infection']) {
+    assert.equal(access[id], true, id);
+  }
+  const item = w.context.describeMemberFeatures_(member, [{ featureId: 'cashflow', access: 'allow' }]).find(entry => entry.id === 'cashflow');
+  assert.deepEqual(JSON.parse(JSON.stringify(item)), {
+    id: 'cashflow', label: 'キャッシュフロー', kind: 'entry', base: false, allowed: false, changeable: false, reason: 'この方は利用対象外です。',
+  });
+  assert.equal(w.context.isActorFeatureAllowed_({ ...member, featureAccess: { cashflow: true } }, 'cashflow'), false);
+  assert.equal(w.actor('parent').featureAccess.cashflow, true);
+});
+
 test('server routes deny all Mini feature reads and writes immediately, while other users are unaffected', () => {
   const w = createWorld();
   const denied = { 'match-videos': false, 'family-health': false, nurse: false, popio: false, 'family-documents': false,

@@ -79,6 +79,9 @@ function doPost(e) {
     if (action === 'studySapuriLearning.get') {
       return studySapuriLearning_(body);
     }
+    if (action.startsWith('studyReward.')) {
+      return studyReward_(body);
+    }
 
     // kaz-context#633: family medicines and lab results. Authenticated POST only.
     if (action === 'familyHealth.get') {

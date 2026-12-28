@@ -365,10 +365,21 @@ for (const identity of [['unknown', '不明'], ['mother', '父']]) {
 
 {
   const { api } = setup();
-  const capabilities = JSON.parse(JSON.stringify(api.getEffectiveMemberCapabilities_('youngest_daughter', '')));
   const views = JSON.parse(JSON.stringify(api.getEffectiveMemberAllowedViews_('youngest_daughter', '')));
-  assert(capabilities.includes('home.read') && capabilities.includes('health.self.record'));
-  assert(!capabilities.includes('home.control') && !capabilities.includes('health.supervision.read') && !capabilities.includes('family.inbox.review'));
+  const sharedWrites = ['calendar.family.create', 'calendar.family.edit_own', 'calendar.family.delete_own', 'pet.health.record', 'family.inbox.submit'];
+  for (const role of ['', 'self_record']) {
+    const capabilities = api.getEffectiveMemberCapabilities_('youngest_daughter', role);
+    for (const cap of ['home.read', 'calendar.family.read', 'health.self.record', 'memo.self.create', 'pet.health.read', 'family.inbox.read']) {
+      assert(capabilities.includes(cap), cap);
+    }
+    for (const cap of [...sharedWrites, 'home.control', 'health.supervision.read', 'family.inbox.review']) {
+      assert(!capabilities.includes(cap), cap);
+    }
+  }
+  for (const [member, role] of [['youngest_daughter', 'admin'], ['youngest_daughter', 'guardian'], ['eldest_daughter', 'self_record']]) {
+    const capabilities = api.getEffectiveMemberCapabilities_(member, role);
+    assert(sharedWrites.every(cap => capabilities.includes(cap)));
+  }
   assert.deepStrictEqual(views, ['home', 'inbox', 'nurse-okan', 'popio-health', 'bus']);
 }
 

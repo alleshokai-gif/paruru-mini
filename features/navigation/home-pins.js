@@ -26,7 +26,9 @@
     function adopt(current, snapshot) {
       current.snapshot = snapshot && { ...snapshot, pins: snapshot.pins?.slice() ?? null };
       if (snapshot?.revision) current.latestRevision = snapshot.revision;
-      current.pins = (snapshot?.pins ?? defaults[snapshot?.profile || "existing"]).slice();
+      const fallback = current.memberUserId === "youngest_daughter" && defaults.youngest_daughter
+        ? defaults.youngest_daughter : defaults[snapshot?.profile || "existing"];
+      current.pins = (snapshot?.pins ?? fallback).slice();
     }
 
     function setSession(context, status = "") {

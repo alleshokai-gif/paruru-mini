@@ -16,13 +16,14 @@
     { id: "shopping", label: "買い物リスト", short: "買い物", pinnable: true, note: "家族LINEと共有", icon: "🛒", view: "shopping", menu: true, section: "毎日のこと" },
     { id: "inbox", label: "Inbox", short: "Inbox", pinnable: true, note: "保存した項目", icon: "📥", view: "inbox", menu: true, section: "毎日のこと" },
     { id: "notifications", label: "通知", short: "通知", pinnable: true, icon: "🔔", view: "notifications", menu: true, section: "毎日のこと" },
+    { id: "study-reward", label: "スタサプごほうび", short: "ごほうび", pinnable: true, icon: "⭐", view: "study-reward", menu: true, section: "毎日のこと", authenticatedOnly: true },
     { id: "infection", label: "感染症ウォッチ", short: "感染症", pinnable: true, note: "川崎市の感染症情報", icon: "🦠", href: infectionWatchUrl.toString(), external: true, menu: true, section: "地域の情報" },
     { id: "bus", label: "バス", short: "バス", pinnable: true, note: "バスの情報", icon: "🚌", view: "bus", menu: true, section: "地域の情報" },
     { id: "nurse", label: "ナースおかん", short: "おかん", pinnable: true, note: "健康記録", icon: "🌿", view: "nurse-okan", menu: true, section: "暮らし" },
     { id: "family-health", label: "健康", short: "健康", pinnable: true, note: "家族の薬・検査の記録", icon: "💊", view: "family-health", menu: true, section: "暮らし" },
     { id: "popio", label: "ぽぴお", short: "ぽぴお", pinnable: true, note: "ペットの健康", icon: "🐶", view: "popio-health", menu: true, section: "暮らし" },
     { id: "ecocute", label: "エコキュート", short: "給湯", pinnable: true, icon: "♨️", href: ecoCuteMonitorUrl, external: true, menu: true, section: "暮らし" },
-    { id: "cashflow", label: "キャッシュフロー", short: "家計", pinnable: true, icon: "💰", href: cashflowDashboardUrl, external: true, menu: true, section: "暮らし" },
+    { id: "cashflow", label: "キャッシュフロー", short: "家計", pinnable: true, icon: "💰", href: cashflowDashboardUrl, external: true, visibilityView: "cashflow", menu: true, section: "暮らし" },
     { id: "daily-study", label: "今日の学習", short: "学習", pinnable: true, note: "化学・科学・公共の3問", icon: "✏️", view: "daily-study", menu: true, section: "毎日のこと" },
     { id: "study-sapuri", label: "スタサプ学習", short: "スタサプ", pinnable: true, note: "学習の記録", icon: "📘", view: "study-sapuri", adminOnly: true, menu: true, section: "暮らし" },
     { id: "kaz-os", label: "Kaz OS", short: "Kaz OS", pinnable: true, note: "やること・予定・確認", icon: "▦", view: "kaz-os", page: "today", menu: true, section: "やること・確認" },
@@ -38,6 +39,7 @@
     button.className = className;
     button.dataset.navigationId = item.id;
     button.dataset.targetView = item.view;
+    if (item.authenticatedOnly) button.hidden = true;
     if (item.capability) button.dataset.requiredCapability = item.capability;
     if (item.adminOnly) {
       button.dataset.requiredRole = "admin";
@@ -87,7 +89,7 @@
         const link = document.createElement("a");
         link.className = "drawer-menu-item is-external";
         link.dataset.navigationId = item.id;
-        link.dataset.visibilityView = "home";
+        link.dataset.visibilityView = item.visibilityView || "home";
         link.href = item.href;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
@@ -111,6 +113,7 @@
   global.PALURU_HOME_PIN_DEFAULTS = Object.freeze({
     existing: Object.freeze(["family-schedules", "match-videos", "shopping", "infection", "bus", "nurse", "family-health", "popio", "daily-study"]),
     new: Object.freeze(["family-schedules", "shopping", "bus"]),
+    youngest_daughter: Object.freeze(["study-reward", "family-schedules", "shopping", "bus", "popio"]),
   });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", renderMenu, { once: true });
   else renderMenu();
