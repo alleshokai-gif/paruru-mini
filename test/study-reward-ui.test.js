@@ -204,6 +204,8 @@ test('view gate, hashes, cache entries, menu label and builds match the authenti
   const app = read('app.js');
   const index = read('index.html');
   const sw = read('sw.js');
+  const build = vm.createContext();
+  vm.runInContext(read('build.js'), build);
   const config = read('features/navigation/config.js');
   const scope = vm.createContext({ appAuthenticationState: 'active_member' });
   vm.runInContext(app.slice(app.indexOf('function isViewAllowed_'), app.indexOf('function getViewNavigationItems_')), scope);
@@ -229,7 +231,7 @@ test('view gate, hashes, cache entries, menu label and builds match the authenti
   assert.match(config, /id: "study-reward", label: "スタサプごほうび", short: "ごほうび", pinnable: true, icon: "⭐"/);
   for (const resource of ['page.js', 'view.css']) {
     assert.ok(sw.includes('versioned("features/study-reward/' + resource + '")'));
-    assert.ok(index.includes('features/study-reward/' + resource + '?v=v20261228-study-reward-v21'));
+    assert.ok(index.includes('features/study-reward/' + resource + '?v=' + build.BUILD_ID));
   }
   assert.doesNotMatch(read('features/study-reward/page.js'), /innerHTML|localStorage|sessionStorage|indexedDB/);
 });

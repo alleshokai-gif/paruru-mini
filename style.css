@@ -277,9 +277,8 @@ html.drawer-open {
 .drawer-menu-item .navigation-item-label {
   min-width: 0;
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-break: strict;
+  overflow-wrap: anywhere;
 }
 
 .drawer-menu-item .navigation-item-note {
@@ -3509,20 +3508,20 @@ body:not(.is-authenticated) .drawer-overlay {
   gap: 0;
 }
 .drawer-menu-section-title {
-  margin: 12px 8px 3px;
+  margin: 8px 8px 3px;
   font-size: 0.7rem;
 }
 .drawer-menu-item {
   min-height: 44px;
-  height: 44px;
   gap: 8px;
-  padding: 4px 8px;
+  padding: 2px 8px;
   border-radius: 10px;
-  font-size: 0.9rem;
+  font-size: 1rem;
+  line-height: 1.25;
 }
 .drawer-menu-item .navigation-item-icon {
-  width: 28px;
-  flex-basis: 28px;
+  width: max(28px, 1.2em);
+  flex-basis: max(28px, 1.2em);
   font-size: 1.05rem;
 }
 
@@ -3662,33 +3661,41 @@ body:has(#homeView.is-active) .bottom-nav {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px;
-  margin-block-end: 4px;
+  column-gap: 8px;
 }
 
 .drawer-pin-row .drawer-menu-item {
   grid-column: 1 / -1;
-  height: auto;
-  min-height: 48px;
-  font-size: 16px;
 }
 
 .drawer-pin-row:has(.drawer-pin-control:not([hidden])) .drawer-menu-item {
   grid-column: 1;
 }
 
-.drawer-pin-row .navigation-item-label {
-  white-space: normal;
+.drawer-pin-row .drawer-pin-control {
+  width: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+  font-size: 0.8125rem;
 }
 
-.drawer-pin-control {
-  min-width: 66px;
+.drawer-pin-label {
+  inline-size: 3.25em;
+  text-align: start;
 }
 
-.drawer-pin-control[aria-pressed="true"] {
-  border-color: var(--accent-dark);
-  background: var(--accent-soft);
-  color: var(--accent-dark);
+.drawer-pin-control:disabled .member-access-track {
+  opacity: .45;
+}
+
+.drawer-pin-control:focus-visible {
+  outline: 2px solid var(--accent-dark);
+  outline-offset: -2px;
 }
 
 .drawer-pins-hint,
