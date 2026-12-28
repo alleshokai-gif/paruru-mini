@@ -2281,6 +2281,10 @@ body:not(.is-authenticated) .drawer-overlay {
   min-height: 0;
 }
 
+#popioReadOnlyNotice {
+  font-size: 16px;
+}
+
 .popio-record-list {
   display: grid;
   gap: 12px;

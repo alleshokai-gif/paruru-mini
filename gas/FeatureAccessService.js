@@ -12,7 +12,7 @@ const MEMBER_FEATURES = Object.freeze({
   bus: { label: 'バス', kind: 'entry', view: 'bus' },
   infection: { label: '感染症ウォッチ', kind: 'entry', view: 'infection' },
   ecocute: { label: 'エコキュート', kind: 'entry', view: 'ecocute' },
-  cashflow: { label: 'キャッシュフロー', kind: 'entry', view: 'cashflow' },
+  cashflow: { label: 'キャッシュフロー', kind: 'entry', view: 'cashflow', blockedMembers: ['youngest_daughter'] },
 });
 
 function readMemberFeatureAccess_(homeId, memberUserId) {
@@ -47,6 +47,10 @@ function describeMemberFeatures_(member, rows) {
   const last = new Map(rows.map(function(row) { return [row.featureId, row.access]; }));
   return Object.keys(MEMBER_FEATURES).map(function(id) {
     const feature = MEMBER_FEATURES[id];
+    if (feature.blockedMembers?.includes(member.memberUserId)) {
+      return { id: id, label: feature.label, kind: feature.kind,
+        allowed: false, base: false, changeable: false, reason: 'この方は利用対象外です。' };
+    }
     const admin = member.role === 'admin';
     const base = admin || (feature.learnerOnly
       ? member.role === 'self_record' && member.memberUserId === 'second_son'
@@ -72,6 +76,7 @@ function resolveMemberFeatureAccess_(member) {
 }
 
 function isActorFeatureAllowed_(actor, featureId) {
+  if (actor && MEMBER_FEATURES[featureId]?.blockedMembers?.includes(actor.memberUserId)) return false;
   return !Object.prototype.hasOwnProperty.call(MEMBER_FEATURES, featureId)
     || !actor || actor.role === 'admin' || !actor.featureAccess || actor.featureAccess[featureId] !== false;
 }

@@ -52,6 +52,7 @@ const drawerInfection = drawerButtons.find(item => item.dataset.navigationId ===
 const homeShortcuts = ['family-schedules', 'match-videos', 'shopping', 'infection', 'bus', 'nurse', 'family-health', 'popio', 'daily-study'];
 assert.deepEqual(Array.from(context.PALURU_HOME_PIN_DEFAULTS.existing), homeShortcuts, 'existing launcher starter order changed');
 assert.deepEqual(Array.from(context.PALURU_HOME_PIN_DEFAULTS.new), ['family-schedules', 'shopping', 'bus'], 'new member starter order changed');
+assert.deepEqual(Array.from(context.PALURU_HOME_PIN_DEFAULTS.youngest_daughter), ['study-reward', 'family-schedules', 'shopping', 'bus', 'popio']);
 assert.equal(launcher.children.length, 0, 'static menu render populated Home before membership');
 assert(config.every(item => item.id === 'memo' ? !item.pinnable : item.pinnable && item.short), 'pinnable items must have short labels, with memo exempt');
 assert(!homeShortcuts.some(id => ['home', 'inbox', 'settings', 'memo', 'today'].includes(id)), 'existing defaults duplicated primary navigation or Home content');

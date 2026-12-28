@@ -10,11 +10,13 @@ const HOME_MEMBER_POLICY = Object.freeze({
 });
 
 // Role given only when an admin links a roster member who has no Home_Members
-// row yet. An existing row always keeps its own role. Members not listed here
+// row yet, including the youngest daughter's shared read access. An existing
+// row always keeps its own role. Members not listed here
 // cannot get a new row, and admin/guardian are never granted by default.
 const HOME_MEMBER_LINK_DEFAULT_ROLE = Object.freeze({
   mother: 'self_record',
   eldest_son: 'self_record',
+  youngest_daughter: 'self_record',
 });
 
 // Never linked to a row that carries an admin or guardian role.

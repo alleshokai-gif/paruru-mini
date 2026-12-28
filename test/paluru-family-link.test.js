@@ -11,7 +11,7 @@ const root = path.join(__dirname, '..');
 const MEMBERS = ['homeId', 'memberUserId', 'displayName', 'role', 'status', 'createdAt', 'updatedAt'];
 const IDENTITIES = ['homeId', 'memberUserId', 'provider', 'providerSubject', 'status', 'createdAt', 'updatedAt'];
 const LINKED = [['father', '父', 'admin', 'A'], ['second_son', '次男', 'self_record', 'B'], ['eldest_daughter', '長女', 'self_record', 'C']];
-const NEW_ROLES = { mother: 'self_record', eldest_son: 'self_record' };
+const NEW_ROLES = { mother: 'self_record', eldest_son: 'self_record', youngest_daughter: 'self_record' };
 
 // Like Sheets: text that looks like a date and time is stored as a date.
 const cell = (value) => (/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value) ? new Date(`${value.replace(' ', 'T')}+09:00`) : value);
@@ -304,7 +304,7 @@ test('the admin sees the current state of all six members without changing it', 
   const states = () => Object.fromEntries(w.list().value.roster.map((member) => [member.memberUserId, `${member.state}:${member.role}`]));
   assert.deepStrictEqual(states(), {
     father: 'active:admin', mother: 'not_linked:', eldest_son: 'no_row:', eldest_daughter: 'active:self_record',
-    second_son: 'active:self_record', youngest_daughter: 'role_undecided:',
+    second_son: 'active:self_record', youngest_daughter: 'no_row:',
   });
   assert.strictEqual(w.roster(), before);
   assert.strictEqual(w.list('B').code, 'FORBIDDEN');

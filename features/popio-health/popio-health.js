@@ -42,6 +42,15 @@
       state.authContext = detail.context || null;
       state.petHealthApi = typeof detail.petHealthApi === 'function' ? detail.petHealthApi : null;
       state.dashboardCache = detail.petHealthDashboardCache && typeof detail.petHealthDashboardCache.load === 'function' && typeof detail.petHealthDashboardCache.save === 'function' ? detail.petHealthDashboardCache : null;
+      renderRecordingAccess_();
+    });
+    doc.addEventListener('paruru:membership-refreshed', function (event) {
+      state.authContext = event.detail?.context || null;
+      renderRecordingAccess_();
+    });
+    doc.addEventListener('kaz-os:locked', function () {
+      state.authContext = null;
+      renderRecordingAccess_();
     });
     doc.addEventListener('popio-health:opened', open_);
   }
@@ -71,7 +80,8 @@
         <div><span>⚖️ 体重</span><strong id="popioSummaryWeight">--</strong></div>
       </section>
       <p id="popioSummaryWaterHint" class="popio-summary-note" aria-live="polite"></p>
-      <div class="popio-record-list">
+      <p id="popioReadOnlyNotice" class="popio-summary-note" hidden>見るだけの画面です。</p>
+      <div class="popio-record-list" hidden>
         ${mealForm_()}
         ${stoolForm_()}
         ${waterBottleForm_()}
@@ -103,11 +113,25 @@
     root.addEventListener('click', handleTimestampClick_);
     state.mounted = true;
     initializeTimestampControls_(root);
+    renderRecordingAccess_();
     renderDate_();
     renderSummary_();
     renderRecentEvents_();
     renderObservation_();
     renderCollapsibleSections_();
+  }
+
+  function canRecord_() {
+    return state.authContext?.capabilities?.includes('pet.health.record') === true;
+  }
+
+  function renderRecordingAccess_() {
+    if (!state.mounted) return;
+    const allowed = canRecord_();
+    document.querySelector('#popioHealthRoot .popio-record-list').hidden = !allowed;
+    document.getElementById('popioReadOnlyNotice').hidden = !state.authContext || allowed;
+    renderRecentEvents_();
+    renderReminder_();
   }
 
   function mealForm_() {
@@ -512,6 +536,7 @@
     const form = event.target && event.target.closest ? event.target.closest('.popio-record-form') : null;
     if (!form) return;
     event.preventDefault();
+    if (!canRecord_()) return;
     const key = String(form.dataset.eventType || '');
     if (ensureSaveFlow_().isSaving(key)) return;
     const correctionOfEventId = String(form.dataset.correctionOfEventId || '');
@@ -577,6 +602,7 @@
     const correction = event.target && event.target.closest ? event.target.closest('[data-popio-correction-event-id]') : null;
     if (correction) {
       event.preventDefault();
+      if (!canRecord_()) return;
       startCorrection_(String(correction.dataset.popioCorrectionEventId || ''));
       return;
     }
@@ -590,6 +616,7 @@
     const voidButton = event.target && event.target.closest ? event.target.closest('[data-popio-void]') : null;
     if (voidButton) {
       event.preventDefault();
+      if (!canRecord_()) return;
       const form = voidButton.closest('.popio-record-form'), key = String(form && form.dataset.eventType || ''), correctionOfEventId = String(form && form.dataset.correctionOfEventId || '');
       if (!form || !key || !correctionOfEventId || ensureSaveFlow_().isSaving(key)) return;
       if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm('この記録を取り消しますか？')) return;
@@ -599,6 +626,7 @@
     const shortcut = event.target && event.target.closest ? event.target.closest('[data-popio-reminder-slot]') : null;
     if (shortcut) {
       event.preventDefault();
+      if (!canRecord_()) return;
       if (applyMealReminderShortcut_(document, shortcut.dataset.popioReminderSlot)) {
         ensureSaveFlow_().contentChanged('meal');
         setFormStatus_('meal', '');
@@ -910,6 +938,7 @@
 
   async function call_(action, body) {
     if (!state.authContext || !state.petHealthApi) { const error = new Error('AUTHENTICATION_REQUIRED'); error.code = 'AUTHENTICATION_REQUIRED'; throw error; }
+    if (!PET_HEALTH_READ_ACTIONS[action] && !canRecord_()) { const error = new Error('FORBIDDEN'); error.code = 'FORBIDDEN'; throw error; }
     if (typeof navigator !== 'undefined' && shouldBlockPetHealthOffline_(action, navigator.onLine)) { const error = new Error('OFFLINE'); error.code = 'OFFLINE'; throw error; }
     return state.petHealthApi(action, body || {});
   }
@@ -1123,7 +1152,8 @@
       button.type = 'button';
       button.dataset.popioReminderSlot = item.slot;
       button.textContent = item.label + 'を記録';
-      row.append(text, button);
+      row.append(text);
+      if (canRecord_()) row.append(button);
       list.append(row);
     });
   }
@@ -1188,7 +1218,8 @@
         edit.type = 'button';
         edit.dataset.popioCorrectionEventId = item.eventId;
         edit.textContent = '修正';
-        row.append(time, label, edit);
+        row.append(time, label);
+        if (canRecord_()) row.append(edit);
         section.append(row);
       });
       list.append(section);
