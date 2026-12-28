@@ -229,7 +229,7 @@ test('view gate, hashes, cache entries, menu label and builds match the authenti
   assert.match(config, /id: "study-reward", label: "スタサプごほうび", short: "ごほうび", pinnable: true, icon: "⭐"/);
   for (const resource of ['page.js', 'view.css']) {
     assert.ok(sw.includes('versioned("features/study-reward/' + resource + '")'));
-    assert.ok(index.includes('features/study-reward/' + resource + '?v=v20261228-study-reward-v21'));
+    assert.ok(index.includes('features/study-reward/' + resource + '?v=v20261228-family-works-v22'));
   }
   assert.doesNotMatch(read('features/study-reward/page.js'), /innerHTML|localStorage|sessionStorage|indexedDB/);
 });

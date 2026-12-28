@@ -13,6 +13,7 @@
   const items = Object.freeze([
     { id: "family-schedules", label: "家族予定", short: "予定", pinnable: true, note: "学校・部活などの予定", icon: "📅", view: "family-schedules", menu: true, section: "毎日のこと" },
     { id: "match-videos", label: "試合動画", short: "試合動画", pinnable: true, note: "大会・試合ごとにYouTubeを開く", icon: "▶", view: "match-videos", menu: true, section: "毎日のこと" },
+    { id: "family-works", label: "家族の作品", short: "作品", pinnable: true, note: "家族がつくったクイズなど", icon: "🎨", view: "family-works", menu: true, section: "毎日のこと" },
     { id: "shopping", label: "買い物リスト", short: "買い物", pinnable: true, note: "家族LINEと共有", icon: "🛒", view: "shopping", menu: true, section: "毎日のこと" },
     { id: "inbox", label: "Inbox", short: "Inbox", pinnable: true, note: "保存した項目", icon: "📥", view: "inbox", menu: true, section: "毎日のこと" },
     { id: "notifications", label: "通知", short: "通知", pinnable: true, icon: "🔔", view: "notifications", menu: true, section: "毎日のこと" },

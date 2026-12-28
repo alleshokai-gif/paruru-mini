@@ -8,23 +8,24 @@
     <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./assets/icons/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=v20261228-study-reward-v21">
-  <link rel="stylesheet" href="./features/kaz-os/location-history.css?v=v20261228-study-reward-v21">
-  <link rel="stylesheet" href="./features/member-access/view.css?v=v20261228-study-reward-v21">
+  <link rel="stylesheet" href="./style.css?v=v20261228-family-works-v22">
+  <link rel="stylesheet" href="./features/kaz-os/location-history.css?v=v20261228-family-works-v22">
+  <link rel="stylesheet" href="./features/member-access/view.css?v=v20261228-family-works-v22">
   <link rel="stylesheet" href="./features/bus/bus.css">
-  <link rel="stylesheet" href="./features/bus/hub.css?v=v20261228-study-reward-v21">
+  <link rel="stylesheet" href="./features/bus/hub.css?v=v20261228-family-works-v22">
   <link rel="stylesheet" href="./features/bus/journey.css">
-  <link rel="stylesheet" href="./features/bus/home-route.css?v=v20261228-study-reward-v21">
-    <link rel="stylesheet" href="./features/kaz-os/personal.css?v=v20261228-study-reward-v21">
-    <link rel="stylesheet" href="./features/match-videos/view.css?v=v20261228-study-reward-v21">
-    <link rel="stylesheet" href="./features/study/view.css?v=v20261228-study-reward-v21">
-    <link rel="stylesheet" href="./features/study-reward/view.css?v=v20261228-study-reward-v21">
-    <link rel="stylesheet" href="./features/family-health/view.css?v=v20261228-study-reward-v21">
-    <link rel="stylesheet" href="./features/daily-study/view.css?v=v20261228-study-reward-v21">
-    <link rel="stylesheet" href="./features/daily-study/game.css?v=v20261228-study-reward-v21">
-    <link rel="stylesheet" href="./features/family-schedules/view.css?v=v20261228-study-reward-v21">
-    <link rel="stylesheet" href="./features/shopping/view.css?v=v20261228-study-reward-v21">
-    <link rel="stylesheet" href="./features/notifications/view.css?v=v20261228-study-reward-v21">
+  <link rel="stylesheet" href="./features/bus/home-route.css?v=v20261228-family-works-v22">
+    <link rel="stylesheet" href="./features/kaz-os/personal.css?v=v20261228-family-works-v22">
+    <link rel="stylesheet" href="./features/match-videos/view.css?v=v20261228-family-works-v22">
+    <link rel="stylesheet" href="./features/study/view.css?v=v20261228-family-works-v22">
+    <link rel="stylesheet" href="./features/study-reward/view.css?v=v20261228-family-works-v22">
+    <link rel="stylesheet" href="./features/family-health/view.css?v=v20261228-family-works-v22">
+    <link rel="stylesheet" href="./features/family-works/view.css?v=v20261228-family-works-v22">
+    <link rel="stylesheet" href="./features/daily-study/view.css?v=v20261228-family-works-v22">
+    <link rel="stylesheet" href="./features/daily-study/game.css?v=v20261228-family-works-v22">
+    <link rel="stylesheet" href="./features/family-schedules/view.css?v=v20261228-family-works-v22">
+    <link rel="stylesheet" href="./features/shopping/view.css?v=v20261228-family-works-v22">
+    <link rel="stylesheet" href="./features/notifications/view.css?v=v20261228-family-works-v22">
   </head>
   <body>
     <div id="splash" class="splash" aria-label="Loading">
@@ -233,6 +234,28 @@
         <section id="familyHealthPanel" aria-label="家族の薬と検査の記録" aria-busy="false">
           <p id="familyHealthStatus" role="status" aria-live="polite"></p>
           <div id="familyHealthContent"></div>
+        </section>
+      </section>
+      <section id="familyWorksView" class="app-view" data-view="family-works" hidden>
+        <div id="familyWorksList">
+          <div class="view-header fw-header">
+            <h1>家族の作品</h1>
+            <div class="fw-actions"><button id="familyWorksReload" type="button">再読み込み</button><button id="familyWorksHome" type="button">ホームへ</button></div>
+          </div>
+          <section id="familyWorksPanel" class="fw-panel" aria-labelledby="familyWorksListHeading" aria-busy="false">
+            <h2 id="familyWorksListHeading" class="fw-band">作品一覧</h2>
+            <p id="familyWorksListStatus" class="fw-status" role="status"></p>
+            <ul id="familyWorksRows" class="fw-rows"></ul>
+            <p id="familyWorksSkipped" class="fw-skipped"></p>
+          </section>
+        </div>
+        <section id="familyWorksPlayer" aria-labelledby="familyWorksTitle" hidden>
+          <div class="fw-player-header">
+            <button id="familyWorksBack" type="button">作品の一覧へもどる</button>
+            <h1 id="familyWorksTitle" class="fw-band"></h1>
+          </div>
+          <p id="familyWorksPlayerStatus" class="fw-status" role="status"></p>
+          <div id="familyWorksFrame"></div>
         </section>
       </section>
       <section id="familySchedulesView" class="app-view" data-view="family-schedules" hidden>
@@ -677,47 +700,48 @@
       <div id="familyInboxReviewCandidates" class="family-inbox-review-candidates"></div>
     </dialog>
 
-    <script src="./build.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/navigation/config.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/navigation/home-pins.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/notifications/config.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/notifications/page.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/transport/diagnostics.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/transport/read-v2-config.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/kaz-os/overview.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/kaz-os/autonomous-work.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/kaz-os/time-fit.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/transport/read-v2.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/auth/firebase-auth.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/auth/firebase-auth-runtime.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/nurse-okan/health-routine.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/kaz-os/location-history.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/match-videos/media.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/match-videos/page.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/match-videos/integration.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/member-access/session.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./app.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/member-access/page.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/study/page.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/study-reward/page.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/family-health/page.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/daily-study/page.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/daily-study/guardians.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/daily-study/game.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/shopping/supermarket-poc.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/shopping/page.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/family-schedules/page.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/nurse-okan/nurse-okan.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/popio-health/popio-health.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/bus/config.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/bus/bus.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/bus/journey.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/bus/hub.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/bus/home-route.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/kaz-os/inbox.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/kaz-os/personal.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/kaz-os/v3-component-data.js?v=v20261228-study-reward-v21" defer></script>
-    <script src="./features/kaz-os/navigation.js?v=v20261228-study-reward-v21" defer></script>
+    <script src="./build.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/navigation/config.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/navigation/home-pins.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/notifications/config.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/notifications/page.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/transport/diagnostics.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/transport/read-v2-config.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/kaz-os/overview.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/kaz-os/autonomous-work.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/kaz-os/time-fit.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/transport/read-v2.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/auth/firebase-auth.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/auth/firebase-auth-runtime.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/nurse-okan/health-routine.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/kaz-os/location-history.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/match-videos/media.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/match-videos/page.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/match-videos/integration.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/member-access/session.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./app.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/member-access/page.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/study/page.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/study-reward/page.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/family-health/page.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/family-works/page.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/daily-study/page.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/daily-study/guardians.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/daily-study/game.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/shopping/supermarket-poc.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/shopping/page.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/family-schedules/page.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/nurse-okan/nurse-okan.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/popio-health/popio-health.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/bus/config.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/bus/bus.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/bus/journey.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/bus/hub.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/bus/home-route.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/kaz-os/inbox.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/kaz-os/personal.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/kaz-os/v3-component-data.js?v=v20261228-family-works-v22" defer></script>
+    <script src="./features/kaz-os/navigation.js?v=v20261228-family-works-v22" defer></script>
   </body>
 </html>
 

@@ -28,9 +28,10 @@ test('missing tab preserves every role baseline and list creation is lazy', () =
   const list = w.call('owner', 'members.access.list').data.members;
   assert.deepEqual(list.map(member => member.memberUserId), ['father', 'mother', 'second_son', 'eldest_son']);
   assert.equal(list[0].locked, true);
-  assert(list.every(member => member.revision === 0 && member.features.length === 12));
+  assert(list.every(member => member.revision === 0 && member.features.length === 13));
   for (const member of [list[0], list[2]]) assert.equal(feature(member, 'daily-study').label, '今日の学習');
   assert.equal(feature(list[3], 'family-health').changeable, false);
+  assert.equal(feature(list[3], 'family-works').changeable, false);
   assert.equal(feature(list[3], 'match-videos').changeable, true);
   assert.equal(save(w, 'second_son', 0, { nurse: true }).success, true);
   assert.equal(w.tabs[ACCESS_TAB], undefined);
@@ -60,7 +61,7 @@ test('cashflow is ineligible for the youngest member even with a persisted allow
   w.tabs[ACCESS_TAB] = [ACCESS_HEADERS.slice(), ['2026-12-28T00:00:00Z', HOME, member.memberUserId, 'cashflow', 'allow', 'father']];
   const access = w.context.resolveMemberFeatureAccess_(member);
   assert.equal(access.cashflow, false);
-  for (const id of ['shopping', 'family-schedules', 'match-videos', 'family-health', 'popio', 'nurse', 'family-documents', 'bus', 'infection']) {
+  for (const id of ['shopping', 'family-schedules', 'match-videos', 'family-health', 'family-works', 'popio', 'nurse', 'family-documents', 'bus', 'infection']) {
     assert.equal(access[id], true, id);
   }
   const item = w.context.describeMemberFeatures_(member, [{ featureId: 'cashflow', access: 'allow' }]).find(entry => entry.id === 'cashflow');
@@ -73,17 +74,17 @@ test('cashflow is ineligible for the youngest member even with a persisted allow
 
 test('server routes deny all Mini feature reads and writes immediately, while other users are unaffected', () => {
   const w = createWorld();
-  const denied = { 'match-videos': false, 'family-health': false, nurse: false, popio: false, 'family-documents': false,
+  const denied = { 'match-videos': false, 'family-health': false, 'family-works': false, nurse: false, popio: false, 'family-documents': false,
     shopping: false, 'family-schedules': false, 'daily-study': false, bus: false, infection: false, ecocute: false, cashflow: false };
   const result = save(w, 'second_son', 0, denied);
   assert.equal(result.success, true);
-  assert.equal(result.data.revision, 12);
+  assert.equal(result.data.revision, 13);
   assert.deepEqual(w.tabs[ACCESS_TAB][0], ACCESS_HEADERS);
   assert.equal(w.control.writes, 1);
   assert(w.tabs[ACCESS_TAB].slice(1).every(row => row[1] === HOME && row[2] === 'second_son' && row[5] === 'father'));
   const routes = [
     ['listHandballMatchVideos'], ['getHandballMatchVideoLink', {id: VIDEO_ID}], ['getHandballMatchVideoThumbnail', {id: VIDEO_ID}],
-    ['familyHealth.get'], ['nurseOkanComment', { clientRequestId: REQUEST_ID }],
+    ['familyHealth.get'], ['familyWorks.list'], ['familyWorks.get', { workId: 'w-20260101-abcd' }], ['nurseOkanComment', { clientRequestId: REQUEST_ID }],
     ['health.context.get'], ['health.daily.recordSlot'],
     ['pet.health.getDashboard'], ['pet.health.record'], ['familyInbox.listSubjects'], ['familyInbox.submit'],
   ];
@@ -102,7 +103,7 @@ test('server routes deny all Mini feature reads and writes immediately, while ot
   assert.equal(w.context.resolveHomeAgentReadActor_({ auth: w.auth('learner') }).featureAccess.nurse, false);
   assert.equal(w.context.resolveHomeAgentControlActor_({ auth: w.auth('owner') }).featureAccess.nurse, true);
 
-  assert.equal(save(w, 'second_son', 12, { 'match-videos': true, 'family-documents': true }).success, true);
+  assert.equal(save(w, 'second_son', 13, { 'match-videos': true, 'family-documents': true }).success, true);
   assert.equal(w.call('learner', 'listHandballMatchVideos', undefined, 2).success, true);
   assert.equal(w.call('learner', 'familyInbox.listSubjects').success, true);
   assert.equal(w.actor('learner', 2).featureAccess['match-videos'], true);
@@ -117,7 +118,7 @@ test('only a fresh admin can edit active members of their own home', () => {
   for (const target of ['eldest_daughter', 'youngest_daughter']) {
     assert.equal(errorCode(save(w, target, 0, { nurse: false })), 'INVALID_INPUT');
   }
-  for (const changes of [{ role: true }, { settings: true }, { 'home.control': true }, { 'family-health': true }, { nurse: 'deny' }, JSON.parse('{"__proto__":true}')]) {
+  for (const changes of [{ role: true }, { settings: true }, { 'home.control': true }, { 'family-health': true }, { 'family-works': true }, { nurse: 'deny' }, JSON.parse('{"__proto__":true}')]) {
     assert.equal(errorCode(save(w, 'eldest_son', 0, changes)), 'INVALID_INPUT');
   }
   assert.equal(errorCode(w.call('owner', 'members.access.list', { homeId: 'fixture-other' })), 'INVALID_INPUT');
@@ -138,6 +139,7 @@ test('role-less grants are scoped and leave health and study off by default', ()
   assert(!actor.capabilities.includes('home.control'));
   assert.equal(w.call('member', 'listHandballMatchVideos').success, true);
   assert.equal(errorCode(w.call('member', 'familyHealth.get')), 'FORBIDDEN');
+  assert.equal(errorCode(w.call('member', 'familyWorks.list')), 'FORBIDDEN');
   assert.equal(actor.featureAccess['daily-study'], false);
 });
 

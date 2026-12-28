@@ -88,6 +88,10 @@ function doPost(e) {
       return familyHealth_(body);
     }
 
+    if (action === 'familyWorks.list' || action === 'familyWorks.get') {
+      return familyWorks_(body);
+    }
+
     if (action === 'auth.config.get') {
       recordCodeTransport_(transportTrace, 'CONFIG_READ_START', { outcome: 'progress' });
       const config = getFirebasePublicAuthConfig_();

@@ -5,6 +5,7 @@ const MEMBER_FEATURES = Object.freeze({
   'family-schedules': { label: '家族予定', kind: 'enforced', familyRole: true, grantable: true, view: 'family-schedules' },
   'match-videos': { label: '試合動画', kind: 'enforced', familyRole: true, grantable: true, view: 'match-videos' },
   'family-health': { label: '健康', kind: 'enforced', familyRole: true, view: 'family-health' },
+  'family-works': { label: '家族の作品', kind: 'enforced', familyRole: true, view: 'family-works' },
   'daily-study': { label: '今日の学習', kind: 'enforced', learnerOnly: true, viewGrant: true, view: 'daily-study' },
   nurse: { label: 'ナースおかん', kind: 'enforced', view: 'nurse-okan', capabilityPrefixes: ['health.self.', 'health.supervision.'] },
   popio: { label: 'ぽぴお', kind: 'enforced', view: 'popio-health', capabilityPrefixes: ['pet.health.'] },
