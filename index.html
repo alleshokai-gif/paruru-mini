@@ -197,8 +197,19 @@
           <h1>スタサプ学習</h1>
           <button class="secondary-button" type="button" id="studySapuriBack">ホームへ</button>
         </div>
-        <section id="studySapuriPanel" aria-label="スタサプ学習の記録" aria-busy="false">
-          <div class="study-sapuri-actions"><button id="studySapuriReload" type="button">再読み込み</button></div>
+        <div class="study-tabs" role="tablist" aria-label="スタサプ学習の表示">
+          <button type="button" role="tab" id="studyTabReward" aria-controls="studyAdminRewardView" aria-selected="true">ごほうび</button>
+          <button type="button" role="tab" id="studyTabAnalysis" aria-controls="studySapuriPanel" aria-selected="false" tabindex="-1">学習分析</button>
+        </div>
+        <section id="studyAdminRewardView" role="tabpanel" aria-labelledby="studyTabReward">
+          <div class="study-sapuri-actions">
+            <p id="studyAdminRewardStatus" role="status" aria-live="polite"></p>
+            <button class="reward-button" type="button" id="studyAdminRewardReload">再読み込み</button>
+          </div>
+          <div id="studyAdminRewardContent" aria-busy="false"></div>
+        </section>
+        <section id="studySapuriPanel" role="tabpanel" aria-labelledby="studyTabAnalysis" aria-busy="false" hidden>
+          <div class="study-sapuri-actions"><button class="reward-button" id="studySapuriReload" type="button">再読み込み</button></div>
           <p id="studySapuriStatus" role="status" aria-live="polite"></p>
           <div id="studySapuriContent"></div>
         </section>
@@ -709,6 +720,7 @@
     <script src="./features/member-access/page.js?v=v20261229-finance-v25" defer></script>
     <script src="./features/study/page.js?v=v20261229-finance-v25" defer></script>
     <script src="./features/study-reward/page.js?v=v20261229-finance-v25" defer></script>
+    <script src="./features/study-reward/admin.js?v=v20261229-finance-v25" defer></script>
     <script src="./features/family-health/page.js?v=v20261229-finance-v25" defer></script>
     <script src="./features/finance/page.js?v=v20261229-finance-v25" defer></script>
     <script src="./features/daily-study/page.js?v=v20261229-finance-v25" defer></script>

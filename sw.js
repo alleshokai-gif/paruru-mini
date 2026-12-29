@@ -19,6 +19,7 @@ const APP_SHELL_RUNTIME_ASSETS = [
   versioned("features/study/page.js"),
   versioned("features/study/view.css"),
   versioned("features/study-reward/page.js"),
+  versioned("features/study-reward/admin.js"),
   versioned("features/study-reward/view.css"),
   versioned("features/family-health/page.js"),
   versioned("features/family-health/view.css"),

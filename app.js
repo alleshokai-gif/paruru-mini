@@ -1733,7 +1733,7 @@ if (typeof document.addEventListener === "function") {
     const viewName = event && event.detail && event.detail.viewName;
     await switchView(viewName);
     const detail = event?.detail || {};
-    if (detail.navigationId) setCurrentNavigation_(detail.navigationId);
+    if (detail.navigationId && activeView === viewName) setCurrentNavigation_(detail.navigationId);
     if (detail.openMemo) memoInput?.focus({ preventScroll: true });
     if (detail.openMemo || detail.anchorId) {
       const target = detail.openMemo ? homeMemoSection : document.getElementById(detail.anchorId);
@@ -5831,6 +5831,8 @@ function setCurrentNavigation_(navigationId) {
 }
 
 function normalizeAllowedView_(viewName) {
+  // The administrator page already contains the reward view, so pins and #study-reward land there.
+  if (viewName === "study-reward" && isViewAllowed_("study-reward") && isViewAllowed_("study-sapuri")) return "study-sapuri";
   return isViewAllowed_(viewName) ? viewName : isViewAllowed_("home") ? "home" : "";
 }
 

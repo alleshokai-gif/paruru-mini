@@ -361,6 +361,23 @@ function studyRewardRequests_(events) {
   return { open: open, next: next, paidYen: paidYen, available: coins.filter(event => !requested.has(event.eventKey)) };
 }
 
+// Read-only parent lists straight from the ledger; unlike history they are not cut to recent rows.
+function studyRewardParentLedger_(events) {
+  function coin(event) {
+    return { kind: event.eventKey.split(':')[1], occurredOn: event.occurredOn, detail: event.detail, amount: Number(event.amount) };
+  }
+  const rows = Array.from(events.values());
+  return {
+    coinLedger: rows.filter(event => event.type === 'coin').map(coin).reverse(),
+    requests: rows.filter(event => event.type === 'request').map(function(event) {
+      const number = Number(event.eventKey.slice('request:'.length));
+      const coins = JSON.parse(event.detail).map(key => coin(events.get(key)));
+      return { number: number, on: event.occurredOn, yen: coins.length * STUDY_REWARD_RULES.coinYen,
+        paid: events.has('paid:' + number), paidOn: events.get('paid:' + number)?.occurredOn || null, coins: coins };
+    }).reverse(),
+  };
+}
+
 function studyRewardWeakUnits_(events, source) {
   if (!source) return [];
   const queued = new Set(studyRewardQueue_(events).map(entry => studyRewardNormalize_(entry.detail)));
@@ -467,6 +484,7 @@ function studyRewardState_(events, source, today, role) {
       });
     data.weakUnits = studyRewardWeakUnits_(events, source);
     data.challengeQueue = queue;
+    Object.assign(data, studyRewardParentLedger_(events));
   }
   return data;
 }
