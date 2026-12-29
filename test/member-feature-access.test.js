@@ -28,7 +28,7 @@ test('missing tab preserves every role baseline and list creation is lazy', () =
   const list = w.call('owner', 'members.access.list').data.members;
   assert.deepEqual(list.map(member => member.memberUserId), ['father', 'mother', 'second_son', 'eldest_son']);
   assert.equal(list[0].locked, true);
-  assert(list.every(member => member.revision === 0 && member.features.length === 12));
+  assert(list.every(member => member.revision === 0 && member.features.length === 19));
   for (const member of [list[0], list[2]]) assert.equal(feature(member, 'daily-study').label, '今日の学習');
   assert.equal(feature(list[3], 'family-health').changeable, false);
   assert.equal(feature(list[3], 'match-videos').changeable, true);

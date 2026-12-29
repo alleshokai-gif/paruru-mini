@@ -23,6 +23,7 @@
     { id: "family-health", label: "健康", short: "健康", pinnable: true, note: "家族の薬・検査の記録", icon: "💊", view: "family-health", menu: true, section: "暮らし" },
     { id: "popio", label: "ぽぴお", short: "ぽぴお", pinnable: true, note: "ペットの健康", icon: "🐶", view: "popio-health", menu: true, section: "暮らし" },
     { id: "ecocute", label: "エコキュート", short: "給湯", pinnable: true, icon: "♨️", href: ecoCuteMonitorUrl, external: true, menu: true, section: "暮らし" },
+    { id: "finance", label: "ファイナンス", short: "家計", pinnable: true, note: "家計・光熱費・学費・支出", icon: "📊", view: "finance", menu: true, section: "暮らし" },
     { id: "cashflow", label: "キャッシュフロー", short: "家計", pinnable: true, icon: "💰", href: cashflowDashboardUrl, external: true, visibilityView: "cashflow", menu: true, section: "暮らし" },
     { id: "daily-study", label: "今日の学習", short: "学習", pinnable: true, note: "化学・科学・公共の3問", icon: "✏️", view: "daily-study", menu: true, section: "毎日のこと" },
     { id: "study-sapuri", label: "スタサプ学習", short: "スタサプ", pinnable: true, note: "学習の記録", icon: "📘", view: "study-sapuri", adminOnly: true, menu: true, section: "暮らし" },
