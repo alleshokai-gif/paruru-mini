@@ -162,7 +162,9 @@
     STUDY_SAPURI_INVALID_RESPONSE: '学習データの形式を確認できませんでした。',
     STUDY_SAPURI_TIMEOUT: '読み込みに時間がかかっています。再読み込みしてください。',
   };
-  function clear() { sequence++; last = null; loading = null; content.replaceChildren(); reload.disabled = false; panel.setAttribute('aria-busy', 'false'); status.textContent = ''; }
+  // The reward tab lists the badges held before the start; it never requests this data itself.
+  function share(state, badges = []) { document.dispatchEvent(new CustomEvent('study-sapuri:data', { detail: { state, badges } })); }
+  function clear() { share('idle'); sequence++; last = null; loading = null; content.replaceChildren(); reload.disabled = false; panel.setAttribute('aria-busy', 'false'); status.textContent = ''; }
   async function load(force) {
     if (!read) { content.replaceChildren(); status.textContent = messages.FORBIDDEN; return; }
     if (!force && last && Date.now() - last.receivedAt < CACHE_MILLIS) { render(content, last.data, make); return; }
@@ -175,10 +177,11 @@
         if (current !== sequence) return;
         last = { data, receivedAt: Date.now() };
         render(content, data, make);
+        share('ready', data.badges);
         status.textContent = '';
       } catch (error) {
         if (current !== sequence) return;
-        last = null; content.replaceChildren();
+        last = null; content.replaceChildren(); share('failed');
         status.textContent = messages[error?.code] || '学習データを取得できませんでした。再読み込みしてください。';
       } finally {
         if (current === sequence) { loading = null; reload.disabled = false; panel.setAttribute('aria-busy', 'false'); }

@@ -288,9 +288,10 @@
       const { pins, editable } = store.state();
       const visible = pins.filter(isVisible);
       if (!editable || visible.length === 0) editing = false;
-      for (const [id, { destination, row, pin, label }] of options) {
+      for (const [id, { item, destination, row, pin, label }] of options) {
         const pinned = pins.includes(id);
-        row.hidden = destination.hidden;
+        // A pinned entry stays listed so that it can still be unpinned.
+        row.hidden = destination.hidden || Boolean(!pinned && item.mergedInto && isVisible(item.mergedInto));
         pin.hidden = !editable || !isVisible(id);
         pin.disabled = !pinned && pins.length >= PIN_LIMIT;
         label.textContent = pinned ? "固定中" : "固定";

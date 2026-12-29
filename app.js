@@ -1228,6 +1228,14 @@ const activateMembershipContext_ = function(membershipContext) {
       nurseOkanCommentApi: callNurseOkanComment_,
       petHealthApi: callAuthenticatedPetHealth_,
       petHealthDashboardCache: petHealthDashboardCacheFacade_(),
+      financeSession: {
+        async idToken() {
+          if (!isViewAllowed_("finance")) return null;
+          const auth = await firebaseAuthService?.getAuthEnvelope(false);
+          return isViewAllowed_("finance") ? auth?.idToken || null : null;
+        },
+        denied: () => void refreshMembershipFeatures_?.("forbidden"),
+      },
       memberAccessApi: (action, payload) => {
         if (!isViewAllowed_("member-access")) throw createHomeControlError("FORBIDDEN");
         return callHomeControlApi({ ...payload, action });
@@ -1247,6 +1255,7 @@ const activateMembershipContext_ = function(membershipContext) {
   if (globalThis.location?.hash === "#daily-study" && isViewAllowed_("daily-study")) activeView = "daily-study";
   if (globalThis.location?.hash === "#shopping" && isViewAllowed_("shopping")) activeView = "shopping";
   if (globalThis.location?.hash === "#location-history" && isViewAllowed_("location-history")) activeView = "location-history";
+  if (globalThis.PALURUFinance?.isFinanceHash(globalThis.location?.hash) && isViewAllowed_("finance")) activeView = "finance";
   const featureHash = globalThis.location?.hash?.slice(1);
   if (["member-access", "bus", "nurse-okan", "popio-health"].includes(featureHash) && isViewAllowed_(featureHash)) activeView = featureHash;
   if (globalThis.PALURUNotifications?.isLaunchTarget() && isViewAllowed_("notifications")) activeView = "notifications";
@@ -1724,7 +1733,7 @@ if (typeof document.addEventListener === "function") {
     const viewName = event && event.detail && event.detail.viewName;
     await switchView(viewName);
     const detail = event?.detail || {};
-    if (detail.navigationId) setCurrentNavigation_(detail.navigationId);
+    if (detail.navigationId && activeView === viewName) setCurrentNavigation_(detail.navigationId);
     if (detail.openMemo) memoInput?.focus({ preventScroll: true });
     if (detail.openMemo || detail.anchorId) {
       const target = detail.openMemo ? homeMemoSection : document.getElementById(detail.anchorId);
@@ -2095,9 +2104,11 @@ async function switchView(viewName) {
   activeView = resolvedView;
   globalThis.PALURUNotifications?.setActive(resolvedView === "notifications");
   if (resolvedView !== "match-videos") document.dispatchEvent(new CustomEvent("match-videos:closed"));
+  if (resolvedView !== "finance") document.dispatchEvent(new CustomEvent("finance:closed"));
   const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "study-reward", "family-health", "daily-study", "notifications", "member-access", "bus", "nurse-okan", "popio-health"];
   const currentHash = globalThis.location?.hash?.slice(1);
   if (standaloneHashes.includes(resolvedView) || standaloneHashes.includes(currentHash)
+      || (resolvedView !== "finance" && globalThis.PALURUFinance?.isFinanceHash(globalThis.location?.hash))
       || ["infection", "ecocute", "cashflow"].includes(currentHash)) {
     const hash = standaloneHashes.includes(resolvedView) ? "#" + resolvedView : "";
     globalThis.history?.replaceState?.(globalThis.history?.state ?? null, "", `${globalThis.location?.pathname || ""}${globalThis.location?.search || ""}${hash}`);
@@ -2131,6 +2142,10 @@ async function switchView(viewName) {
   if (resolvedView === "location-history" && typeof CustomEvent === "function") {
     document.dispatchEvent(new CustomEvent("paruru:location-history-opened"));
     window.scrollTo({top: 0, behavior: "instant"});
+    return;
+  }
+  if (resolvedView === "finance") {
+    document.dispatchEvent(new CustomEvent("finance:opened"));
     return;
   }
   if (resolvedView === "member-access") {
@@ -5791,6 +5806,9 @@ function isViewAllowed_(viewName) {
     return isViewAllowed_("home") && (role === "admin" || ["father", "mother"].includes(memberUserId)
       || (memberUserId === "youngest_daughter" && ["", "self_record"].includes(role)));
   }
+  // Household finance: administrators, and people granted at least one page. The server decides per page.
+  if (viewName === "finance") return isViewAllowed_("home")
+    && Boolean(globalThis.PALURUFinance?.pagesFor(activeMembershipContext).length);
   if (viewName === "cashflow") return activeMembershipContext?.memberUserId !== "youngest_daughter" && isViewAllowed_("home");
   return appAuthenticationState === "active_member"
     && Array.isArray(activeMembershipContext?.allowedViews)
@@ -5813,6 +5831,8 @@ function setCurrentNavigation_(navigationId) {
 }
 
 function normalizeAllowedView_(viewName) {
+  // The administrator page already contains the reward view, so pins and #study-reward land there.
+  if (viewName === "study-reward" && isViewAllowed_("study-reward") && isViewAllowed_("study-sapuri")) return "study-sapuri";
   return isViewAllowed_(viewName) ? viewName : isViewAllowed_("home") ? "home" : "";
 }
 
