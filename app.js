@@ -1224,6 +1224,7 @@ const activateMembershipContext_ = function(membershipContext) {
       studyRewardApi: callAuthenticatedStudyReward_,
       familyHealthApi: callAuthenticatedFamilyHealth_,
       dailyStudyApi: callAuthenticatedDailyStudy_,
+      studyPhotoApi: callAuthenticatedStudyPhoto_,
       shoppingApi: callAuthenticatedShopping_,
       nurseOkanCommentApi: callNurseOkanComment_,
       petHealthApi: callAuthenticatedPetHealth_,
@@ -6157,6 +6158,31 @@ async function callAuthenticatedFamilyHealth_() {
     if (controller.signal.aborted) throw createHomeControlError("FAMILY_HEALTH_TIMEOUT");
     throw error;
   } finally { clearTimeout(timer); }
+}
+
+// One photo per POST. The server decides who may submit, whose paper it is and where it goes.
+async function callAuthenticatedStudyPhoto_(payload, signal) {
+  const { role, memberUserId } = activeMembershipContext || {};
+  if (!isViewAllowed_("daily-study") || (role !== "admin" && !(role === "self_record" && memberUserId === "second_son"))) throw createHomeControlError("FORBIDDEN");
+  const body = { action: "studyPhoto.submit", image: payload.image };
+  if (payload.target !== undefined) body.target = payload.target;
+  if (payload.test !== undefined) body.test = payload.test;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 90000);
+  try {
+    const data = await callHomeControlApi(body, { signal: controller.signal });
+    if (activeMembershipContext?.memberUserId !== memberUserId || !isViewAllowed_("daily-study")) throw createHomeControlError("UNAUTHENTICATED");
+    return data;
+  } catch (error) {
+    if (controller.signal.aborted) throw createHomeControlError("STUDY_PHOTO_TIMEOUT");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
 }
 
 async function callAuthenticatedDailyStudy_(payload) {

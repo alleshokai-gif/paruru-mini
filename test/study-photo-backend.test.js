@@ -1,0 +1,151 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const HOME = 'fixture-home';
+const learner = { homeId: HOME, memberUserId: 'second_son', role: 'self_record' };
+const admin = { homeId: HOME, memberUserId: 'father', role: 'admin' };
+const jpeg = (fill = 1, size = 64) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(size, fill), Buffer.from([0xff, 0xd9])]);
+const plain = value => JSON.parse(JSON.stringify(value));
+
+function setup({ actor = learner, folders = 1 } = {}) {
+  const env = { actor, files: [], driveCalls: 0, locked: false, lockFree: true, canonicalHome: HOME, cache: new Map() };
+  const folder = (id, name = 'みほん_小テスト写真', access = 'PRIVATE') => ({
+    getId: () => id, getName: () => name, isTrashed: () => false, getSharingAccess: () => access,
+    getFilesByName(wanted) { assert.ok(env.locked); return iterate(env.files.filter(file => file.name === wanted)); },
+    createFile(blob) {
+      assert.ok(env.locked);
+      const file = { name: blob.name, folder: id, trashed: false, size: blob.bytes.length,
+        getId: () => 'file-' + env.files.indexOf(file), isTrashed: () => file.trashed, setTrashed(v) { file.trashed = v; },
+        getSize: () => env.badSize ?? file.size, getMimeType: () => blob.type, getSharingAccess: () => env.fileAccess || 'PRIVATE' };
+      env.files.push(file);
+      if (env.createThrows) throw new Error('private fixture text');
+      return file;
+    },
+  });
+  const iterate = list => { let i = 0; return { hasNext: () => i < list.length, next: () => list[i++] }; };
+  env.folder = folder;
+  env.folders = Array.from({ length: folders }, (_, i) => folder('folder-' + i));
+  const context = vm.createContext({
+    authorizeCapability_(who, capability) { assert.equal(capability, 'home.read'); if (who.denyHome) throw new Error('no'); },
+    resolveFirebaseAuthenticatedActor_() {
+      if (!env.actor) throw Object.assign(new Error('private fixture text'), { code: 'AUTH_TOKEN_INVALID' });
+      return env.actor;
+    },
+    isActorFeatureAllowed_: (who, feature) => { assert.equal(feature, 'daily-study'); return !who.denyStudy; },
+    PALURU_CALENDAR_SERVICE_HOME_SECRET: 'fixture', loadInternalCalendarSecret_: () => env.canonicalHome,
+    json_: plain,
+    Utilities: {
+      DigestAlgorithm: { SHA_256: 'sha256' },
+      base64Decode: text => { env.decoded = true; return Array.from(new Int8Array(Buffer.from(text, 'base64'))); },
+      computeDigest: (algorithm, bytes) => Array.from(new Int8Array(crypto.createHash(algorithm).update(Uint8Array.from(bytes, b => b & 255)).digest())),
+      newBlob: (bytes, type, name) => ({ bytes, type, name }),
+    },
+    CacheService: { getScriptCache: () => ({ get: key => env.cache.get(key) || null, put: (key, value) => env.cache.set(key, value) }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => env.lockFree && (env.locked = true), releaseLock: () => { env.locked = false; } }) },
+    DriveApp: {
+      Access: { PRIVATE: 'PRIVATE' },
+      searchFolders(query) { env.driveCalls++; env.query = query; return iterate(env.folders); },
+      getFolderById(id) { env.driveCalls++; const found = env.folders.find(f => f.getId() === id); if (!found) throw new Error('gone'); return found; },
+      getFileById: id => env.files[Number(id.slice(5))],
+    },
+  });
+  for (const file of ['StudySapuriLearningService', 'StudyRewardService', 'StudyPhotoService']) vm.runInContext(fs.readFileSync(`gas/${file}.js`, 'utf8'), context);
+  env.send = (bytes = jpeg(), fields = {}) => context.studyPhoto_({ action: 'studyPhoto.submit', auth: {},
+    image: Buffer.isBuffer(bytes) ? bytes.toString('base64') : bytes, ...fields });
+  env.route = body => {
+    const json = context.json_;
+    vm.runInContext(fs.readFileSync('gas/Code.js', 'utf8'), context);
+    context.json_ = json;
+    return context.doPost({ postData: { contents: JSON.stringify(body) } });
+  };
+  return env;
+}
+const code = response => { assert.equal(response.success, false); assert.deepEqual(response.data, {}); return response.error.code; };
+
+test('a learner photo is stored once, read back, and answered without file details', () => {
+  const env = setup();
+  const first = env.send();
+  assert.deepEqual(first, { success: true, schemaVersion: 'study-photo-1.0', data: { saved: true, duplicate: false, test: false }, error: null, message: 'ok' });
+  assert.match(env.files[0].name, /^PALURU提出_[0-9a-f]{24}\.jpg$/);
+  assert.equal(env.send().data.duplicate, true);
+  assert.equal(env.files.length, 1);
+  assert.equal(env.send(jpeg(2)).data.duplicate, false);
+  assert.equal(env.files.length, 2);
+  env.files[0].trashed = true;
+  assert.equal(env.send().data.duplicate, false, 'a deleted photo can be submitted again');
+  assert.equal(env.locked, false);
+});
+
+test('only the learner and an administrator naming the learner may submit', () => {
+  const target = { target: 'second_son' };
+  for (const [actor, fields, expected] of [
+    [null, {}, 'UNAUTHENTICATED'],
+    [{ ...learner, denyHome: true }, {}, 'FORBIDDEN'], [{ ...learner, denyStudy: true }, {}, 'FORBIDDEN'],
+    [{ ...learner, homeId: 'other' }, {}, 'FORBIDDEN'], [{ ...admin, homeId: 'other' }, target, 'FORBIDDEN'],
+    [{ ...learner, role: '' }, {}, 'FORBIDDEN'], [{ ...learner, role: 'guardian' }, {}, 'FORBIDDEN'],
+    [{ homeId: HOME, memberUserId: 'mother', role: 'self_record', featureAccess: { 'daily-study': true } }, target, 'FORBIDDEN'],
+    [{ homeId: HOME, memberUserId: 'mother', role: 'guardian' }, target, 'FORBIDDEN'],
+    [learner, target, 'INVALID_INPUT'], [learner, { test: true }, 'INVALID_INPUT'],
+    [admin, {}, 'INVALID_INPUT'], [admin, { target: 'mother' }, 'INVALID_INPUT'], [admin, { ...target, test: 'yes' }, 'INVALID_INPUT'],
+    [learner, { folder: 'x' }, 'INVALID_INPUT'], [learner, { memberUserId: 'second_son' }, 'INVALID_INPUT'],
+  ]) {
+    const env = setup({ actor });
+    assert.equal(code(env.send(jpeg(), fields)), expected, JSON.stringify([actor, fields]));
+    assert.equal(env.driveCalls, 0);
+    assert.equal(env.decoded, undefined);
+  }
+});
+
+test('an administrator test is named apart from real papers', () => {
+  const env = setup({ actor: admin });
+  assert.equal(env.send(jpeg(), { target: 'second_son', test: true }).data.test, true);
+  assert.equal(env.send(jpeg(), { target: 'second_son' }).data.test, false);
+  assert.match(env.files[0].name, /^テスト用_成績に入れない_/);
+  assert.match(env.files[1].name, /^PALURU提出_/);
+});
+
+test('only complete JPEG files of a bounded size reach Drive', () => {
+  const cut = jpeg().subarray(0, -2), png = Buffer.from('89504e470d0a1a0a0000ffd9', 'hex');
+  for (const bad of ['', '@@@@', 'abc', undefined, 5, cut, png]) {
+    const env = setup();
+    assert.equal(code(env.send(Buffer.isBuffer(bad) ? bad : 'x', Buffer.isBuffer(bad) ? {} : { image: bad })), 'INVALID_FILE');
+    assert.equal(env.driveCalls, 0);
+  }
+  const env = setup();
+  assert.equal(code(env.send(jpeg(1, 6 * 1024 * 1024 + 9))), 'FILE_TOO_LARGE');
+  assert.equal(env.decoded, undefined);
+});
+
+test('a missing, ambiguous, public or renamed folder stops the submission', () => {
+  for (const folders of [0, 2]) assert.equal(code(setup({ folders }).send()), 'NOT_CONFIGURED');
+  const env = setup();
+  env.folders = [env.folder('a', '小テスト写真のコピー'), env.folder('b', 'みほん_小テスト写真', 'ANYONE_WITH_LINK')];
+  assert.equal(code(env.send()), 'NOT_CONFIGURED');
+  env.folders.push(env.folder('c'));
+  assert.equal(env.send().success, true);
+  assert.equal(env.files[0].folder, 'c');
+  env.folders = [env.folder('c', '名前を変えた'), env.folder('d')];
+  env.send(jpeg(3));
+  assert.equal(env.files[1].folder, 'd', 'the cached folder is checked again');
+});
+
+test('a failed or altered save is never reported as submitted', () => {
+  for (const change of [{ badSize: 1 }, { fileAccess: 'ANYONE_WITH_LINK' }]) {
+    const env = Object.assign(setup(), change);
+    assert.equal(code(env.send()), 'SERVICE_UNAVAILABLE');
+    assert.equal(env.files[0].trashed, true);
+    assert.equal(env.locked, false);
+  }
+  const broken = Object.assign(setup(), { createThrows: true });
+  assert.doesNotMatch(JSON.stringify(broken.send()), /private fixture text/);
+  assert.equal(code(Object.assign(setup(), { lockFree: false }).send()), 'BUSY');
+});
+
+test('the action is routed for POST', () => {
+  const env = setup();
+  assert.equal(env.route({ action: 'studyPhoto.submit', auth: {}, image: jpeg().toString('base64') }).data.saved, true);
+});

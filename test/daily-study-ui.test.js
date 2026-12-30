@@ -24,7 +24,7 @@ test('payload shape, counts, period and record wording', () => {
 test('page is wired and never persists, logs or injects study data', () => {
   const page = read('features/daily-study/page.js'), app = read('app.js'), index = read('index.html');
   assert.match(index, /id="dailyStudyView"[^>]+data-view="daily-study"/);
-  for (const file of ['page.js', 'view.css', 'guardians.js', 'game.js', 'game.css']) {
+  for (const file of ['page.js', 'view.css', 'guardians.js', 'game.js', 'game.css', 'photo.js', 'photo.css']) {
     assert.match(index, new RegExp('features/daily-study/' + file));
     assert(read('sw.js').includes(`versioned("features/daily-study/${file}")`));
   }
@@ -33,7 +33,7 @@ test('page is wired and never persists, logs or injects study data', () => {
   assert(read('build.js').includes(build) && read('sw.js').includes(build));
   assert.match(app, /dailyStudyApi: callAuthenticatedDailyStudy_/);
   assert.match(app, /hash === "#daily-study"/);
-  for (const source of [page, read('features/daily-study/game.js')]) assert.doesNotMatch(source, /innerHTML|localStorage|sessionStorage|indexedDB|caches\.|console\./);
+  for (const source of [page, read('features/daily-study/game.js'), read('features/daily-study/photo.js')]) assert.doesNotMatch(source, /innerHTML|localStorage|sessionStorage|indexedDB|caches\.|console\./);
 });
 
 test('study navigation requires Home access and allows the learner, admin and granted viewers', () => {
@@ -190,8 +190,46 @@ test('sign-out, role change and loss of view access block a retry', async () => 
   }
 });
 
+// Just enough of the browser's picture handling: a file is {data, bad}, its converted photo keeps the data.
+function photoBrowser(c) {
+  const files = new Map();
+  let next = 0;
+  c.photoUrls = files;
+  c.AbortController = AbortController;
+  c.URL = class extends URL {
+    static createObjectURL(file) { const url = `blob:fixture-${++next}`; files.set(url, file); return url; }
+    static revokeObjectURL(url) { files.delete(url); }
+  };
+  c.Image = class {
+    naturalWidth = 3000;
+    naturalHeight = 4000;
+    set src(url) { this.file = files.get(url); setImmediate(() => this.file.bad ? this.onerror() : this.onload()); }
+  };
+  c.FileReader = class {
+    readAsDataURL(blob) { this.result = 'data:image/jpeg;base64,' + blob.data; setImmediate(() => this.onload()); }
+  };
+  const createElement = c.document.createElement;
+  c.document.createElement = tag => {
+    const el = createElement(tag);
+    if (tag === 'input') el.click = () => {};
+    if (tag === 'canvas') {
+      el.getContext = () => ({fillRect() {}, drawImage(image) { el.photo = image.file; }});
+      el.toBlob = done => done({type: 'image/jpeg', size: 10, data: `${el.photo.data}-${el.width}x${el.height}`});
+    }
+    return el;
+  };
+}
+async function choosePhotos(v, files, library = false) {
+  const input = v.find('input').find(el => library ? el.multiple : el.attributes.capture === 'environment');
+  assert.equal(input.accept, 'image/*');
+  input.files = files;
+  input.onchange();
+  for (let i = 0; i < 4 * files.length + 4; i++) await new Promise(resolve => setImmediate(resolve));
+}
+const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); };
+
 const fixtureBase = 'https://example.test/paluru/';
-function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z', {hash = '#daily-study', diagnosticsThrows = false} = {}) {
+function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z', {hash = '#daily-study', diagnosticsThrows = false, photo = false} = {}) {
   const listeners = {}, nodes = {}, timers = new Map();
   const images = [], reloads = [], routeChanges = [], stored = new Map(), logged = [];
   let now = Date.parse(startsAt), timerId = 0, renderFailure;
@@ -256,7 +294,10 @@ function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z', {hash = '#
         return element(tag);
       },
       createElementNS: (_, tag) => element(tag),
-      addEventListener: (name, callback) => { listeners[name] = callback; },
+      addEventListener(name, callback) {
+        const earlier = listeners[name];
+        listeners[name] = event => { earlier?.(event); callback(event); };
+      },
       dispatchEvent(event) { view.events.push(event.type); emit(event.type, event.detail); },
     },
     Date: class extends Date { static now() { return now; } },
@@ -272,6 +313,10 @@ function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z', {hash = '#
   runScript('features/transport/diagnostics.js');
   const diagnostics = c.PALURUTransportDiagnostics;
   if (diagnosticsThrows) c.PALURUTransportDiagnostics = { ...diagnostics, record() { throw new Error('diagnostics exception'); } };
+  if (photo) {
+    photoBrowser(c);
+    runScript('features/daily-study/photo.js');
+  }
   runScript('features/daily-study/page.js');
   if (guardianOverrides !== null) runScript('features/daily-study/guardians.js');
   if (guardianOverrides) c.PALURUStudyGuardians = {...c.PALURUStudyGuardians, ...guardianOverrides};
@@ -279,6 +324,7 @@ function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z', {hash = '#
   const dialog = c.document.body.children[0];
   const flush = () => new Promise(resolve => setImmediate(resolve));
   const view = {
+    sent: [], receive: async () => ({saved: true, duplicate: false}),
     calls: [], confirms: [], events: [], images, reloads, routeChanges, logged, respond: async () => today(), confirm: () => true,
     diagnostics: () => JSON.parse(stored.get(diagnostics.storageKey) ?? '[]'),
     loadGuardians: () => runScript('features/daily-study/guardians.js'),
@@ -288,6 +334,7 @@ function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z', {hash = '#
     failNextElement: (tag, error) => { renderFailure = { tag, error }; },
     signIn: (role, memberUserId, features) => emit('paruru:authenticated', {
       context: {role, memberUserId, features}, dailyStudyApi: p => { view.calls.push(p); return view.respond(p); },
+      studyPhotoApi: (p, signal) => { view.sent.push({...p, signal}); return view.receive(p); },
     }),
     open: () => { let pending; emit('daily-study:opened', {waitUntil: x => { pending = x; }}); return pending; },
     text: (root = dialog) => all(root).map(n => n.textContent).filter(Boolean).join('|'),
@@ -2723,4 +2770,120 @@ test('admin record gives six released answers a line each', async () => {
   await v.open();
   assert.equal(v.findAdmin('li').length, 6);
   assert.doesNotMatch(v.adminText(), /20:00区切り/);
+});
+
+async function photoScreen(role = 'self_record', member = 'second_son') {
+  const v = screen(undefined, undefined, {photo: true});
+  v.respond = async () => ({...today(), trial: role === 'admin'});
+  v.signIn(role, member);
+  if (role === 'admin') { await v.open(); await v.press('本人の画面を試す', true); } else await v.open();
+  await v.press('成績・小テスト');
+  assert.equal(v.stage(), 'photo');
+  return v;
+}
+
+test('the crest and the photo entry share one row under the full-width quest button', async () => {
+  const v = screen(undefined, undefined, {photo: true});
+  v.signIn('self_record', 'second_son'); await v.open();
+  const crest = v.select('.dsg-fever-crest'), photo = v.select('.dsg-photo-entry');
+  assert.equal(crest.parent, photo.parent);
+  assert.equal(crest.parent.children.indexOf(photo), crest.parent.children.indexOf(crest) + 1);
+  for (const el of [crest, photo]) assert.doesNotMatch(el.className, /dsg-full-row/);
+  assert.match(v.find('button').find(el => el.textContent === '冒険に出る').parent.className, /^dsg-dock/);
+});
+
+test('photos are shown as submitted only after the server confirms, and a retry sends the same picture', async () => {
+  const v = await photoScreen();
+  await choosePhotos(v, []);
+  assert.match(v.text(), /撮って出そう/);
+  await choosePhotos(v, [{data: 'A'}]);
+  assert.match(v.text(), /送信前/);
+  assert.equal(v.sent.length, 0);
+  for (const failure of [async () => { throw new TypeError('offline'); }, async () => ({}), async () => ({saved: false, duplicate: false})]) {
+    v.receive = failure;
+    await v.press(v.sent.length ? 'もう一度送る' : '提出する'); await settle();
+    assert.match(v.text(), /未提出.*届いたか確認できませんでした/);
+    assert.doesNotMatch(v.text(), /提出しました|ログイン/);
+  }
+  v.receive = async () => ({saved: true, duplicate: true});
+  await v.press('もう一度送る'); await settle();
+  assert.match(v.text(), /1枚 提出しました.*前に提出ずみ/);
+  assert.deepEqual([...new Set(v.sent.map(p => p.image))], ['A-2100x2800']);
+  assert.deepEqual(Object.keys(v.sent[0]).sort(), ['image', 'signal']);
+});
+
+test('several photos are sent in order and only the unsent ones are repeated', async () => {
+  const v = await photoScreen();
+  await choosePhotos(v, [{data: 'A'}, {bad: true}, {data: 'B'}, {data: 'C'}], true);
+  assert.match(v.text(), /3\/3枚目.*1枚の写真を読めませんでした/);
+  v.receive = async p => { if (p.image.startsWith('B')) throw Object.assign(new Error('x'), {code: 'BUSY'}); return {saved: true, duplicate: false}; };
+  await v.press('提出する（3枚）'); await settle();
+  assert.match(v.text(), /2\/3枚目・未提出.*保存先を今は使えません/);
+  v.receive = async () => ({saved: true, duplicate: false});
+  await v.press('もう一度送る（2枚）'); await settle();
+  assert.match(v.text(), /3枚 提出しました/);
+  assert.deepEqual(v.sent.map(p => p.image[0]), ['A', 'B', 'B', 'C']);
+});
+
+test('sending locks the screen, and signing out aborts it and drops every photo', async () => {
+  const v = await photoScreen();
+  await choosePhotos(v, [{data: 'A'}]);
+  let finish;
+  v.receive = () => new Promise(resolve => { finish = resolve; });
+  await v.press('提出する'); await settle();
+  assert(v.find('button').every(el => el.disabled));
+  v.key('Escape');
+  assert.equal(v.stage(), 'photo');
+  v.lock();
+  assert.equal(v.stage(), null);
+  assert.equal(v.sent[0].signal.aborted, true);
+  finish({saved: true, duplicate: false}); await settle();
+  assert.equal(v.stage(), null);
+  assert.equal(v.text(), '');
+});
+
+test('a new study day does not replace photos that are not sent yet', async () => {
+  const v = await photoScreen();
+  await choosePhotos(v, [{data: 'A'}]);
+  await v.advance(24 * 60 * 60 * 1000);
+  v.hidden(true); v.hidden(false); await settle();
+  assert.equal(v.stage(), 'photo');
+  assert.match(v.text(), /送信前/);
+  await v.press('もどる'); await settle();
+  assert.notEqual(v.stage(), 'photo');
+  assert(v.calls.length > 1);
+});
+
+test('an administrator sends a test unless the learner is chosen', async () => {
+  const v = await photoScreen('admin', 'father');
+  assert.match(v.text(), /試し解きとは別の操作です/);
+  assert.doesNotMatch(v.text(), /本人の記録には入りません/);
+  await choosePhotos(v, [{data: 'A'}]);
+  await v.press('テスト送信する'); await settle();
+  assert.match(v.text(), /テストの写真を1枚保存しました.*成績には入りません/);
+  await v.press('続けて出す');
+  v.find('input').filter(el => el.type === 'radio')[1].onchange();
+  await choosePhotos(v, [{data: 'B'}]);
+  await v.press('次男の成績として提出する'); await settle();
+  assert.deepEqual(v.sent.map(({target, test}) => [target, test]), [['second_son', true], ['second_son', undefined]]);
+});
+
+test('the photo request is limited to the learner and administrators and keeps to its fields', async () => {
+  const source = read('app.js'), sent = [];
+  const c = vm.createContext({appAuthenticationState: 'active_member', AbortController, setTimeout, clearTimeout,
+    activeMembershipContext: null, callHomeControlApi: async body => { sent.push(body); return {saved: true}; }});
+  for (const [start, end] of [['function isViewAllowed_(', '\nfunction getViewNavigationItems_'],
+    ['function createHomeControlError(', '\nfunction buildHomeAgentPayload'],
+    ['async function callAuthenticatedStudyPhoto_(', '\nasync function callAuthenticatedDailyStudy_']]) {
+    vm.runInContext(source.slice(source.indexOf(start), source.indexOf(end)), c);
+  }
+  const as = (role, memberUserId, features) => { c.activeMembershipContext = {role, memberUserId, features, allowedViews: ['home']}; };
+  for (const who of [['self_record', 'mother', {'daily-study': true}], ['guardian', 'x', {'daily-study': true}], ['self_record', 'second_son', {'daily-study': false}]]) {
+    as(...who);
+    await assert.rejects(c.callAuthenticatedStudyPhoto_({image: 'x'}), {code: 'FORBIDDEN'});
+  }
+  as('self_record', 'second_son');
+  await c.callAuthenticatedStudyPhoto_({image: 'x', homeId: 'y'});
+  assert.deepEqual({...sent[0]}, {action: 'studyPhoto.submit', image: 'x'});
+  assert.equal(sent.length, 1);
 });
