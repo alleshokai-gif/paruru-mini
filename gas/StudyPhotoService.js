@@ -71,8 +71,15 @@ function studyPhotoFolder_() {
 }
 
 function studyPhotoIntact_(file, bytes) {
-  return !file.isTrashed() && file.getSize() === bytes.length && file.getMimeType() === 'image/jpeg'
+  return file.getSize() === bytes.length && file.getMimeType() === 'image/jpeg'
     && file.getSharingAccess() === DriveApp.Access.PRIVATE;
+}
+
+// A test proves the save and then leaves the folder at once, so the family agent that turns the
+// folder's photos into records and rewards has no test photo to read.
+function studyPhotoSettle_(file, test) {
+  if (test && !file.isTrashed()) file.setTrashed(true);
+  return file.isTrashed() === test;
 }
 
 function studyPhotoSave_(bytes, test) {
@@ -86,13 +93,18 @@ function studyPhotoSave_(bytes, test) {
   try {
     const existing = folder.getFilesByName(name);
     while (existing.hasNext()) {
-      if (studyPhotoIntact_(existing.next(), bytes)) return { duplicate: true };
+      const file = existing.next();
+      if ((test || !file.isTrashed()) && studyPhotoIntact_(file, bytes)) {
+        if (!studyPhotoSettle_(file, test)) throw studySapuriError_('SERVICE_UNAVAILABLE');
+        return { duplicate: true };
+      }
     }
     const created = folder.createFile(Utilities.newBlob(bytes, 'image/jpeg', name));
     // Report success only after reading the stored file back.
     let intact = false;
     try {
-      intact = studyPhotoIntact_(DriveApp.getFileById(created.getId()), bytes);
+      const stored = DriveApp.getFileById(created.getId());
+      intact = !stored.isTrashed() && studyPhotoIntact_(stored, bytes) && studyPhotoSettle_(stored, test);
     } finally {
       if (!intact) { try { created.setTrashed(true); } catch (_) { /* the request already fails */ } }
     }

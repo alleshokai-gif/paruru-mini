@@ -13,14 +13,14 @@ const plain = value => JSON.parse(JSON.stringify(value));
 
 const FOLDER = 'synthetic_photo_folder_01';
 function setup({ actor = learner, folderId = FOLDER } = {}) {
-  const env = { actor, files: [], driveCalls: 0, locked: false, lockFree: true, canonicalHome: HOME };
+  const env = { actor, files: [], history: [], driveCalls: 0, locked: false, lockFree: true, canonicalHome: HOME };
   const folder = (id, name = 'みほん_小テスト写真', access = 'PRIVATE') => ({
     getId: () => id, getName: () => name, isTrashed: () => false, getSharingAccess: () => access,
     getFilesByName(wanted) { assert.ok(env.locked); return iterate(env.files.filter(file => file.name === wanted)); },
     createFile(blob) {
       assert.ok(env.locked);
       const file = { name: blob.name, folder: id, trashed: false, size: blob.bytes.length,
-        getId: () => 'file-' + env.files.indexOf(file), isTrashed: () => file.trashed, setTrashed(v) { file.trashed = v; },
+        getId: () => 'file-' + env.files.indexOf(file), isTrashed: () => file.trashed, setTrashed(v) { if (env.trashFails) throw new Error('private fixture text'); file.trashed = v; env.history.push(file.name.slice(0, 3) + v); },
         getSize: () => env.badSize ?? file.size, getMimeType: () => blob.type, getSharingAccess: () => env.fileAccess || 'PRIVATE' };
       env.files.push(file);
       if (env.createThrows) throw new Error('private fixture text');
@@ -107,6 +107,30 @@ test('an administrator test is named apart from real papers', () => {
   assert.equal(env.send(jpeg(), { target: 'second_son' }).data.test, false);
   assert.match(env.files[0].name, /^テスト用_成績に入れない_/);
   assert.match(env.files[1].name, /^PALURU提出_/);
+});
+
+test('a test photo is saved, checked and removed, so the folder never offers it as a paper', () => {
+  const env = setup({ actor: admin }), trial = { target: 'second_son', test: true };
+  const visible = () => env.files.filter(file => !file.trashed).map(file => file.name);
+  assert.deepEqual(env.send(jpeg(), trial).data, { saved: true, duplicate: false, test: true });
+  assert.deepEqual(visible(), []);
+  assert.equal(env.send(jpeg(), trial).data.duplicate, true);
+  assert.equal(env.files.length, 1);
+
+  // A real submission of the same picture is still its own single, visible file.
+  assert.equal(env.send(jpeg(), { target: 'second_son' }).data.duplicate, false);
+  assert.equal(env.send(jpeg(), { target: 'second_son' }).data.duplicate, true);
+  assert.equal(visible().length, 1);
+  assert.match(visible()[0], /^PALURU提出_/);
+  assert.deepEqual(env.history, ['テスト' + true]);
+
+  // A test left behind by a failed removal is reported as failed, and the next try removes it.
+  const stuck = Object.assign(setup({ actor: admin }), { trashFails: true });
+  assert.equal(code(stuck.send(jpeg(), trial)), 'SERVICE_UNAVAILABLE');
+  stuck.trashFails = false;
+  assert.equal(stuck.send(jpeg(), trial).data.duplicate, true);
+  assert.equal(stuck.files.length, 1);
+  assert.equal(stuck.files[0].trashed, true);
 });
 
 test('only complete JPEG files of a bounded size reach Drive', () => {

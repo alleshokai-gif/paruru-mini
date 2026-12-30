@@ -260,7 +260,7 @@
           body.append(section('dsg-photo-done', make('span', 'dsg-photo-check', '✓'),
             text(test ? `テストの写真を${sent}枚保存しました` : `${sent}枚 提出しました`, 'dsg-emphasis'),
             ...(known ? [note(`${known}枚は前に提出ずみでした。二重にはなっていません。`)] : []),
-            note(test ? '成績には入りません。' : 'おつかれさま。確認はこのあと順番にします。')));
+            note(test ? '保存を確かめて、すぐゴミ箱へ移しました。成績には入りません。' : 'おつかれさま。確認はこのあと順番にします。')));
           dock.append(button('塔にもどる', leave, true), button('続けて出す', () => { const keep = real; reset(); real = keep; show(); }));
           body.append(dock);
           return;
