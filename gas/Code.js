@@ -92,6 +92,11 @@ function doPost(e) {
       return familyWorks_(body);
     }
 
+    // kaz-context#768: page permission check for the shared finance pages.
+    if (action === 'finance.access') {
+      return financeAccess_(body);
+    }
+
     if (action === 'auth.config.get') {
       recordCodeTransport_(transportTrace, 'CONFIG_READ_START', { outcome: 'progress' });
       const config = getFirebasePublicAuthConfig_();

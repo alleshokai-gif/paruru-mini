@@ -24,7 +24,7 @@ jobs:
           source_dir="$(mktemp -d)"
           git archive HEAD | tar -x -C "$source_dir"
           chmod 755 "$source_dir"
-          tests=(test/bus-home-route-ui.test.js test/family-inbox-acceptance.test.js test/family-schedule-page.test.js)
+          tests=(test/bus-home-route-ui.test.js test/family-inbox-acceptance.test.js test/family-schedule-page.test.js test/kaz-inbox-contract.test.js)
           changed_tests="$(mktemp)"
           git diff --name-only -z --diff-filter=AM HEAD^1 HEAD -- test/ > "$changed_tests"
           while IFS= read -r -d '' path; do

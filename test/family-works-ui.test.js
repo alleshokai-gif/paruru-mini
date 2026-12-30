@@ -157,7 +157,7 @@ test('PWA routes use the existing auth and feature gates without default shortcu
   assert.doesNotMatch(nav, /existing:[^\n]+family-works/);
   assert.match(index, /id="familyWorksView"[^>]+data-view="family-works"/);
   for (const asset of ['page.js', 'view.css']) {
-    assert(index.includes(`features/family-works/${asset}?v=v20261228-family-works-v22`));
+    assert(index.includes(`features/family-works/${asset}?v=v20261230-family-works-v27`));
     assert(sw.includes(`versioned("features/family-works/${asset}")`));
   }
   assert.match(sw, /request\.method !== "GET"/);

@@ -202,13 +202,20 @@
       const row = document.createElement("div");
       row.className = "drawer-pin-row";
       destination.before(row);
-      const pin = button("固定", `${item.label}をホームに固定`, () => {
+      const pin = button("", `${item.label}をホームに固定`, () => {
         if (isVisible(item.id)) store.update(pins => pins.includes(item.id)
           ? pins.filter(id => id !== item.id) : [...pins, item.id], isVisible);
       });
-      pin.className = "home-pin-control drawer-pin-control";
+      pin.className = "member-access-switch drawer-pin-control";
+      pin.setAttribute("role", "switch");
+      const track = document.createElement("span");
+      track.className = "member-access-track";
+      track.setAttribute("aria-hidden", "true");
+      const label = document.createElement("span");
+      label.className = "drawer-pin-label";
+      pin.append(track, label);
       row.append(destination, pin);
-      options.set(item.id, { item, destination, row, pin });
+      options.set(item.id, { item, destination, row, pin, label });
     }
 
     function isVisible(id) {
@@ -281,13 +288,14 @@
       const { pins, editable } = store.state();
       const visible = pins.filter(isVisible);
       if (!editable || visible.length === 0) editing = false;
-      for (const [id, { destination, row, pin }] of options) {
+      for (const [id, { item, destination, row, pin, label }] of options) {
         const pinned = pins.includes(id);
-        row.hidden = destination.hidden;
+        // A pinned entry stays listed so that it can still be unpinned.
+        row.hidden = destination.hidden || Boolean(!pinned && item.mergedInto && isVisible(item.mergedInto));
         pin.hidden = !editable || !isVisible(id);
         pin.disabled = !pinned && pins.length >= PIN_LIMIT;
-        pin.textContent = pinned ? "固定中" : "固定";
-        pin.setAttribute("aria-pressed", String(pinned));
+        label.textContent = pinned ? "固定中" : "固定";
+        pin.setAttribute("aria-checked", String(pinned));
       }
       hint.hidden = !editable;
       edit.hidden = !editable || editing || visible.length === 0;

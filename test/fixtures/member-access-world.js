@@ -101,7 +101,7 @@ function createWorld() {
     fixtureVerify: token => ({ provider: 'firebase:fixture', providerSubject: decodeToken(token).uid, authTime: 1 }),
   });
   const files = [
-    'HomeMemberPolicy', 'HomeMembershipService', 'FirebaseAuthVerifier', 'HomeIdentityService', 'FeatureAccessService',
+    'HomeMemberPolicy', 'HomeMembershipService', 'FirebaseAuthVerifier', 'HomeIdentityService', 'FeatureAccessService', 'FinanceAccessService',
     'AuthenticatedActorService', 'PaluruUserAccountService', 'Code', 'HomePinsService', 'HandballMatchVideoService', 'FamilyHealthService', 'FamilyWorksService',
     'HealthGatewayService', 'NurseOkanCommentService', 'PetHealthGatewayService', 'FamilyInboxGatewayService',
   ];

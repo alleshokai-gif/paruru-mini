@@ -10,6 +10,14 @@ const MEMBER_FEATURES = Object.freeze({
   nurse: { label: 'ナースおかん', kind: 'enforced', view: 'nurse-okan', capabilityPrefixes: ['health.self.', 'health.supervision.'] },
   popio: { label: 'ぽぴお', kind: 'enforced', view: 'popio-health', capabilityPrefixes: ['pet.health.'] },
   'family-documents': { label: '家族の書類', kind: 'enforced', capabilityPrefixes: ['family.inbox.'] },
+  // Household finance (kaz-context#768): administrators only until the owner grants a page to a person.
+  'finance-dashboard': { label: '家計：家計ダッシュ', kind: 'enforced', grantOnly: true, financeView: 'finance_dashboard', blockedMembers: ['youngest_daughter'] },
+  'finance-cashflow': { label: '家計：キャッシュフロー分析', kind: 'enforced', grantOnly: true, financeView: 'finance_cashflow', blockedMembers: ['youngest_daughter'] },
+  'finance-pickup': { label: '家計：収支診断', kind: 'enforced', grantOnly: true, financeView: 'finance_pickup', blockedMembers: ['youngest_daughter'] },
+  'finance-utility': { label: '家計：光熱費', kind: 'enforced', grantOnly: true, financeView: 'finance_utility', blockedMembers: ['youngest_daughter'] },
+  'finance-tuition': { label: '家計：学費まとめ', kind: 'enforced', grantOnly: true, financeView: 'finance_tuition', blockedMembers: ['youngest_daughter'] },
+  'finance-vendor-rank': { label: '家計：ベンダーランク', kind: 'enforced', grantOnly: true, financeView: 'finance_vendor_rank', blockedMembers: ['youngest_daughter'] },
+  'finance-spend-rank': { label: '家計：支出ランク', kind: 'enforced', grantOnly: true, financeView: 'finance_spend_rank', blockedMembers: ['youngest_daughter'] },
   bus: { label: 'バス', kind: 'entry', view: 'bus' },
   infection: { label: '感染症ウォッチ', kind: 'entry', view: 'infection' },
   ecocute: { label: 'エコキュート', kind: 'entry', view: 'ecocute' },
@@ -53,11 +61,11 @@ function describeMemberFeatures_(member, rows) {
         allowed: false, base: false, changeable: false, reason: 'この方は利用対象外です。' };
     }
     const admin = member.role === 'admin';
-    const base = admin || (feature.learnerOnly
+    const base = admin || (!feature.grantOnly && (feature.learnerOnly
       ? member.role === 'self_record' && member.memberUserId === 'second_son'
-      : !feature.familyRole || ['guardian', 'self_record'].indexOf(member.role) >= 0);
+      : !feature.familyRole || ['guardian', 'self_record'].indexOf(member.role) >= 0));
     const viewGrant = feature.viewGrant === true && !admin && member.memberUserId !== 'second_son';
-    const eligible = base || viewGrant || (feature.grantable === true && member.role === '');
+    const eligible = base || viewGrant || feature.grantOnly === true || (feature.grantable === true && member.role === '');
     return {
       id: id,
       label: viewGrant ? feature.label + '（見るだけ）' : feature.label,
@@ -78,6 +86,8 @@ function resolveMemberFeatureAccess_(member) {
 
 function isActorFeatureAllowed_(actor, featureId) {
   if (actor && MEMBER_FEATURES[featureId]?.blockedMembers?.includes(actor.memberUserId)) return false;
+  // Grant-only pages need a recorded permission; a missing map is not one.
+  if (MEMBER_FEATURES[featureId]?.grantOnly) return Boolean(actor && (actor.role === 'admin' || actor.featureAccess?.[featureId] === true));
   return !Object.prototype.hasOwnProperty.call(MEMBER_FEATURES, featureId)
     || !actor || actor.role === 'admin' || !actor.featureAccess || actor.featureAccess[featureId] !== false;
 }

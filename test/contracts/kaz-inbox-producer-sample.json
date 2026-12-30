@@ -1,0 +1,308 @@
+{
+  "as_of": "2026-09-15T10:20:00+09:00",
+  "calendar_events": [
+    {
+      "all_day": true,
+      "classification": "unconfirmed",
+      "end": "2026-09-16",
+      "id": "event-f3afccff72af28496548f066",
+      "precision": "date_only",
+      "source_revision": "observation-sha256:2acd4321bde295b1b5e6a3696e479c449b68493ca42faf0cf9943c57a1f305a2",
+      "start": "2026-09-15",
+      "title": "Synthetic all-day event"
+    },
+    {
+      "all_day": false,
+      "classification": "unconfirmed",
+      "end": "2026-09-15T13:00:00+09:00",
+      "id": "event-48eae30c3cfa55bce3cf5cc7",
+      "precision": "offset_datetime",
+      "source_revision": "observation-sha256:2acd4321bde295b1b5e6a3696e479c449b68493ca42faf0cf9943c57a1f305a2",
+      "start": "2026-09-15T12:00:00+09:00",
+      "title": "Synthetic timed event"
+    }
+  ],
+  "decision_priority_evidence": {},
+  "feedback": null,
+  "fixture_fallback": false,
+  "fixture_only": false,
+  "inbox_items": [
+    {
+      "affects_today": true,
+      "answer_contract": {
+        "choices": [
+          {
+            "effect": "このevent全体をKaz本人の拘束候補にする",
+            "label": "全部拘束",
+            "value": "all"
+          },
+          {
+            "effect": "このevent内の拘束時間を次に確認する",
+            "label": "一部拘束",
+            "value": "partial"
+          },
+          {
+            "effect": "このeventをKaz本人の拘束なし候補にする",
+            "label": "拘束なし",
+            "value": "none"
+          },
+          {
+            "effect": "このeventの拘束判定を未確定のまま維持する",
+            "label": "不明",
+            "value": "unknown"
+          }
+        ],
+        "inbox_item_id": "decision-234ab97a8589345821d433d8",
+        "question": "この予定はKaz本人の時間を拘束する？",
+        "question_revision": "question-sha256:fc8f7a4abc452b58a54d51cf2da40c704e75c029d873cb033ed3a7c6cd0bbd67"
+      },
+      "calendar_event": {
+        "all_day": false,
+        "end": "2026-09-15T13:00:00+09:00",
+        "ref": "event-48eae30c3cfa55bce3cf5cc7",
+        "start": "2026-09-15T12:00:00+09:00",
+        "title": "Synthetic timed event"
+      },
+      "contract": "secretary-question-0.1",
+      "decision_date": "2026-09-15",
+      "decision_requested": true,
+      "decision_status": "pending",
+      "due_at": "2026-09-15T13:00:00+09:00",
+      "entity_ref": "event-48eae30c3cfa55bce3cf5cc7",
+      "entity_revision": null,
+      "estimate_min": null,
+      "id": "decision-234ab97a8589345821d433d8",
+      "impact": "回答後もNotion / Calendar / Contextは変更せず、controlled proposalだけを作る",
+      "input_contract": null,
+      "kind": "calendar_event_impact",
+      "owner": "kaz",
+      "project_id": null,
+      "question": "この予定はKaz本人の時間を拘束する？",
+      "question_revision": "question-sha256:fc8f7a4abc452b58a54d51cf2da40c704e75c029d873cb033ed3a7c6cd0bbd67",
+      "reason": "Family Calendarの未分類eventを、event単位で本人確認するため",
+      "recommendation_basis": null,
+      "recommended_option": null,
+      "source_label": "Family Calendar",
+      "source_revision_references": {
+        "calendar": "observation-sha256:2acd4321bde295b1b5e6a3696e479c449b68493ca42faf0cf9943c57a1f305a2",
+        "projects": "observation-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "work_items": "observation-sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "title": "Synthetic timed event",
+      "urgent_today": true,
+      "write_allowed": false
+    },
+    {
+      "affects_today": true,
+      "answer_contract": {
+        "choices": [
+          {
+            "effect": "Today candidateとして採用し、必要なら時間だけ次に確認する",
+            "label": "今日",
+            "value": "today"
+          },
+          {
+            "effect": "今日の候補から外し、今週候補にする",
+            "label": "今週",
+            "value": "this_week"
+          },
+          {
+            "effect": "今日・今週の候補から外す",
+            "label": "あとで",
+            "value": "later"
+          }
+        ],
+        "inbox_item_id": "decision-f3ae49c84cb19b499a747f8b",
+        "question": "Quality QuestのAcceptance・次運用方針確認を、今日の先頭候補にする？",
+        "question_revision": "question-sha256:0df91154d9084ed9ce5f26fd85c2efe8d9fc54042f8218e9edc6373eb54760e8"
+      },
+      "contract": "secretary-question-0.1",
+      "decision_date": "2026-09-15",
+      "decision_requested": true,
+      "decision_status": "pending",
+      "due_at": "2026-09-16T00:00:00+09:00",
+      "entity_ref": "WI-1",
+      "entity_revision": "2026-09-14T11:32:00.000Z",
+      "estimate_min": null,
+      "id": "decision-f3ae49c84cb19b499a747f8b",
+      "impact": "Today candidateとして採用し、必要なら時間だけ次に確認する",
+      "kind": "today_focus",
+      "owner": "kaz",
+      "project_id": "00000000-0000-0000-0000-000000000005",
+      "question": "Quality QuestのAcceptance・次運用方針確認を、今日の先頭候補にする？",
+      "question_revision": "question-sha256:0df91154d9084ed9ce5f26fd85c2efe8d9fc54042f8218e9edc6373eb54760e8",
+      "reason": "READYが複数ありdeadline/scheduled/priorityは未設定。REVIEW中Projectの判断を先に閉じる価値を本人に確認する",
+      "recommendation_basis": [
+        "Notion Project status=REVIEW",
+        "Work Item status=READY",
+        "Project Next Action=Acceptance・運用方針確認"
+      ],
+      "recommended_option": "today",
+      "selection_mode": null,
+      "selection_options": null,
+      "source_label": "Notion Work Items",
+      "source_revision_references": {
+        "calendar": "observation-sha256:2acd4321bde295b1b5e6a3696e479c449b68493ca42faf0cf9943c57a1f305a2",
+        "projects": "observation-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "work_items": "observation-sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "title": "Synthetic Work 1",
+      "urgent_today": true,
+      "write_allowed": false
+    },
+    {
+      "affects_today": true,
+      "answer_contract": {
+        "choices": [
+          {
+            "effect": "所要時間を確認して今日のTODAYへ反映",
+            "label": "今日",
+            "value": "today"
+          },
+          {
+            "effect": "今日の候補から外し、明日以降は再候補にできる",
+            "label": "今週",
+            "value": "this_week"
+          },
+          {
+            "effect": "今週末までTODAY候補から外す",
+            "label": "あとで",
+            "value": "later"
+          }
+        ],
+        "inbox_item_id": "decision-e2ed22fe43f21c175f583731",
+        "question": "今日やる？",
+        "question_revision": "question-sha256:41d6e11c2d345bce28d3bb928e5914265300278775ce0a1510b124d62d05f536"
+      },
+      "calendar_event": null,
+      "contract": "secretary-question-0.1",
+      "decision_date": "2026-09-15",
+      "decision_requested": true,
+      "decision_status": "pending",
+      "due_at": "2026-09-16T00:00:00+09:00",
+      "entity_ref": "00000000-0000-0000-0000-000000000066",
+      "entity_revision": "2026-09-14T11:32:00.000Z",
+      "estimate_min": null,
+      "expires_at": "2026-09-16T00:00:00+09:00",
+      "id": "decision-e2ed22fe43f21c175f583731",
+      "impact": "今日を選んだ場合だけ所要時間を当日用に保存する。Notion Estimate Minは変更しない",
+      "input_contract": {
+        "max": 100000,
+        "min": 1,
+        "type": "planning_estimate",
+        "unit": "minutes"
+      },
+      "kind": "daily_estimate",
+      "owner": "kaz",
+      "project_id": "00000000-0000-0000-0000-000000000005",
+      "question": "今日やる？",
+      "question_revision": "question-sha256:41d6e11c2d345bce28d3bb928e5914265300278775ce0a1510b124d62d05f536",
+      "reason": "WorkごとのHuman planning preferenceをTODAYへ反映するため",
+      "recommendation_basis": null,
+      "recommended_option": null,
+      "source_label": "Notion Work Items",
+      "source_revision_references": {
+        "calendar": "observation-sha256:2acd4321bde295b1b5e6a3696e479c449b68493ca42faf0cf9943c57a1f305a2",
+        "projects": "observation-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "work_items": "observation-sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "title": "Synthetic Work 2",
+      "urgent_today": true,
+      "write_allowed": false
+    }
+  ],
+  "mode": "read_only_display",
+  "origin": "real_operational_sources",
+  "persistence": {
+    "answers": 0,
+    "followups": 0,
+    "kind": "none",
+    "proposals": 0,
+    "status": "disabled"
+  },
+  "projects": [
+    {
+      "id": "00000000-0000-0000-0000-000000000005",
+      "source_revision": "2026-09-14T11:27:00.000Z",
+      "status": "REVIEW",
+      "title": "Synthetic Project"
+    }
+  ],
+  "schema_version": "kaz-secretary-inbox-0.1",
+  "sources": {
+    "calendar": {
+      "complete": true,
+      "fetched_at": "2026-09-15T10:19:00+09:00",
+      "scope": "Family Calendar read-only",
+      "source_revision": "observation-sha256:2acd4321bde295b1b5e6a3696e479c449b68493ca42faf0cf9943c57a1f305a2",
+      "status": "ok",
+      "valid_until": "2026-09-15T10:49:00+09:00"
+    },
+    "inbox": {
+      "complete": true,
+      "fetched_at": "2026-09-15T10:19:00+09:00",
+      "scope": "fresh Secretary Questions / live read-only",
+      "source_revision": "question-set-sha256:7b19a37aaf40f1901339c94ff3d6ed75acf6f9473485b1cb62b2968e7751d334",
+      "status": "ok",
+      "valid_until": "2026-09-15T10:34:00+09:00"
+    },
+    "projects": {
+      "complete": true,
+      "fetched_at": "2026-09-15T10:19:00+09:00",
+      "scope": "Notion Projects read-only",
+      "source_revision": "observation-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "status": "ok",
+      "valid_until": "2026-09-15T10:34:00+09:00"
+    },
+    "resolution": {
+      "complete": true,
+      "fetched_at": "2026-09-15T10:19:00+09:00",
+      "scope": "Human classification pending",
+      "source_revision": "observation-sha256:2acd4321bde295b1b5e6a3696e479c449b68493ca42faf0cf9943c57a1f305a2",
+      "status": "ok",
+      "valid_until": "2026-09-15T10:49:00+09:00"
+    },
+    "tasks": {
+      "complete": true,
+      "fetched_at": "2026-09-15T10:19:00+09:00",
+      "scope": "Notion Work Items read-only",
+      "source_revision": "observation-sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "status": "ok",
+      "valid_until": "2026-09-15T10:34:00+09:00"
+    }
+  },
+  "timezone": "Asia/Tokyo",
+  "work_items": [
+    {
+      "action_instruction": "Synthetic Work 1",
+      "blocker": "",
+      "dependencies": [],
+      "estimate_min": 25,
+      "id": "WI-1",
+      "next_actor": "kaz",
+      "project_id": "00000000-0000-0000-0000-000000000005",
+      "revision": "2026-09-14T11:32:00.000Z",
+      "source_revision": "2026-09-14T11:32:00.000Z",
+      "state": "READY",
+      "title": "Synthetic Work 1"
+    },
+    {
+      "action_instruction": "Synthetic Work 2",
+      "blocker": "",
+      "dependencies": [],
+      "estimate_min": null,
+      "id": "00000000-0000-0000-0000-000000000066",
+      "next_actor": "kaz",
+      "project_id": "00000000-0000-0000-0000-000000000005",
+      "revision": "2026-09-14T11:32:00.000Z",
+      "source_revision": "2026-09-14T11:32:00.000Z",
+      "state": "READY",
+      "title": "Synthetic Work 2"
+    }
+  ],
+  "writes": {
+    "calendar": 0,
+    "context": 0,
+    "notion": 0
+  }
+}

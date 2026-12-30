@@ -133,7 +133,12 @@ context.PALURUHomePins.setSession(null);
 const savedPins = { pins: ['kaz-os', 'location-history', 'study-sapuri', 'future-id', 'bus'], revision: '2026-12-26T09:00:00.000Z', profile: 'existing' };
 apply('self_record', ['home', 'inbox', 'bus', 'kaz-os', 'settings'], ['home.read'], savedPins);
 assert.deepEqual(launcher.children.map(item => item.dataset.navigationId), ['bus'], 'stored pins bypassed existing drawer permission gates');
-assert(menu.querySelector('[data-navigation-id="bus"]').parentElement.children[1].attributes['aria-pressed'] === 'true');
+const busPin = menu.querySelector('[data-navigation-id="bus"]').parentElement.children[1];
+const inboxPin = menu.querySelector('[data-navigation-id="inbox"]').parentElement.children[1];
+assert.equal(busPin.attributes.role, 'switch');
+assert.equal(busPin.attributes['aria-label'], 'バスをホームに固定');
+assert.equal(busPin.attributes['aria-checked'], 'true');
+assert.equal(inboxPin.attributes['aria-checked'], 'false');
 for (const id of ['kaz-os', 'location-history', 'study-sapuri']) {
   const row = menu.querySelector(`[data-navigation-id="${id}"]`).parentElement;
   assert(row.hidden && row.children[1].hidden, `denied item ${id} exposed its pin control`);

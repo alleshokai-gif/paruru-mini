@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261228-family-works-v22");
+importScripts("./build.js?v=v20261230-family-works-v27");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
@@ -19,14 +19,16 @@ const APP_SHELL_RUNTIME_ASSETS = [
   versioned("features/study/page.js"),
   versioned("features/study/view.css"),
   versioned("features/study-reward/page.js"),
+  versioned("features/study-reward/admin.js"),
   versioned("features/study-reward/view.css"),
   versioned("features/family-health/page.js"),
   versioned("features/family-health/view.css"),
   versioned("features/family-works/page.js"),
   versioned("features/family-works/view.css"),
+  versioned("features/finance/page.js"),
+  versioned("features/finance/view.css"),
   versioned("features/daily-study/page.js"),
   versioned("features/daily-study/view.css"),
-  versioned("features/daily-study/guardians.js"),
   versioned("features/daily-study/game.js"),
   versioned("features/daily-study/game.css"),
   versioned("features/family-schedules/page.js"),

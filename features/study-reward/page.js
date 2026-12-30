@@ -22,17 +22,23 @@
     return context.memberUserId === 'youngest_daughter' && ['', 'self_record'].includes(context.role) ? 'learner' : '';
   }
 
-  function mount(doc) {
-    const view = doc.getElementById('studyRewardView');
+  // options: the administrator page mounts the same state machine with its own ids, texts and renderer.
+  function mount(doc, options = {}) {
+    const prefix = options.prefix || 'studyReward';
+    const admin = options.admin || null;
+    const view = doc.getElementById(prefix + 'View');
     if (!view) return;
-    const content = doc.getElementById('studyRewardContent');
-    const reload = doc.getElementById('studyRewardReload');
-    const status = doc.getElementById('studyRewardStatus');
+    const content = doc.getElementById(prefix + 'Content');
+    const reload = doc.getElementById(prefix + 'Reload');
+    const status = doc.getElementById(prefix + 'Status');
     let session = null;
     let api = null;
     let data = null;
     let request = null;
     let uncertain = false;
+    let receivedAt = null;
+    let stale = false;
+    const reloadLabel = admin ? '再読み込み' : 'さいしんにする';
 
     function element(tag, text, className) {
       const node = doc.createElement(tag);
@@ -52,9 +58,9 @@
     function button(label, action, payload, options = {}) {
       const control = element('button', label, options.className || 'reward-button');
       control.type = 'button';
-      control.disabled = Boolean(options.disabled) || uncertain;
+      control.disabled = Boolean(options.disabled) || uncertain || Boolean(admin && stale);
       control.addEventListener('click', () => {
-        if (request || uncertain || (options.confirm && !global.confirm(options.confirm))) return;
+        if (request || uncertain || (admin && stale) || (options.confirm && !global.confirm(options.confirm))) return;
         void load(action, payload, control);
       });
       return control;
@@ -148,6 +154,7 @@
         body.append(element('p', learner ? 'つぎの チャレンジは まだ ありません' : '次のチャレンジは未登録です。'));
       }
       body.append(element('p', learner ? 'さいしょの 1回で 80点いじょうなら 100円' : '初回の正答率が80%以上で100円', 'reward-note'));
+      return body;
     }
 
     function renderWeek(parent) {
@@ -184,6 +191,7 @@
         row.append(element('strong', label + 'のスタンプ'), actions);
         body.append(row);
       });
+      return body;
     }
 
     function renderWeakUnits(parent) {
@@ -243,6 +251,11 @@
     function render() {
       content.replaceChildren();
       if (!data) return;
+      if (admin) {
+        admin.render({ data, receivedAt, stale, content, element, panel, dateLabel, yen,
+          renderPending, renderChallenge, renderWeakUnits, renderHistory });
+        return;
+      }
       const learner = data.role === 'learner';
       reload.textContent = learner ? 'さいしんにする' : '再読み込み';
       if (uncertain) reload.textContent = 'さいしんにする';
@@ -269,8 +282,10 @@
         request = null;
         data = null;
         uncertain = false;
+        receivedAt = null;
+        stale = false;
         status.textContent = '';
-        reload.textContent = 'さいしんにする';
+        reload.textContent = reloadLabel;
         reload.disabled = false;
         content.setAttribute('aria-busy', 'false');
         render();
@@ -285,7 +300,7 @@
       request = current;
       control.disabled = true;
       reload.disabled = true;
-      status.textContent = action === 'get' ? 'よみこみ中…' : 'おくっています…';
+      status.textContent = action === 'get' ? (admin ? '読み込み中…' : 'よみこみ中…') : (admin ? '記録しています…' : 'おくっています…');
       content.setAttribute('aria-busy', 'true');
       try {
         const result = await api(action, payload, current.controller.signal);
@@ -296,15 +311,20 @@
         }
         data = result;
         uncertain = false;
+        receivedAt = new Date();
+        stale = false;
         const confirmations = { confirmTap: 'スタンプを確認しました。', cancelTap: 'スタンプ申請を取り消しました。',
           pay: '渡したことを記録しました。', addChallenge: 'チャレンジを追加しました。' };
-        status.textContent = confirmations[action] || '';
+        status.textContent = (confirmations[action] || '') + (admin ? admin.readAt(data, receivedAt, dateLabel) : '');
       } catch (error) {
         if (request !== current) return;
-        const message = Object.prototype.hasOwnProperty.call(ERRORS, error?.code) ? ERRORS[error.code] : '';
+        const known = Object.prototype.hasOwnProperty.call(ERRORS, error?.code);
+        const message = known ? (admin ? admin.errors : ERRORS)[error.code] : '';
+        stale = Boolean(data);
         if (action !== 'get' && !message) uncertain = true;
         if (['FORBIDDEN', 'UNAUTHENTICATED'].includes(error?.code)) data = null;
-        status.textContent = uncertain ? UNKNOWN_WRITE : message || 'よみこめませんでした。さいしんにしてね。';
+        status.textContent = uncertain ? (admin ? admin.unknownWrite : UNKNOWN_WRITE)
+          : message || (admin ? admin.loadFailed : 'よみこめませんでした。さいしんにしてね。');
       } finally {
         if (request === current) {
           request = null;
@@ -317,10 +337,11 @@
 
     function applyContext(detail) {
       const context = detail?.context;
-      const role = roleFor(context);
+      const role = admin && context?.role !== 'admin' ? '' : roleFor(context);
       const nextApi = detail?.studyRewardApi || api;
       if (!role || typeof nextApi !== 'function') {
         reset(null, null);
+        if (admin) status.textContent = admin.denied;
       } else if (session?.member !== context.memberUserId || session?.home !== context.homeId || session?.role !== role) {
         reset({ member: context.memberUserId, home: context.homeId, role }, nextApi);
       } else {
@@ -331,15 +352,17 @@
     doc.addEventListener('paruru:authenticated', event => applyContext(event.detail));
     doc.addEventListener('paruru:membership-refreshed', event => applyContext(event.detail));
     doc.addEventListener('kaz-os:locked', () => reset(null, null));
-    doc.addEventListener('study-reward:opened', event => {
+    doc.addEventListener(options.openEvent || 'study-reward:opened', event => {
       if (!uncertain) event.detail?.waitUntil?.(load());
     });
     reload.addEventListener('click', () => { void load(); });
-    doc.getElementById('studyRewardBack').addEventListener('click', () => {
+    doc.getElementById(prefix + 'Back')?.addEventListener('click', () => {
       doc.dispatchEvent(new CustomEvent('paruru:view-request', { detail: { viewName: 'home' } }));
     });
+    return { refresh: render };
   }
 
+  global.PALURUStudyReward = Object.freeze({ mount });
   if (typeof module === 'object' && module.exports) module.exports = { mount, roleFor };
   if (typeof document !== 'undefined') mount(document);
 })(globalThis);
