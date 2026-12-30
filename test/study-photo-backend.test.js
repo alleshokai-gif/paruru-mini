@@ -11,8 +11,9 @@ const admin = { homeId: HOME, memberUserId: 'father', role: 'admin' };
 const jpeg = (fill = 1, size = 64) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(size, fill), Buffer.from([0xff, 0xd9])]);
 const plain = value => JSON.parse(JSON.stringify(value));
 
-function setup({ actor = learner, folders = 1 } = {}) {
-  const env = { actor, files: [], driveCalls: 0, locked: false, lockFree: true, canonicalHome: HOME, cache: new Map() };
+const FOLDER = 'synthetic_photo_folder_01';
+function setup({ actor = learner, folderId = FOLDER } = {}) {
+  const env = { actor, files: [], driveCalls: 0, locked: false, lockFree: true, canonicalHome: HOME };
   const folder = (id, name = 'みほん_小テスト写真', access = 'PRIVATE') => ({
     getId: () => id, getName: () => name, isTrashed: () => false, getSharingAccess: () => access,
     getFilesByName(wanted) { assert.ok(env.locked); return iterate(env.files.filter(file => file.name === wanted)); },
@@ -28,7 +29,7 @@ function setup({ actor = learner, folders = 1 } = {}) {
   });
   const iterate = list => { let i = 0; return { hasNext: () => i < list.length, next: () => list[i++] }; };
   env.folder = folder;
-  env.folders = Array.from({ length: folders }, (_, i) => folder('folder-' + i));
+  env.folders = [folder(FOLDER)];
   const context = vm.createContext({
     authorizeCapability_(who, capability) { assert.equal(capability, 'home.read'); if (who.denyHome) throw new Error('no'); },
     resolveFirebaseAuthenticatedActor_() {
@@ -44,16 +45,16 @@ function setup({ actor = learner, folders = 1 } = {}) {
       computeDigest: (algorithm, bytes) => Array.from(new Int8Array(crypto.createHash(algorithm).update(Uint8Array.from(bytes, b => b & 255)).digest())),
       newBlob: (bytes, type, name) => ({ bytes, type, name }),
     },
-    CacheService: { getScriptCache: () => ({ get: key => env.cache.get(key) || null, put: (key, value) => env.cache.set(key, value) }) },
     LockService: { getScriptLock: () => ({ tryLock: () => env.lockFree && (env.locked = true), releaseLock: () => { env.locked = false; } }) },
     DriveApp: {
       Access: { PRIVATE: 'PRIVATE' },
-      searchFolders(query) { env.driveCalls++; env.query = query; return iterate(env.folders); },
       getFolderById(id) { env.driveCalls++; const found = env.folders.find(f => f.getId() === id); if (!found) throw new Error('gone'); return found; },
       getFileById: id => env.files[Number(id.slice(5))],
     },
   });
-  for (const file of ['StudySapuriLearningService', 'StudyRewardService', 'StudyPhotoService']) vm.runInContext(fs.readFileSync(`gas/${file}.js`, 'utf8'), context);
+  for (const file of ['StudySapuriLearningService', 'StudyRewardService', 'StudyPhotoService']) {
+    vm.runInContext(fs.readFileSync(`gas/${file}.js`, 'utf8').replace("STUDY_PHOTO_FOLDER_ID = ''", `STUDY_PHOTO_FOLDER_ID = '${folderId}'`), context);
+  }
   env.send = (bytes = jpeg(), fields = {}) => context.studyPhoto_({ action: 'studyPhoto.submit', auth: {},
     image: Buffer.isBuffer(bytes) ? bytes.toString('base64') : bytes, ...fields });
   env.route = body => {
@@ -120,17 +121,29 @@ test('only complete JPEG files of a bounded size reach Drive', () => {
   assert.equal(env.decoded, undefined);
 });
 
-test('a missing, ambiguous, public or renamed folder stops the submission', () => {
-  for (const folders of [0, 2]) assert.equal(code(setup({ folders }).send()), 'NOT_CONFIGURED');
-  const env = setup();
-  env.folders = [env.folder('a', '小テスト写真のコピー'), env.folder('b', 'みほん_小テスト写真', 'ANYONE_WITH_LINK')];
-  assert.equal(code(env.send()), 'NOT_CONFIGURED');
-  env.folders.push(env.folder('c'));
-  assert.equal(env.send().success, true);
-  assert.equal(env.files[0].folder, 'c');
-  env.folders = [env.folder('c', '名前を変えた'), env.folder('d')];
-  env.send(jpeg(3));
-  assert.equal(env.files[1].folder, 'd', 'the cached folder is checked again');
+test('an unset, missing, public, renamed or deleted folder stops the submission', () => {
+  assert.match(fs.readFileSync('gas/StudyPhotoService.js', 'utf8'), /^const STUDY_PHOTO_FOLDER_ID = '';$/m, 'Git never holds the folder ID');
+  assert.equal(code(setup({ folderId: '' }).send()), 'NOT_CONFIGURED');
+  for (const [change, expected] of [
+    [() => [], 'SERVICE_UNAVAILABLE'],
+    [env => [env.folder(FOLDER, '別のフォルダ')], 'NOT_CONFIGURED'],
+    [env => [env.folder(FOLDER, 'みほん_小テスト写真', 'ANYONE_WITH_LINK')], 'NOT_CONFIGURED'],
+    [env => [{ ...env.folder(FOLDER), isTrashed: () => true }], 'NOT_CONFIGURED'],
+  ]) {
+    const env = setup();
+    env.folders = change(env);
+    assert.equal(code(env.send()), expected);
+    assert.equal(env.files.length, 0);
+  }
+});
+
+test('a retry trusts an earlier copy only when that copy is still complete and private', () => {
+  for (const change of [{ badSize: 1 }, { fileAccess: 'ANYONE_WITH_LINK' }]) {
+    const env = setup();
+    env.send();
+    Object.assign(env, change);
+    assert.equal(code(env.send()), 'SERVICE_UNAVAILABLE');
+  }
 });
 
 test('a failed or altered save is never reported as submitted', () => {

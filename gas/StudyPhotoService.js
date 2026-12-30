@@ -1,13 +1,12 @@
 // kaz-context#777: saves one test-paper photo to the family's existing private Drive folder,
-// the same folder the family agent already reads. The folder is found by its fixed name ending,
-// so neither its ID nor a person's name is kept in Git. Never log or return file details.
+// the same folder the family agent already reads. Git keeps the folder ID empty, which refuses every
+// submission; the release fills it in from the live version. Never log or return file details.
 const STUDY_PHOTO_ACTION = 'studyPhoto.submit';
 const STUDY_PHOTO_SCHEMA = 'study-photo-1.0';
 const STUDY_PHOTO_LEARNER = 'second_son';
 const STUDY_PHOTO_MAX_BYTES = 6 * 1024 * 1024;
-const STUDY_PHOTO_FOLDER_ENDING = '小テスト写真';
-const STUDY_PHOTO_FOLDER_NAME = /^[^_]+_小テスト写真$/;
-const STUDY_PHOTO_FOLDER_CACHE_KEY = 'study-photo-folder-id-v1';
+const STUDY_PHOTO_FOLDER_ID = '';
+const STUDY_PHOTO_FOLDER_ENDING = '_小テスト写真';
 const STUDY_PHOTO_ERRORS = ['FORBIDDEN', 'UNAUTHENTICATED', 'INVALID_INPUT', 'INVALID_FILE',
   'FILE_TOO_LARGE', 'NOT_CONFIGURED', 'BUSY', 'SERVICE_UNAVAILABLE'];
 
@@ -58,35 +57,22 @@ function studyPhotoBytes_(image) {
   return bytes;
 }
 
-function studyPhotoUsableFolder_(folder) {
-  return !folder.isTrashed() && STUDY_PHOTO_FOLDER_NAME.test(folder.getName())
-    && folder.getSharingAccess() === DriveApp.Access.PRIVATE;
+// The one configured folder, checked on every request. Anything unexpected stops the submission.
+function studyPhotoFolder_() {
+  if (!/^[A-Za-z0-9_-]{20,128}$/.test(STUDY_PHOTO_FOLDER_ID)) throw studySapuriError_('NOT_CONFIGURED');
+  let usable = false, folder;
+  try {
+    folder = DriveApp.getFolderById(STUDY_PHOTO_FOLDER_ID);
+    usable = !folder.isTrashed() && folder.getName().endsWith(STUDY_PHOTO_FOLDER_ENDING)
+      && folder.getSharingAccess() === DriveApp.Access.PRIVATE;
+  } catch (_) { throw studySapuriError_('SERVICE_UNAVAILABLE'); }
+  if (!usable) throw studySapuriError_('NOT_CONFIGURED');
+  return folder;
 }
 
-// Zero matches = not configured; two or more = ambiguous. Both stop, never guess.
-function studyPhotoFolder_() {
-  let cache = null, cachedId = null;
-  try {
-    cache = CacheService.getScriptCache();
-    cachedId = cache.get(STUDY_PHOTO_FOLDER_CACHE_KEY);
-  } catch (_) { cache = null; }
-  if (cachedId) {
-    try {
-      const cached = DriveApp.getFolderById(cachedId);
-      if (studyPhotoUsableFolder_(cached)) return cached;
-    } catch (_) { /* fall through to a fresh lookup */ }
-  }
-  const folders = DriveApp.searchFolders("title contains '" + STUDY_PHOTO_FOLDER_ENDING + "' and trashed = false");
-  let found = null;
-  while (folders.hasNext()) {
-    const folder = folders.next();
-    if (!studyPhotoUsableFolder_(folder)) continue;
-    if (found) throw studySapuriError_('NOT_CONFIGURED');
-    found = folder;
-  }
-  if (!found) throw studySapuriError_('NOT_CONFIGURED');
-  if (cache) { try { cache.put(STUDY_PHOTO_FOLDER_CACHE_KEY, found.getId(), 21600); } catch (_) { /* optional */ } }
-  return found;
+function studyPhotoIntact_(file, bytes) {
+  return !file.isTrashed() && file.getSize() === bytes.length && file.getMimeType() === 'image/jpeg'
+    && file.getSharingAccess() === DriveApp.Access.PRIVATE;
 }
 
 function studyPhotoSave_(bytes, test) {
@@ -100,16 +86,13 @@ function studyPhotoSave_(bytes, test) {
   try {
     const existing = folder.getFilesByName(name);
     while (existing.hasNext()) {
-      const file = existing.next();
-      if (!file.isTrashed() && file.getSize() === bytes.length) return { duplicate: true };
+      if (studyPhotoIntact_(existing.next(), bytes)) return { duplicate: true };
     }
     const created = folder.createFile(Utilities.newBlob(bytes, 'image/jpeg', name));
     // Report success only after reading the stored file back.
     let intact = false;
     try {
-      const stored = DriveApp.getFileById(created.getId());
-      intact = stored.getSize() === bytes.length && stored.getMimeType() === 'image/jpeg'
-        && stored.getSharingAccess() === DriveApp.Access.PRIVATE;
+      intact = studyPhotoIntact_(DriveApp.getFileById(created.getId()), bytes);
     } finally {
       if (!intact) { try { created.setTrashed(true); } catch (_) { /* the request already fails */ } }
     }

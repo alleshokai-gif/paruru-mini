@@ -3,7 +3,7 @@
   // kaz-context#777: photograph a test paper and submit it to the family's private folder.
   // Photos stay in memory only: never browser storage, Service Worker cache or logs.
   const MAX_PHOTOS = 10;
-  const LONG_EDGE = 2800;
+  const LONG_EDGE = 2800, THUMB_EDGE = 160;
   const MAX_BYTES = 6 * 1024 * 1024;
   const STATES = { ready: '送信前', sending: '送信中…', saved: '提出ずみ', known: '前に提出ずみ', failed: '未提出' };
   const UNCERTAIN = '届いたか確認できませんでした。もう一度送っても、二重にはなりません。';
@@ -28,6 +28,8 @@
     });
   }
 
+  const jpeg = (canvas, quality) => new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+
   // Redrawing keeps the visible direction, drops the location data and makes every phone's photo a JPEG.
   async function prepare(file) {
     const url = root.URL.createObjectURL(file);
@@ -44,9 +46,19 @@
         context.fillStyle = '#fff';
         context.fillRect(0, 0, canvas.width, canvas.height);
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
-        canvas.width = canvas.height = 0;
-        if (blob?.type === 'image/jpeg' && blob.size <= MAX_BYTES) return blob;
+        const blob = await jpeg(canvas, quality);
+        if (blob?.type !== 'image/jpeg' || blob.size > MAX_BYTES) {
+          canvas.width = canvas.height = 0;
+          continue;
+        }
+        // The strip shows many photos at once, so it uses small copies.
+        const small = document.createElement('canvas'), ratio = Math.min(1, THUMB_EDGE / Math.max(canvas.width, canvas.height));
+        small.width = Math.max(1, Math.round(canvas.width * ratio));
+        small.height = Math.max(1, Math.round(canvas.height * ratio));
+        small.getContext('2d').drawImage(canvas, 0, 0, small.width, small.height);
+        const thumb = await jpeg(small, .8);
+        canvas.width = canvas.height = small.width = small.height = 0;
+        return { blob, thumb: thumb || blob };
       }
       throw new Error('PHOTO_UNREADABLE');
     } finally { root.URL.revokeObjectURL(url); }
@@ -67,7 +79,13 @@
   function create(ui) {
     const { make } = root.PALURUDailyStudy;
     const { button, text, note, section } = ui;
-    let items = [], selected = 0, replacing = null, message = '', working = null, real = false;
+    let items = [], selected = 0, message = '', working = null, real = false;
+    let pickers = null; // The pickers on screen now; a result from any earlier one is dropped.
+
+    function release(item) {
+      root.URL.revokeObjectURL(item.url);
+      root.URL.revokeObjectURL(item.thumbUrl);
+    }
 
     function reset() {
       if (working) {
@@ -75,10 +93,10 @@
         working = null;
         ui.setBusy(false);
       }
-      for (const item of items) root.URL.revokeObjectURL(item.url);
+      items.forEach(release);
       items = [];
       selected = 0;
-      replacing = null;
+      pickers = null;
       message = '';
       real = false;
     }
@@ -89,6 +107,8 @@
     }
 
     function picker(label, main, camera) {
+      const owner = pickers;
+      let replacing = null;
       const input = make('input', 'dsg-photo-input');
       input.type = 'file';
       input.accept = 'image/*';
@@ -96,7 +116,11 @@
       input.setAttribute('aria-hidden', 'true');
       if (camera) input.setAttribute('capture', 'environment');
       else input.multiple = true;
-      input.addEventListener('change', () => void add(Array.from(input.files || [])));
+      input.addEventListener('change', () => {
+        const index = replacing;
+        replacing = null;
+        if (owner === pickers) void add(Array.from(input.files || []), index);
+      });
       const open = (index = null) => {
         replacing = index;
         input.value = '';
@@ -119,9 +143,7 @@
       }
     }
 
-    function add(files) {
-      const index = replacing;
-      replacing = null;
+    function add(files, index) {
       if (!files.length) return;
       message = '';
       const room = index === null ? MAX_PHOTOS - items.length : 1;
@@ -129,14 +151,15 @@
         ui.status('写真を準備中…');
         let unreadable = 0;
         for (const file of files.slice(0, room)) {
-          let blob;
-          try { blob = await prepare(file); } catch (_) { unreadable++; }
+          let photo;
+          try { photo = await prepare(file); } catch (_) { unreadable++; }
           if (signal.aborted) return;
-          if (!blob) continue;
-          const item = { blob, url: root.URL.createObjectURL(blob), state: 'ready' };
+          if (!photo) continue;
+          const item = { blob: photo.blob, url: root.URL.createObjectURL(photo.blob),
+            thumbUrl: root.URL.createObjectURL(photo.thumb), state: 'ready' };
           if (index === null) selected = items.push(item) - 1;
           else {
-            root.URL.revokeObjectURL(items[index].url);
+            release(items[index]);
             items[index] = item;
             selected = index;
           }
@@ -210,7 +233,7 @@
         if (index === selected) thumb.setAttribute('aria-current', 'true');
         thumb.setAttribute('aria-label', `${index + 1}枚目・${STATES[item.state]}`);
         const image = make('img');
-        image.src = item.url;
+        image.src = item.thumbUrl;
         image.alt = '';
         thumb.append(image, make('span', '', isSaved(item) ? '✓' : item.state === 'failed' ? '!' : String(index + 1)));
         list.append(thumb);
@@ -219,7 +242,7 @@
     }
 
     function remove() {
-      root.URL.revokeObjectURL(items[selected].url);
+      release(items[selected]);
       items.splice(selected, 1);
       selected = Math.max(0, Math.min(selected, items.length - 1));
       message = '';
@@ -229,6 +252,7 @@
     function show() {
       const sent = items.filter(isSaved).length, done = items.length > 0 && sent === items.length;
       const trial = ui.trial(), test = trial && !real;
+      pickers = {};
       ui.show('photo', '成績・小テスト', body => {
         const dock = section('dsg-dock');
         if (done) {

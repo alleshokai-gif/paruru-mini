@@ -6169,11 +6169,15 @@ async function callAuthenticatedStudyPhoto_(payload, signal) {
   if (payload.test !== undefined) body.test = payload.test;
   const controller = new AbortController();
   const abort = () => controller.abort();
+  // The deadline also covers the sign-in step, which cannot be aborted.
+  const deadline = new Promise((_, reject) => {
+    controller.signal.addEventListener("abort", () => reject(createHomeControlError("STUDY_PHOTO_TIMEOUT")), { once: true });
+  });
   if (signal?.aborted) abort();
   signal?.addEventListener("abort", abort, { once: true });
   const timer = setTimeout(abort, 90000);
   try {
-    const data = await callHomeControlApi(body, { signal: controller.signal });
+    const data = await Promise.race([callHomeControlApi(body, { signal: controller.signal }), deadline]);
     if (activeMembershipContext?.memberUserId !== memberUserId || !isViewAllowed_("daily-study")) throw createHomeControlError("UNAUTHENTICATED");
     return data;
   } catch (error) {
