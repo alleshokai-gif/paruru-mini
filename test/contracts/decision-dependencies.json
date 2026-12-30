@@ -1,0 +1,36 @@
+{
+  "calendar_event_impact": {
+    "producer_id": ["calendar"],
+    "producer_revision": ["calendar"],
+    "consumer_snapshot_revalidation": ["calendar"],
+    "consumer_identity": ["calendar"]
+  },
+  "calendar_partial_window": {
+    "producer_id": null,
+    "producer_revision": null,
+    "consumer_snapshot_revalidation": ["calendar"],
+    "consumer_identity": ["calendar"],
+    "note": "GAS が永続提案とその対象イベントから生成する。"
+  },
+  "today_focus": {
+    "producer_id": ["target_work", "target_project"],
+    "producer_revision": ["projects", "work_items", "calendar", "target_work", "target_project"],
+    "consumer_snapshot_revalidation": [],
+    "consumer_identity": ["target_work"],
+    "note": "GAS は対象 Work の entity_revision から ID と版を再計算する。回答済みの投影は対象 Work が取得できる場合に保存時の版を照合する。"
+  },
+  "daily_estimate": {
+    "producer_id": ["target_work"],
+    "producer_revision": ["target_work"],
+    "consumer_snapshot_revalidation": [],
+    "consumer_identity": ["target_work"],
+    "note": "GAS は対象 Work の entity_revision から ID と版を再計算し、対象 Work の source_revision と一致する質問を残す。"
+  },
+  "stale_state_confirmation": {
+    "producer_id": ["target_work"],
+    "producer_revision": ["projects", "work_items", "calendar", "target_work"],
+    "consumer_snapshot_revalidation": ["projects", "work_items", "calendar"],
+    "consumer_identity": ["projects", "work_items", "calendar", "target_work"],
+    "note": "現行の3 source照合を維持する。live gateway の EMPTY_EVIDENCE では発行されない。"
+  }
+}
