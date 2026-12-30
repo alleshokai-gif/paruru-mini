@@ -4,7 +4,6 @@ const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const build = read('build.js').match(/BUILD_ID = "([^"]+)"/)[1];
 const context = {}; context.globalThis = context;
 vm.runInNewContext(read('features/daily-study/page.js'), context);
-vm.runInNewContext(read('features/daily-study/guardians.js'), context);
 vm.runInNewContext(read('features/daily-study/game.js'), context);
 const api = context.PALURUDailyStudy;
 const question = (slot, extra = {}) => ({slot, subject: '架空', unit: '架空の単元', kind: 'term', prompt: '問い', unit_label: '', items: [], review: false, reported: false, result: null, ...extra});
@@ -24,16 +23,23 @@ test('payload shape, counts, period and record wording', () => {
 test('page is wired and never persists, logs or injects study data', () => {
   const page = read('features/daily-study/page.js'), app = read('app.js'), index = read('index.html');
   assert.match(index, /id="dailyStudyView"[^>]+data-view="daily-study"/);
-  for (const file of ['page.js', 'view.css', 'guardians.js', 'game.js', 'game.css']) {
+  for (const file of ['page.js', 'view.css', 'game.js', 'game.css']) {
     assert.match(index, new RegExp('features/daily-study/' + file));
     assert(read('sw.js').includes(`versioned("features/daily-study/${file}")`));
   }
-  assert.match(index, /daily-study\/page\.js[^>]* defer><\/script>\s*<script[^>]*daily-study\/guardians\.js[^>]* defer><\/script>\s*<script[^>]*daily-study\/game\.js[^>]* defer>/);
+  assert.match(index, /daily-study\/page\.js[^>]* defer><\/script>\s*<script[^>]*daily-study\/game\.js[^>]* defer>/);
   assert.deepEqual([...new Set(Array.from(index.matchAll(/\?v=([^"]+)/g), match => match[1]))], [build]);
   assert(read('build.js').includes(build) && read('sw.js').includes(build));
   assert.match(app, /dailyStudyApi: callAuthenticatedDailyStudy_/);
   assert.match(app, /hash === "#daily-study"/);
   for (const source of [page, read('features/daily-study/game.js')]) assert.doesNotMatch(source, /innerHTML|localStorage|sessionStorage|indexedDB|caches\.|console\./);
+});
+
+test('the standalone guardian script is removed from disk and the app shell', () => {
+  for (const file of ['index.html', 'sw.js']) {
+    assert.doesNotMatch(read(file), /guardians\.js/);
+  }
+  assert.equal(fs.existsSync(path.join(__dirname, '..', 'features/daily-study/guardians.js')), false);
 });
 
 test('study navigation requires Home access and allows the learner, admin and granted viewers', () => {
@@ -191,7 +197,9 @@ test('sign-out, role change and loss of view access block a retry', async () => 
 });
 
 const fixtureBase = 'https://example.test/paluru/';
-function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z', {hash = '#daily-study', diagnosticsThrows = false} = {}) {
+function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z', {
+  hash = '#daily-study', diagnosticsThrows = false, loadDiagnostics = true,
+} = {}) {
   const listeners = {}, nodes = {}, timers = new Map();
   const images = [], reloads = [], routeChanges = [], stored = new Map(), logged = [];
   let now = Date.parse(startsAt), timerId = 0, renderFailure;
@@ -269,19 +277,18 @@ function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z', {hash = '#
   c.globalThis = c;
   c.URL = URL;
   const runScript = file => vm.runInNewContext(read(file), c, {filename: `${fixtureBase}${file}?v=${build}`});
-  runScript('features/transport/diagnostics.js');
+  if (loadDiagnostics) runScript('features/transport/diagnostics.js');
   const diagnostics = c.PALURUTransportDiagnostics;
   if (diagnosticsThrows) c.PALURUTransportDiagnostics = { ...diagnostics, record() { throw new Error('diagnostics exception'); } };
   runScript('features/daily-study/page.js');
-  if (guardianOverrides !== null) runScript('features/daily-study/guardians.js');
-  if (guardianOverrides) c.PALURUStudyGuardians = {...c.PALURUStudyGuardians, ...guardianOverrides};
   runScript('features/daily-study/game.js');
+  if (guardianOverrides === null) c.PALURUStudyGuardians = null;
+  else if (guardianOverrides) c.PALURUStudyGuardians = {...c.PALURUStudyGuardians, ...guardianOverrides};
   const dialog = c.document.body.children[0];
   const flush = () => new Promise(resolve => setImmediate(resolve));
   const view = {
     calls: [], confirms: [], events: [], images, reloads, routeChanges, logged, respond: async () => today(), confirm: () => true,
-    diagnostics: () => JSON.parse(stored.get(diagnostics.storageKey) ?? '[]'),
-    loadGuardians: () => runScript('features/daily-study/guardians.js'),
+    diagnostics: () => JSON.parse(stored.get(diagnostics?.storageKey) ?? '[]'),
     recordReload: () => nodes.dailyStudyReload,
     request: payload => c.PALURUDailyStudy.request(payload),
     now: () => now,
@@ -765,7 +772,7 @@ test('a number answer displays its unit separately from the submitted value', as
 });
 
 test('a valid Today response with a render failure stores one safe D1 and reloads the existing route', async () => {
-  const v = screen(null);
+  const v = screen();
   v.respond = async () => { v.failNextElement('img'); return today(); };
   v.signIn('self_record');
   await v.open();
@@ -789,7 +796,7 @@ test('a valid Today response with a render failure stores one safe D1 and reload
 });
 
 test('admin record distinguishes N1 and reloads the document for D1, adding the study route if needed', async () => {
-  const v = screen(null, undefined, {hash: ''});
+  const v = screen(undefined, undefined, {hash: ''});
   v.signIn('admin');
   v.respond = async () => { throw {code: 'DAILY_STUDY_NETWORK'}; };
   await v.open();
@@ -807,7 +814,7 @@ test('admin record distinguishes N1 and reloads the document for D1, adding the 
 });
 
 test('D1 accepts Safari frames from the study scripts only and survives broken diagnostics', async () => {
-  const v = screen(null, undefined, {diagnosticsThrows: true});
+  const v = screen(undefined, undefined, {diagnosticsThrows: true});
   const stack = [
     'sceneFor@https://third-party.test/paluru/features/daily-study/game.js:20:5',
     'sceneFor@https://example.test/other/features/daily-study/game.js:23:5',
@@ -828,7 +835,7 @@ test('D1 accepts Safari frames from the study scripts only and survives broken d
 
 test('D1 without an owned frame stores and shows only the base code', async () => {
   for (const error of [{}, {stack: '    at render (https://third-party.test/features/daily-study/game.js:4:1)'}]) {
-    const v = screen(null);
+    const v = screen();
     v.respond = async () => { v.failNextElement('img', error); return today(); };
     v.signIn('self_record'); await v.open();
     assert.match(v.text(), /（D1）/);
@@ -1891,15 +1898,15 @@ const completedQuests = questions => questions.map(q => ({...q, result: result(t
 const atJst = (day, time) => `${day}T${time}+09:00`;
 const announce = (data, next_at = data.schedule?.next_at ?? closesAt) => ({...data, next_at});
 
-test('without the guardian script, Home renders completed morning, open evening and legacy days', async () => {
+test('Home uses initials for unregistered subjects in completed morning, open evening and legacy days', async () => {
   const cases = [
     [plan(false, completedQuests(planQuestions())), beforeEvening, /朝のクエスト 3\/3/],
     [plan(true), eveningAt, /夜のクエスト 0\/3/],
-    [today(sampleQuestions()), eveningAt, /1の間・化学/],
+    [today(sampleQuestions()), eveningAt, /1の間・未登録化学/],
   ];
   for (const [data, time, expected] of cases) {
     const v = screen(null, time);
-    v.respond = async () => data;
+    v.respond = async () => ({...data, questions: data.questions.map(q => ({...q, subject: `未登録${q.subject}`}))});
     v.signIn('self_record'); await v.open();
     assert.equal(v.stage(), 'home');
     assert.match(v.text(), expected);
@@ -1908,12 +1915,12 @@ test('without the guardian script, Home renders completed morning, open evening 
   }
 });
 
-test('without the guardian script, battle, judgement, results and review still work', async () => {
-  const v = screen(null);
-  grade(v, [question(2, {subject: '化学', kind: 'number'})]);
+test('unregistered subjects use fallback art in battle, judgement and review', async () => {
+  const v = screen();
+  grade(v, [question(2, {subject: '未登録科目', kind: 'number'})]);
   await begin(v);
   assert.equal(v.stage(), 'quest');
-  assert.equal(v.select('.dsg-nameplate').textContent, '化学の守護者');
+  assert.equal(v.select('.dsg-nameplate').textContent, '未登録科目の守護者');
   for (const stage of ['quest', 'judgement', 'review']) {
     if (stage === 'judgement') {
       v.type('1'); await v.submit();
@@ -1931,15 +1938,25 @@ test('without the guardian script, battle, judgement, results and review still w
   assert.deepEqual(v.calls.map(p => p.action), ['today', 'answer']);
 });
 
-test('a guardian script loaded after game initialization still supplies its art', async () => {
-  const v = screen(null);
-  v.loadGuardians();
-  grade(v, [question(1, {subject: '化学', kind: 'number'})]);
-  v.signIn('self_record'); await v.open();
-  assert.match(v.select('.dsg-stage-icon').src, /flask-slime-icon\.webp/);
-  await v.press('冒険に出る');
-  assert.equal(v.select('.dsg-nameplate').textContent, 'フラスコスライム');
-  assert.match(v.select('.dsg-character').src, /flask-slime\.webp/);
+test('page.js and game.js alone show the real stage icons, battle figures and rooms', async () => {
+  const subjects = [
+    ['英検', 'lexion-lion', 'eiken-trial-hall'],
+    ['化学', 'flask-slime', 'alchemy-workshop'],
+    ['科学', 'gear-golem', 'gear-chamber'],
+    ['公共', 'scale-griffin', 'justice-hall'],
+  ];
+  const artUrl = file => `./features/daily-study/art/${file}.webp?v=${build}`;
+  for (const [subject, figure, room] of subjects) {
+    const v = screen(undefined, undefined, {loadDiagnostics: false});
+    grade(v, [question(1, {subject, kind: 'number'})]);
+    v.signIn('self_record'); await v.open();
+    assert.equal(v.select('.dsg-stage-icon').src, artUrl(`${figure}-icon`), subject);
+    assert.equal(v.select('.dsg-stage-initial'), undefined, subject);
+    await v.press('冒険に出る');
+    assert.equal(v.stage(), 'quest', subject);
+    assert.equal(v.select('.dsg-character').src, artUrl(figure), subject);
+    assert.equal(v.select('.dsg-room').src, artUrl(room), subject);
+  }
 });
 
 for (const scheduled of [false, true]) {

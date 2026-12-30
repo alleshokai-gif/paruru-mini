@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261229-finance-v25");
+importScripts("./build.js?v=v20261230-guardian-art-v26");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
@@ -27,7 +27,6 @@ const APP_SHELL_RUNTIME_ASSETS = [
   versioned("features/finance/view.css"),
   versioned("features/daily-study/page.js"),
   versioned("features/daily-study/view.css"),
-  versioned("features/daily-study/guardians.js"),
   versioned("features/daily-study/game.js"),
   versioned("features/daily-study/game.css"),
   versioned("features/family-schedules/page.js"),
