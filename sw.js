@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261230-guardian-art-v26");
+importScripts("./build.js?v=v20270101-ai-routines-v28");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
@@ -39,6 +39,8 @@ const APP_SHELL_RUNTIME_ASSETS = [
   versioned("features/member-access/session.js"),
   versioned("features/member-access/page.js"),
   versioned("features/member-access/view.css"),
+  versioned("features/ai-routines/page.js"),
+  versioned("features/ai-routines/view.css"),
   versioned("features/navigation/config.js"),
   versioned("features/navigation/home-pins.js"),
   versioned("features/notifications/config.js"),
