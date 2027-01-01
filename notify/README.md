@@ -38,7 +38,7 @@ JSON body には `Content-Type: application/json` を付ける。Firebase API �
 - `event-order/{降順時刻キー}/{event_id}.json` は一覧用の索引。ID の辞書順にかかわらず `occurred_at` の降順で最大200件を取得する。一覧の既定表示は30件。未読数は対象200件で計算する。
 - `subscriptions/owner/{sha256(endpoint)}.json` に購読と端末ラベル、作成時刻、短縮 User-Agent を保存する。Push が `404` または `410` を返した購読は世代を照合して削除する。
 - `reads/owner/{event_id}.json` は既読マーカー。サービスが生成する時刻は ISO 8601 の UTC、PWA での表示は Asia/Tokyo。
-- `deliveries/{event_id}.json` は購読ハッシュ、Push サービスの応答コード、成功可否、失敗時の固定エラーコード、処理時刻のみ。Push の TTL は86400秒。`failed` / `needs_approval` は `high`、その他は `normal`。
+- `deliveries/{event_id}.json` は購読ハッシュ、Push サービスの応答コード、成功可否、失敗時の固定エラーコード、処理時刻のみ。Push の TTL は86400秒。`failed` / `needs_approval` は `high`、その他は `normal`。`category` が `home` のイベントは、古い到着・退出通知が後から届かないように TTL 600秒・`high`。
 
 `delivered` は Push サービスが受理した件数。Android に表示されたかは端末で確認する。PoC の配信は最大1回で、GCS 保存後の中断や配信失敗を再送しない。同じ ID で再試行すると不足した一覧索引を修復できる。アプリのログはサーバー生成の相関 ID、状態、件数、ステータスコードに限る。GCS バケットは非公開にし、通知本文は端末の通知欄に表示できる内容を使う。
 

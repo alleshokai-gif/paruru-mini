@@ -109,7 +109,9 @@ export function createApp({
     const result = { ok: true, event_id, duplicate: !created, delivered: 0, failed: 0, removed: 0 };
     if (created) {
       const payload = JSON.stringify({ event_id, title, body, url, category, status, tag: event_id });
-      const options = { TTL: 86400, urgency: ["failed", "needs_approval"].includes(status) ? "high" : "normal" };
+      // Home events (arrival/exit) are only useful right away: wake the device, and drop them after 10 minutes.
+      const home = category === "home";
+      const options = { TTL: home ? 600 : 86400, urgency: home || ["failed", "needs_approval"].includes(status) ? "high" : "normal" };
       const keys = await store.list(subscriptionPrefix(event.target.member));
       const logSkippedEndpoint = () => log({ correlationId, status: "push_endpoint_skipped" });
       const attempts = (await Promise.all(keys.map((key) =>
