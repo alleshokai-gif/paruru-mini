@@ -15,6 +15,7 @@
     aiObservation: Object.freeze({ key: 'aiObservation', path: '/v2/ai-engine/progress', action: 'kazOs.progress.submit' }),
     aiProgressStatus: Object.freeze({ key: 'aiObservation', path: '/v2/ai-engine/progress/status', action: 'kazOs.progress.status' })
     ,overview: Object.freeze({key:'overview',path:'/v2/read/overview',action:'kazOs.overview.get'})
+    ,routines: Object.freeze({key:'routines',path:'/v2/read/routines',action:'kazOs.routines.get'})
     ,autonomousWork: Object.freeze({key:'autonomousWork',path:'/v2/read/autonomous-work',action:'kazOs.autonomousWork.get'})
     ,autonomousReview: Object.freeze({key:'autonomousReview',path:'/v2/autonomous-work/review',action:'kazOs.autonomousWork.review'})
   });
@@ -58,6 +59,7 @@
       context: requestedRoutes.context === MODES.DIRECT_V2 ? MODES.DIRECT_V2 : MODES.GAS,
       aiEngine: requestedRoutes.aiEngine === MODES.DIRECT_V2 ? MODES.DIRECT_V2 : MODES.GAS,
       aiObservation: requestedRoutes.aiObservation === MODES.DIRECT_V2 ? MODES.DIRECT_V2 : MODES.GAS,
+      routines: requestedRoutes.routines === MODES.DIRECT_V2 ? MODES.DIRECT_V2 : MODES.GAS,
       overview: requestedRoutes.overview === MODES.DIRECT_V2 ? MODES.DIRECT_V2 : MODES.GAS,
       autonomousWork: requestedRoutes.autonomousWork === MODES.DIRECT_V2 ? MODES.DIRECT_V2 : MODES.GAS,
       autonomousReview: requestedRoutes.autonomousReview === MODES.DIRECT_V2 ? MODES.DIRECT_V2 : MODES.GAS
@@ -403,6 +405,7 @@
           timer = setTimeout(function() { controller.abort(); }, timeoutMs);
           const baseUrl = route.key === 'dashboardV3' || route.key === 'inboxV3' || route.key === 'developmentMetrics'
             || route.key === 'aiEngine' || route.key === 'autonomousWork' || route.key === 'overview'
+            || route.key === 'routines'
             ? config.v3BaseUrl : config.baseUrl;
           const response = await fetchImpl(baseUrl + route.path, {
             method: 'GET',
@@ -615,6 +618,10 @@
       overview: function(){return read_(ROUTES.overview,value=>{
         if(!root.KazOverview)throw codedError_('OVERVIEW_CONTRACT_INVALID');
         return root.KazOverview.validate(value);
+      });},
+      routines: function(){return read_(ROUTES.routines,value=>{
+        if(!root.PALURUAiRoutines)throw codedError_('ROUTINES_CONTRACT_INVALID');
+        return root.PALURUAiRoutines.validate(value);
       });},
       autonomousWork: function(){return read_(ROUTES.autonomousWork,value=>{
         if(!root.KazAutonomousWork)throw codedError_('AUTONOMOUS_CONTRACT_INVALID');

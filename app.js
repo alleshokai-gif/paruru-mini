@@ -1212,6 +1212,7 @@ const activateMembershipContext_ = function(membershipContext) {
       kazOsAiObservationApi: callAuthenticatedKazOsAiObservation_,
       kazOsAiProgressStatusApi: callAuthenticatedKazOsAiProgressStatus_,
       kazOsOverviewApi: callAuthenticatedKazOsOverview_,
+      aiRoutinesApi: callAuthenticatedAiRoutines_,
       kazOsAutonomousWorkApi: callAuthenticatedKazOsAutonomousWork_,
       kazOsAutonomousReviewApi: callAuthenticatedKazOsAutonomousReview_,
       kazOsInboxAnswerApi: callAuthenticatedKazOsInboxAnswer_,
@@ -1258,7 +1259,7 @@ const activateMembershipContext_ = function(membershipContext) {
   if (globalThis.location?.hash === "#location-history" && isViewAllowed_("location-history")) activeView = "location-history";
   if (globalThis.PALURUFinance?.isFinanceHash(globalThis.location?.hash) && isViewAllowed_("finance")) activeView = "finance";
   const featureHash = globalThis.location?.hash?.slice(1);
-  if (["member-access", "bus", "nurse-okan", "popio-health"].includes(featureHash) && isViewAllowed_(featureHash)) activeView = featureHash;
+  if (["member-access", "ai-routines", "bus", "nurse-okan", "popio-health"].includes(featureHash) && isViewAllowed_(featureHash)) activeView = featureHash;
   if (globalThis.PALURUNotifications?.isLaunchTarget() && isViewAllowed_("notifications")) activeView = "notifications";
   const initialViewLoad = switchView(activeView);
   void scheduleAuthenticatedBackgroundReads_(membershipContext, initialViewLoad);
@@ -2106,7 +2107,7 @@ async function switchView(viewName) {
   globalThis.PALURUNotifications?.setActive(resolvedView === "notifications");
   if (resolvedView !== "match-videos") document.dispatchEvent(new CustomEvent("match-videos:closed"));
   if (resolvedView !== "finance") document.dispatchEvent(new CustomEvent("finance:closed"));
-  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "study-reward", "family-health", "daily-study", "notifications", "member-access", "bus", "nurse-okan", "popio-health"];
+  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "study-reward", "family-health", "daily-study", "notifications", "member-access", "ai-routines", "bus", "nurse-okan", "popio-health"];
   const currentHash = globalThis.location?.hash?.slice(1);
   if (standaloneHashes.includes(resolvedView) || standaloneHashes.includes(currentHash)
       || (resolvedView !== "finance" && globalThis.PALURUFinance?.isFinanceHash(globalThis.location?.hash))
@@ -2152,6 +2153,11 @@ async function switchView(viewName) {
   if (resolvedView === "member-access") {
     window.scrollTo({top: 0, behavior: "instant"});
     document.dispatchEvent(new CustomEvent("paruru:member-access-opened"));
+    return;
+  }
+  if (resolvedView === "ai-routines") {
+    window.scrollTo({top: 0, behavior: "instant"});
+    document.dispatchEvent(new CustomEvent("paruru:ai-routines-opened"));
     return;
   }
   if (resolvedView === "match-videos") {
@@ -5796,6 +5802,7 @@ function isViewAllowed_(viewName) {
     && (["admin", "guardian", "self_record"].includes(activeMembershipContext?.role)
       || (viewName !== "family-health" && activeMembershipContext?.role === "" && activeMembershipContext.features?.[feature] === true));
   if (viewName === "kaz-os" && activeMembershipContext?.role !== "admin") return false;
+  if (viewName === "ai-routines") return activeMembershipContext?.role === "admin" && isViewAllowed_("kaz-os");
   // Learner, administrator and granted viewers; the server decides again on every request.
   if (viewName === "daily-study") return isViewAllowed_("home") && (activeMembershipContext?.role === "admin"
     || (activeMembershipContext?.role === "self_record" && activeMembershipContext?.memberUserId === "second_son")
@@ -5914,6 +5921,7 @@ async function callDirectKazOsRead_(kind, requestId) {
   if (kind === "context") return client.context();
   if (kind === "aiEngine") return client.aiEngine();
   if (kind === "overview") return client.overview();
+  if (kind === "routines") return client.routines();
   if (kind === 'autonomousWork') return client.autonomousWork();
   throw createHomeControlError("DIRECT_READ_ROUTE_INVALID");
 }
@@ -6366,6 +6374,10 @@ async function callAuthenticatedKazOsOverview_() {
   if(!isViewAllowed_('kaz-os')||activeMembershipContext?.role!=='admin'
     ||selectedKazOsReadTransport_('overview')!=='DIRECT_V2')throw createHomeControlError('FORBIDDEN');
   return callDirectKazOsRead_('overview');
+}
+async function callAuthenticatedAiRoutines_() {
+  if (!isViewAllowed_("ai-routines") || selectedKazOsReadTransport_("routines") !== "DIRECT_V2") throw createHomeControlError("FORBIDDEN");
+  return callDirectKazOsRead_("routines");
 }
 async function callAuthenticatedKazOsAutonomousWork_() {
   if(!isViewAllowed_('kaz-os')||activeMembershipContext?.role!=='admin'
