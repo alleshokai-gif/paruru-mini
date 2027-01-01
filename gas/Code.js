@@ -83,6 +83,11 @@ function doPost(e) {
       return studyReward_(body);
     }
 
+    // kaz-context#777: test-paper photo to the existing private folder. Authenticated POST only.
+    if (action === 'studyPhoto.submit') {
+      return studyPhoto_(body);
+    }
+
     // kaz-context#633: family medicines and lab results. Authenticated POST only.
     if (action === 'familyHealth.get') {
       return familyHealth_(body);
