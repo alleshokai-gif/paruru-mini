@@ -1,0 +1,82 @@
+/* kaz-context#802: every AI's recurring work. Light page, grey bands, thin lines. */
+.app-shell:has(#aiRoutinesView.is-active) { background: #FFFFFF; }
+#aiRoutinesView { color: #1A1A1C; font-size: 16px; line-height: 1.5; padding-bottom: 24px; }
+#aiRoutinesView [hidden] { display: none !important; }
+#aiRoutinesView :is(h1, h2, p, ul, dl, dd) { margin: 0; padding: 0; }
+#aiRoutinesView ul { list-style: none; }
+#aiRoutinesView h1 { font-size: 24px; line-height: 1.3; }
+.ai-routines-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
+.ai-routines-status { flex: 1; color: #595D64; font-size: 14px; }
+.ai-routines-status.is-old { color: #C2410C; font-weight: 700; }
+#aiRoutinesView .ai-routines-button {
+  width: auto;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 1px solid #80858E;
+  border-radius: 4px;
+  background: #FFFFFF;
+  color: #1A1A1C;
+  box-shadow: none;
+  font-size: 16px;
+  font-weight: 600;
+}
+#aiRoutinesView .ai-routines-button[aria-pressed="true"] { border-color: #C2410C; background: #C2410C; color: #FFFFFF; }
+#aiRoutinesView :is(button, input, summary, a):focus-visible { outline: 3px solid #C2410C; outline-offset: 2px; }
+.ai-routines-search { display: block; margin: 12px 0; font-weight: 700; }
+#aiRoutinesView .ai-routines-search input {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 4px;
+  padding: 8px 12px;
+  border: 1px solid #80858E;
+  border-radius: 4px;
+  background: #FFFFFF;
+  color: #1A1A1C;
+  box-shadow: none;
+  font-size: 16px;
+  font-weight: 400;
+}
+#aiRoutinesView .ai-routines-band, .ai-routines-background > summary {
+  padding: 6px 12px;
+  background: #4B4F57;
+  color: #FFFFFF;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.ai-routines-side section, .ai-routines-rows { margin-bottom: 16px !important; }
+.ai-routines-side.is-searching { display: none; }
+.ai-routines-checks > ul > li { border-bottom: 1px solid #D4D6DA; padding: 8px 12px !important; }
+.ai-routines-checks summary { padding: 8px 0; margin: -8px 0; min-height: 44px; cursor: pointer; }
+.ai-routines-checks summary:active, .ai-routines-row > summary:active { background: #E9EBED; }
+.ai-routines-checks li li { padding: 4px 0 4px 16px; font-size: 15px; overflow-wrap: anywhere; }
+.ai-routines-background { margin-bottom: 12px; }
+.ai-routines-owners { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
+.ai-routines-owners small { margin-left: 6px; font-size: 14px; font-weight: 400; }
+.ai-routines-rows > li { border-bottom: 1px solid #D4D6DA; }
+.ai-routines-row > summary { display: block; min-height: 44px; padding: 8px 12px; cursor: pointer; overflow-wrap: anywhere; }
+.ai-routines-row > summary::-webkit-details-marker { display: none; }
+.ai-routines-row > summary strong { display: block; }
+.ai-routines-row[open] > summary { background: #F3F4F5; }
+.ai-routines-line { display: block; color: #595D64; font-size: 15px; }
+.ai-routines-line span + span::before { content: "・"; }
+#aiRoutinesView .ai-routines-row dl { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 6px 8px; padding: 8px 12px 12px; background: #F3F4F5; font-size: 15px; }
+.ai-routines-row dt { color: #595D64; }
+.ai-routines-row dd { overflow-wrap: anywhere; }
+.ai-routines-row a { display: inline-flex; align-items: center; min-height: 44px; margin: -10px 0; color: #C2410C; }
+.ai-routines-background > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.ai-routines-background > summary::after { content: "開く"; margin-left: auto; font-weight: 400; text-decoration: underline; }
+.ai-routines-background[open] > summary::after { content: "閉じる"; }
+#aiRoutinesView .ai-routines-none { padding: 12px 12px 4px; font-weight: 700; }
+#aiRoutinesView .ai-routines-note { padding: 0 12px 12px; }
+.ai-routines-foot { color: #595D64; font-size: 14px; }
+
+@media (min-width: 1100px) {
+  .app-shell:has(#aiRoutinesView.is-active) { max-width: 1280px; }
+  .ai-routines-body { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 0 32px; align-items: start; }
+  .ai-routines-side.is-searching { display: block; }
+  .ai-routines-row > summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 0 16px; align-items: baseline; }
+  .ai-routines-line { display: grid; grid-template-columns: 88px minmax(0, 1.1fr) minmax(0, 1fr); gap: 0 16px; }
+  .ai-routines-line span + span::before { content: none; }
+  .ai-routines-foot { grid-column: 2; }
+}
