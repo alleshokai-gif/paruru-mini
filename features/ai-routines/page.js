@@ -11,6 +11,8 @@
   const STOPPED = { paused: '停止中', unset: '未設定', retired: '終了' };
   const DAY = 86400000;
   const CONFIRM_DAYS = 35;
+  const CLIENTS = { muse: 'ぷるる側', chatgpt: 'ちぃ兄側', claude: '蔵人', kurando: '蔵人', codeo: 'コデオ' };
+  const REFUSED = ['FORBIDDEN', 'AUTHENTICATION_REQUIRED'];
 
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
   const text = value => typeof value === 'string';
@@ -21,8 +23,8 @@
     return object(row) && text(row.id) && text(row.title) && row.title.trim() !== ''
       && ['purpose', 'when', 'notify', 'runs_on'].every(key => text(row[key]))
       && FREQUENCIES.includes(row.frequency) && ['request', 'background'].includes(row.kind)
-      && (row.state === 'active' || Object.hasOwn(STOPPED, row.state))
-      && (row.time === null || /^([01]\d|2[0-3]):[0-5]\d$/.test(row.time))
+      && text(row.state) && (row.state === 'active' || Object.hasOwn(STOPPED, row.state))
+      && (row.time === null || text(row.time) && /^([01]\d|2[0-3]):[0-5]\d$/.test(row.time))
       && (row.source === null || text(row.source)) && time(row.confirmed_at)
       && text(row.confirmed_by) && typeof row.proxy === 'boolean';
   }
@@ -31,11 +33,12 @@
     const ok = object(value) && value.schema_version === 'kaz-ai-routines-v1' && time(value.fetched_at)
       && Array.isArray(value.owners) && value.owners.map(owner => owner?.owner).join() === OWNERS.join()
       && value.owners.every(owner => text(owner.label) && typeof owner.broken === 'boolean'
+        && (owner.updated_at === null || time(owner.updated_at))
         && (owner.declared === null || (Number.isSafeInteger(owner.declared) && owner.declared >= 0))
         && Array.isArray(owner.routines) && owner.routines.every(validRoutine))
       && (value.drift === null || (object(value.drift) && time(value.drift.checked_at)
         && texts(value.drift.unregistered) && texts(value.drift.unchecked)
-        && Array.isArray(value.drift.missing) && value.drift.missing.every(row => object(row) && text(row.title)
+        && Array.isArray(value.drift.missing) && value.drift.missing.every(row => object(row) && text(row.id) && text(row.title)
           && OWNERS.includes(row.owner))));
     if (!ok) throw Object.assign(new Error('ROUTINES_CONTRACT_INVALID'),
       { code: 'ROUTINES_CONTRACT_INVALID', transportClassification: 'parse' });
@@ -202,7 +205,7 @@
     fact('目的', row.purpose);
     fact('知らせる先', row.notify || '通知なし');
     fact('動く場所', row.runs_on);
-    fact('最終確認', stamp(row.confirmed_at, Date.now()).day + (row.proxy ? '（代理で登録）' : ''));
+    fact('最終確認', `${stamp(row.confirmed_at, Date.now()).day} ${CLIENTS[row.confirmed_by] || row.confirmed_by}${row.proxy ? '（代理）' : ''}`);
     const url = sourceUrl(row.source);
     if (url) {
       const link = put(fact('出どころ', ' '), 'a', 'GitHubで開く');
@@ -279,9 +282,10 @@
       if (current !== generation) return;
       data = value;
       failed = false;
-    } catch (_) {
+    } catch (error) {
       if (current !== generation) return;
       failed = true;
+      if (REFUSED.includes(error?.code)) data = null;
     }
     busy = false;
     render();
@@ -316,4 +320,5 @@
   refresh.addEventListener('click', () => { void load(); });
   retry.addEventListener('click', () => { void load(); });
   input.addEventListener('input', () => { if (data) renderResults(); });
+  root.setInterval(() => { if (data) renderStatus(); }, 60000);
 })(typeof globalThis !== 'undefined' ? globalThis : this, typeof document !== 'undefined' ? document : null);

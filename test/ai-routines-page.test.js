@@ -34,7 +34,9 @@ test('the contract is strict', () => {
   const bad = [value => { value.schema_version = 'x'; }, value => { value.owners.pop(); }, value => { value.owners.reverse(); },
     value => { value.fetched_at = null; }, value => { value.owners[2].routines[0].state = 'other'; },
     value => { value.owners[2].routines[0].frequency = 'yearly'; }, value => { value.owners[2].routines[0].time = '25:00'; },
-    value => { value.owners[2].routines[0].notify = null; }, value => { value.owners[0].declared = -1; }, value => { delete value.drift; }];
+    value => { value.owners[2].routines[0].notify = null; }, value => { value.owners[0].declared = -1; }, value => { delete value.drift; },
+    value => { value.owners[2].routines[0].state = ['retired']; }, value => { value.owners[2].routines[0].time = ['07:00']; },
+    value => { delete value.owners[2].updated_at; }];
   for (const change of bad) {
     const value = plain(good);
     change(value);
@@ -85,6 +87,59 @@ test('page is admin only in the menu, the view and the API, and never writes HTM
   assert.match(read('features/navigation/config.js'), /id: "ai-routines".*adminOnly: true/);
   assert.match(read('sw.js'), /features\/ai-routines\/page\.js[\s\S]*features\/ai-routines\/view\.css/);
   assert.doesNotMatch(read('features/ai-routines/page.js'), /innerHTML|insertAdjacentHTML|localStorage/);
+});
+
+function mounted(api) {
+  // Just enough DOM for the page's own state handling.
+  class Node {
+    constructor() { this.children = []; this.dataset = {}; this.listeners = {}; this.value = ''; this.textContent = ''; this.hidden = false; this.classes = new Set();
+      this.classList = { toggle: (name, on) => { on ? this.classes.add(name) : this.classes.delete(name); }, contains: name => this.classes.has(name) }; }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = nodes; }
+    setAttribute() {}
+    addEventListener(type, listener) { this.listeners[type] = listener; }
+    querySelector() { return null; }
+    get all() { return this.textContent + this.children.map(child => child.all).join('|'); }
+  }
+  const parts = {};
+  const listeners = {};
+  let tick;
+  let now = NOW;
+  class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } static now() { return now; } }
+  const view = { querySelector: selector => (parts[selector] ||= new Node()) };
+  const sandbox = { Intl, Date: Clock, setInterval: run => { tick = run; }, document: { getElementById: () => view, createElement: () => new Node(),
+    addEventListener: (type, listener) => { listeners[type] = listener; } } };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(read('features/ai-routines/page.js'), sandbox);
+  listeners['paruru:authenticated']({ detail: { context: { role: 'admin', memberUserId: 'sample' }, aiRoutinesApi: api } });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  return { part: name => parts[`[data-routines-${name}]`], listeners, advance(ms) { now += ms; tick(); },
+    async open() { listeners['paruru:ai-routines-opened'](); await settle(); } };
+}
+
+test('a failed refresh keeps the old list, a refusal removes it, and age shows without a reload', async () => {
+  let outcome = null;
+  const page = mounted(async () => { if (outcome) throw Object.assign(new Error('x'), { code: outcome }); return sample({ kurando: [row('a', '見本の仕事')] }); });
+  await page.open();
+  assert.match(page.part('list').all, /見本の仕事/);
+  assert.equal(page.part('status').textContent, '08:50 に取得');
+  page.advance(3600000);
+  assert.equal(page.part('status').textContent, '更新できていません。08:50 の内容です');
+  outcome = 'ROUTINES_UNAVAILABLE';
+  await page.open();
+  assert.match(page.part('list').all, /見本の仕事/);
+  outcome = 'FORBIDDEN';
+  await page.open();
+  assert.equal(page.part('list').all, '');
+  assert.equal(page.part('body').hidden, true);
+  assert.equal(page.part('retry').hidden, false);
+});
+
+test('leaving the administrator clears the list', async () => {
+  const page = mounted(async () => sample({ kurando: [row('a', '見本の仕事')] }));
+  await page.open();
+  page.listeners['paruru:membership-refreshed']({ detail: { context: { role: 'guardian' } } });
+  assert.equal(page.part('list').all, '');
 });
 
 test('the read goes to the v3 host with the strict validator', async () => {

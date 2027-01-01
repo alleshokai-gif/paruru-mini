@@ -63,7 +63,7 @@
 #aiRoutinesView .ai-routines-row dl { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 6px 8px; padding: 8px 12px 12px; background: #F3F4F5; font-size: 15px; }
 .ai-routines-row dt { color: #595D64; }
 .ai-routines-row dd { overflow-wrap: anywhere; }
-.ai-routines-row a { color: #C2410C; }
+.ai-routines-row a { display: inline-flex; align-items: center; min-height: 44px; margin: -10px 0; color: #C2410C; }
 .ai-routines-background > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 .ai-routines-background > summary::after { content: "開く"; margin-left: auto; font-weight: 400; text-decoration: underline; }
 .ai-routines-background[open] > summary::after { content: "閉じる"; }
