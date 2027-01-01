@@ -31,6 +31,7 @@ const context = {
   activeMembershipContext: { allowedViews: ['home', 'inbox', 'nurse-okan', 'popio-health'] },
   activeView: 'settings', views, navItems: bottom, viewNavigationItems: bottom.concat(drawer),
   showMessage() {}, setParuruState() {}, loadNotificationCandidates: async () => {}, loadInbox: async () => {},
+  refreshBuildVersion_() {},
   renderProfileForm() {}, renderHomeControlSettings: async () => {}, CustomEvent, document: { dispatchEvent() {}, querySelectorAll: selector => selector.includes('data-target-view') ? bottom.concat(drawer) : [settingsSection] }, Array, String,
 };
 vm.createContext(context);

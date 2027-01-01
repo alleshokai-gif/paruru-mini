@@ -5,6 +5,9 @@ const DEVICE_MEMBERSHIPS_HEADERS = ['deviceId', 'homeId', 'memberUserId', 'statu
 const HOME_MEMBER_ROLES = Object.freeze({ admin: true, guardian: true, self_record: true });
 const HOME_MEMBER_STATUS = Object.freeze({ active: true, disabled: true });
 const BASELINE_CAPABILITIES = Object.freeze(['home.read', 'calendar.family.read', 'calendar.family.create', 'calendar.family.edit_own', 'calendar.family.delete_own', 'memo.self.read', 'memo.self.create', 'memo.self.update', 'memo.self.delete', 'health.self.read', 'health.self.record', 'pet.health.read', 'pet.health.record', 'family.inbox.read', 'family.inbox.submit']);
+const YOUNGEST_SHARED_WRITE_CAPABILITIES = Object.freeze([
+  'calendar.family.create', 'calendar.family.edit_own', 'calendar.family.delete_own', 'pet.health.record', 'family.inbox.submit',
+]);
 const ROLE_CAPABILITIES = Object.freeze({
   admin: Object.freeze(['home.read', 'home.control', 'calendar.family.read', 'calendar.family.create', 'calendar.family.edit_own', 'calendar.family.delete_own', 'memo.self.read', 'memo.self.create', 'memo.self.update', 'memo.self.delete', 'health.self.read', 'health.self.record', 'health.supervision.read', 'health.supervision.record', 'pet.health.read', 'pet.health.record', 'family.inbox.read', 'family.inbox.submit', 'family.inbox.review']),
   guardian: Object.freeze(['home.read', 'calendar.family.read', 'calendar.family.create', 'calendar.family.edit_own', 'calendar.family.delete_own', 'memo.self.read', 'memo.self.create', 'memo.self.update', 'memo.self.delete', 'health.self.read', 'health.self.record', 'health.supervision.read', 'health.supervision.record', 'pet.health.read', 'pet.health.record', 'family.inbox.read', 'family.inbox.submit', 'family.inbox.review']),
@@ -179,14 +182,19 @@ function authorizeCapability_(actor, capability) {
 }
 
 function hasRoleCapability_(actor, capability) {
-  return Boolean(actor && actor.homeId && actor.memberUserId && isHomeMemberAccessRole_(actor.role) && getEffectiveMemberCapabilities_(actor.memberUserId, actor.role).indexOf(String(capability || '')) >= 0);
+  const name = String(capability || '');
+  return Boolean(actor && actor.homeId && actor.memberUserId && isHomeMemberAccessRole_(actor.role)
+    && getEffectiveMemberCapabilities_(actor.memberUserId, actor.role).indexOf(name) >= 0
+    && (!actor.featureAccess || isActorCapabilityFeatureAllowed_(actor, name)));
 }
 
 function getEffectiveMemberCapabilities_(memberUserId, role) {
   const normalizedRole = String(role || '');
-  if (!normalizedRole) return BASELINE_CAPABILITIES.slice();
-  const roleCapabilities = ROLE_CAPABILITIES[normalizedRole];
-  return roleCapabilities ? roleCapabilities.slice() : [];
+  const capabilities = normalizedRole ? ROLE_CAPABILITIES[normalizedRole] || [] : BASELINE_CAPABILITIES;
+  if (memberUserId === 'youngest_daughter' && normalizedRole !== 'admin' && normalizedRole !== 'guardian') {
+    return capabilities.filter(capability => !YOUNGEST_SHARED_WRITE_CAPABILITIES.includes(capability));
+  }
+  return capabilities.slice();
 }
 
 function getEffectiveMemberAllowedViews_(memberUserId, role) {
@@ -214,7 +222,9 @@ function resolveHomeAgentReadActor_(body) {
     memberUserId: actor.memberUserId,
     displayName: member.displayName,
     role: actor.role,
-    capabilities: getEffectiveMemberCapabilities_(actor.memberUserId, actor.role),
+    capabilities: actor.capabilities,
+    allowedViews: actor.allowedViews,
+    featureAccess: actor.featureAccess,
     authBindingKey: actor.authBindingKey,
   };
 }
@@ -229,7 +239,9 @@ function resolveHomeAgentControlActor_(body) {
     memberUserId: actor.memberUserId,
     displayName: member.displayName,
     role: actor.role,
-    capabilities: getEffectiveMemberCapabilities_(actor.memberUserId, actor.role),
+    capabilities: actor.capabilities,
+    allowedViews: actor.allowedViews,
+    featureAccess: actor.featureAccess,
     authBindingKey: actor.authBindingKey,
   };
 }

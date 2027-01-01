@@ -1,14 +1,15 @@
 <!doctype html>
 <!-- Issue #240 mobile UI harness. Fixture-only (全件架空). Open via a local static server from the repository root:
-     http://localhost:<port>/harness/ui240/index.html?scenario=normal#kaz-os/today -->
+     http://localhost:<port>/harness/ui240/index.html?scenario=normal#kaz-os/today
+     Add &shell=app to use the production shell; #location-history shows the visit-history fixture. -->
 <html lang="ja">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Kaz OS UI #240 harness (fixture)</title>
-  <link rel="stylesheet" href="../../features/kaz-os/personal.css">
-  <link rel="stylesheet" href="../../features/kaz-os/progress.css">
-  <style>
+  <link rel="stylesheet" href="../../features/kaz-os/personal.css" data-mock-shell>
+  <link rel="stylesheet" href="../../features/kaz-os/progress.css" data-mock-shell>
+  <style data-mock-shell>
     /* Minimal stand-in for the app shell (not under test). */
     html,body{margin:0;padding:0}
     body{font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:#263e35;background:#fbfcfb;font-size:16px}
@@ -71,9 +72,55 @@
   <script src="../../features/kaz-os/v3-component-data.js"></script>
   <script src="../../features/kaz-os/autonomous-work.js"></script>
   <script src="../../features/kaz-os/overview.js"></script>
-  <script src="../../features/kaz-os/navigation.js"></script>
   <script src="../../features/kaz-os/progress.js"></script>
   <script src="fixtures.js"></script>
-  <script src="harness.js"></script>
+  <script>
+    async function startHarness() {
+      const params = new URLSearchParams(location.search);
+      const appShell = params.get('shell') === 'app' && params.get('view') !== 'progress';
+      if (appShell) {
+        // Import only styles and shell markup. The app's scripts and live services never start.
+        const appUrl = new URL('../../index.html', location.href);
+        const response = await fetch(appUrl);
+        if (!response.ok) throw new Error('Could not load the app shell');
+        const app = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const styles = [...app.querySelectorAll('link[rel=stylesheet]')].map(link => {
+          link.href = new URL(link.getAttribute('href'), appUrl);
+          return link;
+        });
+        const topbar = app.querySelector('header.app-topbar');
+        for (const img of topbar.querySelectorAll('img[src]')) {
+          img.src = new URL(img.getAttribute('src'), appUrl);
+        }
+        topbar.querySelector('#notificationsShortcut').hidden = false;
+        const shell = app.querySelector('main.app-shell');
+        const kaz = shell.querySelector('#kazOsView');
+        const history = shell.querySelector('#locationHistory');
+        shell.replaceChildren(kaz, history);
+        const active = location.hash === '#location-history' ? history : kaz;
+        active.hidden = false;
+        active.classList.add('is-active');
+        const nav = app.querySelector('nav.bottom-nav');
+        nav.querySelector('.is-active')?.classList.remove('is-active');
+        document.querySelectorAll('[data-mock-shell]').forEach(node => node.remove());
+        document.head.append(...styles);
+        document.body.classList.add('is-authenticated');
+        document.querySelector('.harness-bar').hidden = true;
+        document.getElementById('harnessResult').hidden = true;
+        document.getElementById('kazOsView').replaceWith(topbar, shell);
+        document.getElementById('harnessBottomNav').replaceWith(nav);
+      }
+      for (const src of ['../../features/kaz-os/navigation.js', 'harness.js']) {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = src;
+          script.onload = resolve;
+          script.onerror = reject;
+          document.body.append(script);
+        });
+      }
+    }
+    startHarness();
+  </script>
 </body>
 </html>

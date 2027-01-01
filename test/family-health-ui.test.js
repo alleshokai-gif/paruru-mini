@@ -59,7 +59,7 @@ test('malformed payloads fail closed', () => {
 test('page is wired as an ordinary family page and never persists or injects health data', () => {
   const app = read('app.js'), page = read('features/family-health/page.js'), sw = read('sw.js'), nav = read('features/navigation/config.js');
   assert.match(read('index.html'), /id="familyHealthView"[^>]+data-view="family-health"/);
-  assert.match(nav, /id: "family-health"[^\n]+home: true, menu: true/); assert.doesNotMatch(nav, /id: "family-health"[^\n]+adminOnly/);
+  assert.match(nav, /id: "family-health"[^\n]+pinnable: true[^\n]+menu: true/); assert.doesNotMatch(nav, /id: "family-health"[^\n]+adminOnly/);
   assert.match(app, /familyHealthApi: callAuthenticatedFamilyHealth_/);
   assert.match(sw, /versioned\("features\/family-health\/page\.js"\)/);
   assert.doesNotMatch(page, /innerHTML|localStorage|sessionStorage|indexedDB|caches\.|console\./);

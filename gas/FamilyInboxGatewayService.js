@@ -37,6 +37,7 @@ function familyInboxGateway_(body) {
     const capability = FAMILY_INBOX_GATEWAY_CAPABILITIES[operation];
     if (!capability) throw familyInboxGatewayError_('FORBIDDEN');
     const actor = resolveFirebaseAuthenticatedActor_(input);
+    if (actor.featureAccess && !isActorFeatureAllowed_(actor, 'family-documents')) throw familyInboxGatewayError_('FORBIDDEN');
     authorizeCapability_(actor, capability);
     if (operation === 'familyInbox.listSubjects') {
       if (!familyInboxGatewayPlainObject_(input) || Object.keys(input).some(function(key) { return ['action', 'auth'].indexOf(key) < 0; })) throw familyInboxGatewayError_('INVALID_INPUT');

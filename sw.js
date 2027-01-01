@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20261226-gardener-cards-v1");
+importScripts("./build.js?v=v20270102-gardener-cards-v31");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
@@ -18,13 +18,21 @@ const APP_SHELL_RUNTIME_ASSETS = [
   versioned("features/match-videos/view.css"),
   versioned("features/study/page.js"),
   versioned("features/study/view.css"),
+  versioned("features/study-reward/page.js"),
+  versioned("features/study-reward/admin.js"),
+  versioned("features/study-reward/view.css"),
   versioned("features/family-health/page.js"),
   versioned("features/family-health/view.css"),
+  versioned("features/family-works/page.js"),
+  versioned("features/family-works/view.css"),
+  versioned("features/finance/page.js"),
+  versioned("features/finance/view.css"),
   versioned("features/daily-study/page.js"),
   versioned("features/daily-study/view.css"),
-  versioned("features/daily-study/guardians.js"),
   versioned("features/daily-study/game.js"),
   versioned("features/daily-study/game.css"),
+  versioned("features/daily-study/photo.js"),
+  versioned("features/daily-study/photo.css"),
   versioned("features/family-schedules/page.js"),
   versioned("features/family-schedules/view.css"),
   versioned("features/shopping/supermarket-poc.js"),
@@ -32,7 +40,13 @@ const APP_SHELL_RUNTIME_ASSETS = [
   versioned("features/shopping/view.css"),
   versioned("features/auth/firebase-auth.js"),
   versioned("features/auth/firebase-auth-runtime.js"),
+  versioned("features/member-access/session.js"),
+  versioned("features/member-access/page.js"),
+  versioned("features/member-access/view.css"),
+  versioned("features/ai-routines/page.js"),
+  versioned("features/ai-routines/view.css"),
   versioned("features/navigation/config.js"),
+  versioned("features/navigation/home-pins.js"),
   versioned("features/notifications/config.js"),
   versioned("features/notifications/page.js"),
   versioned("features/notifications/view.css"),
@@ -324,7 +338,9 @@ function isCacheableSameOrigin(request) {
 
 function shouldIgnoreSearch(request) {
   const url = new URL(request.url);
-  return isAppShellRequest(request) && url.origin === self.location.origin;
+  // Never satisfy a versioned script/style from a different release.
+  // Navigation fallback is intentionally separate and retains offline support.
+  return isAppShellRequest(request) && url.origin === self.location.origin && !url.searchParams.has("v");
 }
 
 

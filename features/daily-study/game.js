@@ -1,5 +1,25 @@
 (function (root) {
   'use strict';
+  // 絵はこのフォルダの art/ に WebP で置き、拡張子なしのファイル名を指定する。
+  // figure は透明・余白なしで足元を画像下端へ（高さ900px目安）、figureSize は実寸 [幅, 高さ]。
+  // room は文字なしの背景（941×1672px）、floorY は画像上端から足元までの割合（0より大きく1未満）。
+  // icon は112×112px。figure / room / icon が null なら光る魔法陣 / 暗い塔 / 科目の頭文字を表示する。
+  // キーは正式な科目名、id は守護者の識別子、name は名札（空白で改行）、short は短縮科目名、accent は強調色。
+  root.PALURUStudyGuardians = Object.freeze({
+    化学: { id: 'chemistry', name: 'フラスコスライム', short: '化学', figure: 'flask-slime', figureSize: [887, 900], room: 'alchemy-workshop', floorY: .68, icon: 'flask-slime-icon', accent: '#a6ebd7' },
+    科学: { id: 'science', name: 'ギアゴーレム', short: '科学', figure: 'gear-golem', figureSize: [845, 900], room: 'gear-chamber', floorY: .62, icon: 'gear-golem-icon', accent: '#ffd194' },
+    公共: { id: 'civics', name: '天秤のグリフォン', short: '公共', figure: 'scale-griffin', figureSize: [895, 900], room: 'justice-hall', floorY: .625, icon: 'scale-griffin-icon', accent: '#e6caff' },
+    '論理・表現I': { id: 'logic-expression', name: '言葉の番鳥 ロゴスオウル', short: '論表', figure: 'logos-owl', figureSize: [753, 900], room: 'magic-library', floorY: .655, icon: 'logos-owl-icon', accent: '#8FB8FF' },
+    数学I: { id: 'math1', name: '三角の番人 トライゴン', short: '数I', figure: 'trigon', figureSize: [881, 900], room: 'star-observatory', floorY: .63, icon: 'trigon-icon', accent: '#7FE0D0' },
+    数学A: { id: 'math-a', name: '賽の道化 ダイスジョーカー', short: '数A', figure: 'dice-joker', figureSize: [790, 900], room: 'dice-hall', floorY: .655, icon: 'dice-joker-icon', accent: '#FF9FC0' },
+    言語文化: { id: 'classics', name: '墨の妖狐 スミギツネ', short: '言文', figure: 'sumi-fox', figureSize: [900, 864], room: 'moonlit-study', floorY: .645, icon: 'sumi-fox-icon', accent: '#E0B0FF' },
+    現代の国語: { id: 'japanese', name: '本の怪 ブックミミック', short: '現国', figure: 'book-mimic', figureSize: [879, 900], room: 'book-maze', floorY: .64, icon: 'book-mimic-icon', accent: '#FFB98A' },
+    英語コミュニケーションI: { id: 'english', name: '文の飛竜 レタードレイク', short: '英コミュ', figure: 'letter-drake', figureSize: [900, 821], room: 'harbor-tower', floorY: .61, icon: 'letter-drake-icon', accent: '#8AD8FF' },
+    英検: { id: 'eiken', name: '語彙の獅子 レキシオン', short: '英検', figure: 'lexion-lion', figureSize: [881, 900], room: 'eiken-trial-hall', floorY: .565, icon: 'lexion-lion-icon', accent: '#F2C063' },
+    歴史総合: { id: 'history', name: '時の騎士 クロノナイト', short: '歴史', figure: 'chrono-knight', figureSize: [640, 900], room: 'clockwork-ruins', floorY: .65, icon: 'chrono-knight-icon', accent: '#E8CC80' },
+    保健: { id: 'health', name: '薬草の鹿 ハーブディア', short: '保健', figure: 'herb-deer', figureSize: [748, 900], room: 'herbal-greenhouse', floorY: .63, icon: 'herb-deer-icon', accent: '#A8E08A' },
+    情報I: { id: 'informatics', name: '水晶の蜘蛛 バグスパイダー', short: '情報', figure: 'bug-spider', figureSize: [900, 835], room: 'crystal-circuit-cave', floorY: .65, icon: 'bug-spider-icon', accent: '#9CC8FF' },
+  });
   const limits = Object.freeze({ term: 30, formula: 60, order: 60, number: null, choice: 60 });
   const floor = badges => (badges?.badges || []).reduce((sum, badge) => {
     if (badge.kind === 'unit') {
@@ -25,13 +45,15 @@
   }
 
   const {
-    make, action, messageFor, denied, invalidResponse, displayError, retryMessage, answerError, hints, clock, money, goHome, validInstant,
+    make, action, messageFor, denied, invalidResponse, displayError, reloadStudyPage, retryMessage, answerError, hints, clock, money, yenWithBonus, photoFolderLink, goHome, validInstant,
   } = root.PALURUDailyStudy;
   const roomSize = [941, 1672];
   const tower = ['tower-night', ...roomSize];
-  const scenes = root.PALURUStudyGuardians;
-  const sceneFor = q => Object.hasOwn(scenes, q.subject) ? scenes[q.subject]
-    : { name: `${q.subject}の守護者`, floorY: .76, accent: '#d9d9ed' };
+  function sceneFor(q) {
+    const scenes = root.PALURUStudyGuardians;
+    return scenes && Object.hasOwn(scenes, q.subject) ? scenes[q.subject]
+      : { name: `${q.subject}の守護者`, floorY: .76, accent: '#d9d9ed' };
+  }
   const groups = { streak: '連続', solved: '正解', cured: 'リベンジ', unit: '単元制覇' };
   const kinds = { term: '用語', formula: '化学式', order: '並べ替え', choice: '4択' };
   const kindTime = q => `${kinds[q.kind]}は${limits[q.kind]}秒。`;
@@ -99,6 +121,9 @@
   const shortState = { 挑戦できる: '挑戦', 撃破: '撃破', 逃げられた: '逃亡', 指摘済み: '確認中' };
   const openRequest = badges => badges?.requests.find(r => r.state === 'open');
   const redeemGuide = '集めた紋章、交換する？';
+  const minuteMs = 60000;
+  const goodFeverBonus = 10;
+  const activeFever = (fever, now) => fever?.state === 'active' && now < Date.parse(fever.ends_at);
   function guideLine(badges, day) {
     if (openRequest(badges)) return '申請、届いてるよ。のんびり待っててね。';
     if (badges?.badges.some(b => b.day === day)) return 'おつかれさま。よう頑張ったね';
@@ -125,6 +150,8 @@
   let reward = null, climbedToday = 0, pendingConfirmation = null, badgeGuide = '';
   let busy = false, generation = 0, dayAlarm = null;
   let refreshWindow = null, refreshWait = null, resumeCheck = false;
+  let uploadOpened = false, feverRecheck = false, expiredFever = '';
+  let awaitingFeverConfirmation = false;
   let keepJudgement = false, selectEveningOnHome = false;
   let roundAlarm = null, running = null, timerView = null, notice, feedback;
 
@@ -182,7 +209,13 @@
     pendingConfirmation = null;
     if (dialog.open) dialog.close();
     dialog.replaceChildren();
+    clearFeverRoom();
+    photo?.reset();
     currentScreen = '';
+  }
+
+  function clearFeverRoom() {
+    uploadOpened = feverRecheck = awaitingFeverConfirmation = false;
   }
 
   function close() {
@@ -214,12 +247,14 @@
     data = null;
     notice = feedback = null;
     busy = false;
+    expiredFever = '';
     clearDay();
   }
 
   function show(screen, title, build, back = null) {
     pauseClock();
     if (!dialog.open) return;
+    if (currentScreen === 'badges' && screen !== 'badges') clearFeverRoom();
     currentScreen = screen;
     pendingConfirmation = null;
     dialog.dataset.screen = screen;
@@ -234,7 +269,7 @@
     quit.setAttribute('aria-label', 'とじる');
     header.append(back ? button('もどる', back) : make('span'), heading, quit);
     const body = make('div', 'dsg-screen');
-    if (data?.trial) body.append(note('管理者の試し解きです。本人の記録には入りません。'));
+    if (data?.trial && screen !== 'photo') body.append(note('管理者の試し解きです。本人の記録には入りません。'));
     if (notice) {
       const banner = note(notice);
       banner.setAttribute('role', 'status');
@@ -245,7 +280,7 @@
     feedback.setAttribute('role', 'alert');
     shell.append(header, body);
     build(body);
-    body.append(feedback);
+    (body.querySelector('.dsg-fever-guide') || body).append(feedback);
     dialog.replaceChildren(shell);
     (body.querySelector('.dsg-verdict-banner') || heading).focus({ preventScroll: true });
     resumeClock();
@@ -299,12 +334,21 @@
     return true;
   }
 
+  function pendingFeverRefresh(now) {
+    if (pendingConfirmation || !['home', 'badges'].includes(currentScreen)) return '';
+    const fever = data?.badges?.fever;
+    if (fever?.state === 'active' && !activeFever(fever, now) && fever.started_at !== expiredFever) return fever.started_at;
+    return feverRecheck ? 'upload' : '';
+  }
+
   function watchDay(learnerAction = false) {
     clearTimeout(dayAlarm);
-    if (!dialog.open || document.hidden || busy) return;
+    // Photos being submitted are never replaced by a new quest; the tower catches up on return.
+    if (!dialog.open || document.hidden || busy || currentScreen === 'photo') return;
     const now = Date.now();
     const point = refreshPoint(refreshWindow, now);
-    if (!point) return;
+    const fever = data?.badges?.fever;
+    const feverAt = updateFeverClock(fever, now);
     let midnight = Infinity;
     const nextQuest = dialog.querySelector('.dsg-next-quest');
     if (nextQuest) {
@@ -312,8 +356,8 @@
       nextQuest.textContent = `次のクエストは ${nextQuestTime(at, now)}`;
       if (at && jstDay(Date.parse(at)) > jstDay(now)) midnight = Date.parse(`${jstDay(now)}T00:00:00+09:00`) + dayMs;
     }
-    let alarmAt = point.at;
-    if (point.due || (point.announced && resumeCheck)) {
+    let alarmAt = point?.at ?? Infinity;
+    if (point && (point.due || (point.announced && resumeCheck))) {
       if (!learnerAction && currentScreen === 'judgement' && point.kind !== 'session') {
         if (point.kind === 'morning') dayAlarm = setTimeout(watchDay, refreshWindow.day.at - now);
         return;
@@ -327,7 +371,8 @@
       // Revisit the decision at closing time even if evening is deferred or a fetch failed.
       if (point.kind === 'session') alarmAt = alarmAt > now ? Math.min(alarmAt, refreshWindow.day.at) : refreshWindow.day.at;
     }
-    alarmAt = Math.min(alarmAt, midnight);
+    if (pendingFeverRefresh(now)) return refreshToday({ kind: 'fever' });
+    alarmAt = Math.min(alarmAt, midnight, feverAt);
     if (Number.isFinite(alarmAt)) dayAlarm = setTimeout(watchDay, Math.min(alarmAt - now, dayMs));
   }
 
@@ -388,10 +433,11 @@
     }
   }
 
-  function applyToday(next, requestedAt, point, banner) {
+  function applyToday(next, requestedAt, point, banner, submissionRecheck) {
     const previous = data, previousWindow = refreshWindow, previousWait = refreshWait;
     const changedDay = previous?.day !== next.day;
     const pendingAnswer = currentScreen === 'quest' && rounds.get(slot)?.retry;
+    const previousFever = previous?.badges?.fever;
     const oldFloor = floor(previous?.badges).now;
     const owned = new Set(badgeList().filter(b => b.day).map(b => b.id));
     accept(next);
@@ -399,7 +445,7 @@
     resumeCheck = false;
     refreshWait = null;
     feedback.textContent = '';
-    if (changedDay && point) {
+    if (changedDay && point && previous) {
       notice = previous.schedule
         ? `新しい日のクエストに変わりました。${jstTime(previous.schedule.closes_at)}に前の日は終了しました。`
         : next.schedule ? `新しい日のクエストに変わりました。${jstTime(scheduleSession('am').at)}から始まりました。`
@@ -419,9 +465,19 @@
     }
 
     if (pendingAnswer && questionAt()?.result) {
-      showSavedAnswer(questionAt(), pendingAnswer.expired, oldFloor, owned);
+      showSavedAnswer(questionAt(), pendingAnswer.expired, oldFloor, owned, previousFever);
     } else if (currentScreen === 'home' && point?.kind === 'session' && !stillWaiting) {
       home();
+    } else if (currentScreen === 'badges' && !pendingConfirmation && (previousFever || data.badges?.fever)) {
+      if (submissionRecheck) {
+        const fever = data.badges?.fever;
+        const started = fever?.state === 'active' && fever.started_at !== previousFever?.started_at;
+        const queued = fever?.queued && !previousFever?.queued;
+        awaitingFeverConfirmation = Boolean(fever?.checked && fever.week_left > 0 && !started && !queued);
+      }
+      badgesRoom();
+    } else if (currentScreen === 'home' && (previousFever || data.badges?.fever)) {
+      paintCrest(dialog.querySelector('.dsg-fever-crest'));
     }
   }
 
@@ -439,8 +495,12 @@
   }
 
   function showTodayError(error, retry) {
-    const title = error?.code === 'DAILY_STUDY_DISPLAY' ? '塔を表示できません' : '塔につながりません';
-    show('error', title, body => towerScreen(body, text(messageFor(error)), button('もう一度', retry, true)));
+    if (error?.code === 'DAILY_STUDY_DISPLAY') {
+      refreshWindow = refreshWait = null;
+      show('error', '塔を表示できません', body => towerScreen(body, text(messageFor(error)), button('画面を読み直す', reloadStudyPage, true)));
+    } else {
+      show('error', '塔につながりません', body => towerScreen(body, text(messageFor(error)), button('もう一度', retry, true)));
+    }
   }
 
   async function refreshToday(point = null, banner = '') {
@@ -448,6 +508,12 @@
     const current = generation, requestedAt = Date.now();
     const morningProbe = point?.kind === 'morning';
     const foreground = !point || (point.kind === 'day' && !point.announced && !data.schedule);
+    const feverCheck = pendingFeverRefresh(requestedAt);
+    const submissionRecheck = feverCheck && feverRecheck && currentScreen === 'badges';
+    if (feverCheck) {
+      feverRecheck = false;
+      if (feverCheck !== 'upload') expiredFever = feverCheck;
+    }
     if (morningProbe) {
       // The optional legacy probe runs once. The 20:00 cutoff still applies.
       refreshWindow.earlier = null;
@@ -460,21 +526,26 @@
     try {
       const next = await root.PALURUDailyStudy.request({ action: 'today' });
       if (current !== generation || !next || !dialog.open) return;
-      if (morningProbe && next.day === data.day && !announcedQuestTime(next)) return;
+      if (morningProbe && !feverCheck && next.day === data.day && !announcedQuestTime(next)) return;
       try {
-        applyToday(next, requestedAt, point, banner);
+        applyToday(next, requestedAt, point, banner, submissionRecheck);
       } catch (cause) {
         throw displayError(cause);
       }
     } catch (error) {
       if (current !== generation || !dialog.open) return;
+      if (submissionRecheck) {
+        awaitingFeverConfirmation = false;
+        dialog.querySelector('.dsg-fever-confirmation-wait')?.remove();
+      }
       const failedDisplay = error?.code === 'DAILY_STUDY_DISPLAY';
       if (morningProbe && !failedDisplay) return;
       if (point?.announced && !failedDisplay) deferRefresh(point, refreshWait, error);
-      else if (point) refreshWait = { kind: point.kind, at: Infinity, error };
+      else if (point && point.kind !== 'fever') refreshWait = { kind: point.kind, at: Infinity, error };
       if (denied(error)) showDenied(error);
-      else if (failedDisplay) showTodayError(error, () => void refreshToday(null, banner));
+      else if (failedDisplay) showTodayError(error);
       else if (foreground) showTodayError(error, () => void refreshToday(point && (currentRefresh() || point), banner));
+      else if (point.kind === 'fever') feedback.textContent = messageFor(error);
       else showRefreshError(error, point);
     } finally {
       if (current === generation) { setBusy(false); watchDay(); resumeClock(); }
@@ -522,6 +593,10 @@
       pauseClock();
       clearTimeout(dayAlarm);
     } else {
+      if (uploadOpened) {
+        uploadOpened = false;
+        feverRecheck = true;
+      }
       const point = currentRefresh();
       // The local clock can still be before next_at when the server has already released it.
       if (dialog.open && (point?.due || point?.announced) && !keepJudgement) resumeCheck = true;
@@ -670,8 +745,12 @@
         actions.append(button('結果を見る', results, !otherOpen), button('復習の間', startReview));
       }
       const crest = button('紋章', badgesRoom);
-      if (data.schedule) crest.classList.add('dsg-full-row');
-      actions.append(crest, ...(data.schedule ? [] : [chatLink()]));
+      crest.classList.add('dsg-fever-crest');
+      paintCrest(crest);
+      const chat = data.schedule ? null : chatLink();
+      if (photo && chat) chat.classList.add('dsg-full-row');
+      if (!photo && !chat) crest.classList.add('dsg-full-row');
+      actions.append(crest, ...(photo ? [photo.entry()] : []), ...(chat ? [chat] : []));
       dock.append(actions);
       body.append(dock);
     });
@@ -771,7 +850,7 @@
       if (q.kind === 'number') input.inputMode = 'decimal';
       if (q.kind === 'formula') input.lang = 'en';
       input.addEventListener('input', () => { if (!round.retry) round.draft = input.value; });
-      form.append(label, row(input, ...(q.unit_label ? [make('span', '', q.unit_label)] : [])), hint);
+      form.append(label, row(input, ...(q.unit_label ? [make('span', 'dsg-unit', q.unit_label)] : [])), hint);
     }
     const error = text(round.error, 'dsg-error');
     error.id = 'dsg-answer-error';
@@ -862,12 +941,16 @@
     return report;
   }
 
-  function showSavedAnswer(updated, expired, oldFloor, owned) {
+  function showSavedAnswer(updated, expired, oldFloor, owned, previousFever) {
     if (expired) timedOutSlots.add(updated.slot);
     const point = currentRefresh();
     keepJudgement = Boolean(point?.due && point.kind !== 'session');
     const rise = isHit(updated) && floor(data.badges).now > oldFloor ? 1 : 0;
-    reward = { rise, badges: earnedToday().filter(b => !owned.has(b.id)) };
+    const fever = data.badges?.fever;
+    const grew = isHit(updated) && previousFever?.state === 'active' && fever?.state === 'active'
+      && previousFever.started_at === fever.started_at && fever.bonus > previousFever.bonus
+      && [5, 10].some(step => previousFever.correct < step && fever.correct >= step);
+    reward = { rise, badges: earnedToday().filter(b => !owned.has(b.id)), fever: grew ? data.badges.bonus : null };
     rounds.delete(updated.slot);
     judgement();
   }
@@ -876,6 +959,7 @@
     if (busy || checkBeforePlay()) return;
     const current = generation, oldFloor = floor(data.badges).now, requestedAt = Date.now();
     const owned = new Set(badgeList().filter(b => b.day).map(b => b.id));
+    const previousFever = data.badges?.fever;
     const before = currentScreen;
     pauseClock();
     setBusy(true);
@@ -896,7 +980,7 @@
           if (announcedQuestTime(next) || refreshWindow?.day.announced) refreshWindow = todayWindow(next, requestedAt);
           accept(next);
           reward = null;
-          if (payload.action === 'answer') showSavedAnswer(updated, expired, oldFloor, owned);
+          if (payload.action === 'answer') showSavedAnswer(updated, expired, oldFloor, owned, previousFever);
           else if (payload.slot !== undefined) {
             rounds.delete(payload.slot);
             judgement();
@@ -909,7 +993,7 @@
       if (current !== generation) return;
       if (['STUDY_DAY_CHANGED', 'STUDY_BADGES_CHANGED'].includes(error?.code)) changed = error.code;
       else if (denied(error)) showDenied(error);
-      else if (error?.code === 'DAILY_STUDY_DISPLAY' && dialog.open) showTodayError(error, () => void refreshToday());
+      else if (error?.code === 'DAILY_STUDY_DISPLAY' && dialog.open) showTodayError(error);
       else if (before === 'quest' && dialog.open) {
         const round = roundFor(questionAt());
         round.failed = true;
@@ -959,6 +1043,12 @@
       details.setAttribute('role', 'region');
       details.setAttribute('aria-label', '対戦の詳細');
       if (result) {
+        if (reward && reward.fever !== null) {
+          const growth = section('dsg-palulu-guide dsg-fever-growth', palulu(),
+            text(`ボーナスが +${reward.fever}円に育ったよ！`, 'dsg-palulu-balloon'));
+          growth.setAttribute('role', 'status');
+          details.append(growth);
+        }
         if (reward?.rise) details.append(text(`+${reward.rise}階`, 'dsg-emphasis'));
         if (!result.correct) details.append(note('あとで再戦できるよ'));
         if (result.note && result.given && result.note !== '時間切れ') details.append(note(result.note));
@@ -1085,23 +1175,128 @@
     return entry;
   }
 
+  const palulu = () => picture('palulu', 391, 560, 'dsg-palulu-figure');
+
+  function paintCrest(crest) {
+    if (!crest) return;
+    const tag = crest.querySelector('.dsg-fever-tag');
+    if (activeFever(data.badges?.fever, Date.now())) {
+      if (!tag) crest.append(make('span', 'dsg-fever-tag', 'フィーバー'));
+      crest.setAttribute('aria-label', '紋章・フィーバー');
+    } else if (tag) {
+      tag.remove();
+      crest.setAttribute('aria-label', '紋章');
+    }
+  }
+
+  function feverTime(ends, now) {
+    const minutes = Math.ceil((ends - now) / minuteMs);
+    const hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
+    return days ? `あと${days}日${hours % 24}時間`
+      : hours ? `あと${hours}時間${minutes % 60}分` : `あと${minutes}分`;
+  }
+
+  function updateFeverClock(fever, now) {
+    if (fever?.state !== 'active') return Infinity;
+    const remaining = Date.parse(fever.ends_at) - now;
+    const timer = dialog.querySelector('.dsg-fever-time');
+    if (remaining > 0) {
+      if (!timer) return Date.parse(fever.ends_at);
+      timer.textContent = feverTime(Date.parse(fever.ends_at), now);
+      return now + (remaining % minuteMs || minuteMs);
+    }
+    if (timer && !pendingConfirmation) dialog.querySelector('.dsg-fever-copy').replaceChildren(...feverCopy(data.badges, now));
+    if (currentScreen === 'home') paintCrest(dialog.querySelector('.dsg-fever-crest'));
+    return Infinity;
+  }
+
+  function feverLine(...parts) {
+    const line = text('');
+    line.append(...parts.map(part => make('span', 'dsg-fever-phrase', part)));
+    return line;
+  }
+
+  function feverCopy(badges, now) {
+    const fever = badges.fever, active = activeFever(fever, now);
+    const balloon = text(active ? 'いまフィーバー中やで！' : badgeGuide, 'dsg-palulu-balloon');
+    const lines = section('dsg-fever-lines');
+    if (active) {
+      const time = make('time', 'dsg-fever-time dsg-fever-nowrap', feverTime(Date.parse(fever.ends_at), now));
+      time.dateTime = fever.ends_at;
+      lines.append(section('dsg-fever-fact', make('span', '', '残り時間'), time));
+      if (badges.bonus === 0) lines.append(text('ここまでの分は渡したよ'));
+      else lines.append(section('dsg-fever-fact', make('span', '', '次の交換に'), make('strong', 'dsg-fever-nowrap', `+${badges.bonus}円`)));
+      if (fever.next) {
+        const left = `あと${fever.next.correct - fever.correct}問`;
+        const nextEarned = fever.next.bonus + (fever.good ? goodFeverBonus : 0);
+        const nextExchangeBonus = badges.bonus + (nextEarned - fever.bonus);
+        const step = text('');
+        step.append(make('span', 'dsg-fever-nowrap', left), make('span', 'dsg-fever-nowrap', '正解で'),
+          make('strong', 'dsg-fever-nowrap', `+${nextExchangeBonus}円`));
+        lines.append(step, bar(`次のボーナスまで：${left}`, fever.next.correct, fever.correct));
+      } else lines.append(text('ボーナスは最高まで育ったよ'));
+      if (fever.good) lines.append(text(`いい点のごほうび +${goodFeverBonus}円も入ってるよ`));
+      if (fever.queued) lines.append(text('次のフィーバーも1回とってあるよ'));
+    } else {
+      lines.append(fever.week_left === 0 ? feverLine('今週のフィーバーはおしまい。', 'また来週な')
+        : feverLine('小テストの写真を出すと', 'フィーバーになるよ'));
+      if (badges.bonus > 0) {
+        const pending = text('');
+        const amount = make('span', 'dsg-fever-phrase', '前のフィーバーの ');
+        amount.append(make('strong', 'dsg-fever-nowrap', `+${badges.bonus}円`), make('span', '', '、'));
+        pending.append(amount, make('span', 'dsg-fever-phrase', '次の交換で渡すね'));
+        lines.append(pending);
+      }
+    }
+    if (badges.bonus > 0 && !badges.ready && active) lines.append(text('紋章が集まったら、いっしょに渡すね'));
+    if (!fever.checked) lines.append(feverLine('写真の確認がうまくいかんかった。', 'あとでもう一回見てみるね'));
+    else if (awaitingFeverConfirmation && fever.week_left > 0) {
+      const wait = feverLine('ありがとう。', active ? '確認できたら順番に入れるね' : '確認できたら始まるよ');
+      wait.classList.add('dsg-fever-confirmation-wait');
+      lines.append(wait);
+    }
+    return [balloon, lines];
+  }
+
+  function feverGuide(badges, pending) {
+    const fever = badges.fever;
+    const main = !(badges.ready && !pending);
+    const upload = photoFolderLink('小テストを出す', main ? 'dsg-button dsg-primary' : 'dsg-button', fever.upload_url);
+    upload.addEventListener('click', () => { uploadOpened = true; });
+    const check = button('出したよ', () => {
+      uploadOpened = false;
+      feverRecheck = true;
+      watchDay();
+    });
+    const rules = make('details', 'dsg-fever-rules');
+    rules.append(make('summary', '', 'フィーバーのきまり'),
+      feverLine('確認は朝と夕方の1日2回。', '出した時からの正解も数えるよ。'),
+      feverLine('写真を出すと +10円。', '5問正解で +20円、', '10問で +40円。'),
+      feverLine(`いい点ならさらに +${goodFeverBonus}円で、`, '最高 +50円やで。'),
+      feverLine('出した次の日の終わり（朝7時）まで。', '週に2回までで、', '重なった分は順番に始まるよ。'));
+    return section('dsg-palulu-guide dsg-fever-guide', palulu(),
+      section('dsg-fever-copy', ...feverCopy(badges, Date.now())), section('dsg-fever-actions', upload, check), rules);
+  }
+
   function badgesRoom() {
     show('badges', '紋章の間', body => {
       const badges = data.badges, next = nextBadge(badges);
       const balloon = text(badgeGuide, 'dsg-palulu-balloon');
-      body.append(section('dsg-palulu-guide', picture('palulu', 391, 560, 'dsg-palulu-figure'), balloon));
+      const pending = openRequest(badges);
+      body.append(badges?.fever ? feverGuide(badges, pending) : section('dsg-palulu-guide', palulu(), balloon));
       if (!badges) body.append(note('紋章の記録はまだありません。'));
       if (badges && !data.trial) {
-        const pending = openRequest(badges);
         const chest = section('dsg-treasure', icon(badges.ready && !pending ? 'chest-open' : 'chest'));
         if (pending) chest.append(text(`申請中 ${money(pending)}`, 'dsg-emphasis'));
         else if (badges.ready) {
+          const base = badges.ready * badges.yen, bonus = badges.bonus ?? 0;
           const redeem = button('換金する', () => {
-            confirmation(redeem, `${badges.ready}枚を${badges.ready * badges.yen}円に換金します。Kazに知らせます。`, () => {
+            confirmation(redeem, `${badges.ready}枚を${base + bonus}円に換金します。Kazに知らせます。`, () => {
               void mutate({ action: 'redeem', day: data.day, count: badges.ready, number: badges.requests.length + 1 });
-            }, open => { balloon.textContent = open ? redeemGuide : badgeGuide; });
+            }, badges.fever ? null : open => { balloon.textContent = open ? redeemGuide : badgeGuide; });
           }, true);
-          chest.append(text(`${badges.ready}枚 = ${badges.ready * badges.yen}円`, 'dsg-emphasis'), redeem);
+          chest.append(bonus ? text(`${badges.ready}枚 ${yenWithBonus(base, bonus)}`, 'dsg-fever-exchange')
+            : text(`${badges.ready}枚 = ${base}円`, 'dsg-emphasis'), redeem);
         } else chest.append(text('紋章を集めると、ここに宝がたまるよ'));
         body.append(chest);
         const past = badges.requests.filter(r => r.state !== 'open').slice(0, 5);
@@ -1117,6 +1312,7 @@
         if (entries.length) body.append(section('dsg-medal-group', make('h2', '', title), section('dsg-medal-grid', ...entries.map(medal))));
       }
     }, home);
+    if (data.badges?.fever) watchDay();
   }
 
   const SVG = 'http://www.w3.org/2000/svg';
@@ -1285,6 +1481,12 @@
     }
     return art;
   }
+
+  const photo = root.PALURUStudyPhoto?.create({
+    show, home, button, text, note, section, svg, path, circle, setBusy, trial: () => data?.trial === true,
+    status(value) { feedback.className = 'dsg-photo-progress'; feedback.textContent = value; },
+    error(value) { feedback.className = 'dsg-error'; feedback.textContent = value; },
+  });
 
   root.PALURUStudyGame = Object.freeze(Object.assign(api, { open, hide, reset, resize, visibility }));
 })(globalThis);

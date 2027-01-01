@@ -62,3 +62,11 @@ test('Mismatched stop, duplicate departure, missing arrival and unknown calendar
     assert.throws(() => normalizeTokyuJourneyTimetables(rows), /BUS_TOKYU_JOURNEY_INVALID/);
   }
 });
+
+test('year-end home buses follow the same effective service day as the stop board', () => {
+  const index = normalizeTokyuJourneyTimetables(fixture());
+  for (const [date, departure] of [['2026-12-29', '18:27'], ['2026-12-30', '18:31'], ['2026-12-31', '18:31'],
+    ['2027-01-01', '18:31'], ['2027-01-02', '18:31'], ['2027-01-03', '18:31'], ['2027-01-04', '18:27']])
+    assert.equal(getFutureTokyuBuses({ index, now: epoch(date, '18:00'),
+      boardingAt: epoch(date, '18:26') })[0].departureAt, epoch(date, departure));
+});

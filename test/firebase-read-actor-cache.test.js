@@ -12,6 +12,7 @@ const sources = [
   'gas/HomeMembershipService.js',
   'gas/FirebaseAuthVerifier.js',
   'gas/HomeIdentityService.js',
+  'gas/FeatureAccessService.js',
   'gas/AuthenticatedActorService.js',
   'gas/PaluruUserAccountService.js',
 ].map(file => fs.readFileSync(path.join(root, file), 'utf8')).join('\n');
@@ -145,7 +146,8 @@ const revoked = context.authSessionResolve_(body(revokedToken), null, overrides(
 assert.equal(revoked.success, false, 'confirmed membership loss did not fail closed');
 members[1][4] = 'active';
 context.resolveFirebaseAuthenticatedActorForRead_(body(revokedToken), overrides());
-assert.equal(lookupCount, 3, 'confirmed authorization loss did not invalidate the read cache');
+// One of these lookups checks whether the account is still waiting for its link (kaz-context#729).
+assert.equal(lookupCount, 4, 'confirmed authorization loss did not invalidate the read cache');
 
 reset();
 const transientToken = token('transient');

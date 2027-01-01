@@ -1,0 +1,8 @@
+{
+  "sha256": {
+    "kaz-inbox-producer-sample.json": "12ca6b65c8cec597ef350c61ebb6911a0abcc5d3b5cc8b8dc1a20ac2eb5c373b",
+    "decision-dependencies.json": "623b0ca0b469590bfe1e918757720ff9ba980506679b3f9cb4e23d1e0f5e7192",
+    "KazOsInbox.js": "0cd28ea42478328f8be002e5d904ee903be6aa93a5ab8c55b66570efc5f81d90",
+    "KazOsInboxAnswer.js": "8f507482c6cc14a2d97e878f8e71a213bf72bbc3559c9a3dea381f16a47ed539"
+  }
+}

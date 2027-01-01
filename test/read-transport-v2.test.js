@@ -178,6 +178,8 @@ async function main() {
     assert.equal(context.PALURU_READ_TRANSPORT_V2_CONFIG.baseUrl, 'https://paluru-read-transport-v2-jwnmkrlyha-an.a.run.app');
     assert.equal(context.PALURU_READ_TRANSPORT_V2_CONFIG.v3BaseUrl,
       'https://kaz-os-v3-shadow-preview-898497371682.asia-northeast1.run.app');
+    assert.equal(context.PALURU_READ_TRANSPORT_V2_CONFIG.familySchedulesBaseUrl,
+      context.PALURU_READ_TRANSPORT_V2_CONFIG.v3BaseUrl);
     assert.equal(context.PALURU_READ_TRANSPORT_V2_CONFIG.canaryCapability, '');
     assert.equal(context.PALURU_READ_TRANSPORT_V2_CONFIG.routeModes.projects, 'DIRECT_V2');
     assert.equal(context.PALURU_READ_TRANSPORT_V2_CONFIG.routeModes.work, 'DIRECT_V2');

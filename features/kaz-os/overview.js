@@ -4,6 +4,7 @@
     work: 'やること', incidents: '問題記録', activity: '活動記録', executions: '実行記録' };
   const requestLabels = { unreceived: '未受領', running: '実行中',
     reported: '報告済み（24時間）', stalled: '滞留' };
+  const phoneOwnerPreviewCount = 2;
   const shape = (value, keys) => value && typeof value === 'object' && !Array.isArray(value)
     && Object.keys(value).sort().join(',') === [...keys].sort().join(',');
   const integer = value => Number.isSafeInteger(value) && value >= 0;
@@ -66,6 +67,8 @@
   const clock = at => new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at));
   function render(host, data, now = Date.now(), failure = false) {
+    const active = document.activeElement;
+    const restoreToggleFocus = active && active === host.querySelector('.overview-owner-toggle');
     host.replaceChildren();
     const stale = data ? Object.keys(labels).filter(key => {
       const source = data.sources[key], at = Date.parse(source.at);
@@ -82,7 +85,8 @@
     function showCount(parent, value, partial, reason, large = false, checking = 0, note = true) {
       const unknown = value == null || (value === 0 && (partial || reason));
       const display = unknown ? '--件' : value + '件' + (partial ? '以上' : '');
-      put(parent, 'strong', display, (large ? 'overview-big ' : 'overview-number ') + (reason ? 'overview-stale' : ''));
+      put(parent, 'strong', display, (large ? 'overview-big ' : 'overview-number ')
+        + (reason ? 'overview-stale' : !unknown && value === 0 ? 'overview-zero' : ''));
       const message = reason ? (note ? '未更新 ' + reason : '') : partial ? '一部確認中' : unknown ? '件数未確認' : '';
       const checkingText = checking > 0 ? '確認中 ' + checking + '件' : '';
       if (data && (message || checkingText))
@@ -91,18 +95,40 @@
     const owner = data?.owner;
     const ownerStale = staleFor(['audit', 'operations', 'work', 'incidents']);
     const ownerBody = panel(host, '判断待ち', owner?.count > 0 && !ownerStale);
+    ownerBody.className += ' overview-owner';
     const ownerZero = owner?.count === 0 && !owner.partial && !ownerStale;
     if (ownerZero) put(ownerBody, 'p', '判断待ちなし');
     else showCount(ownerBody, owner?.count, owner?.partial, ownerStale, true, owner?.checking);
-    for (const item of owner?.items || []) {
-      const row = put(ownerBody, item.url ? 'a' : 'div', '', 'overview-row' + (ownerStale ? ' overview-stale' : ''));
+    const ownerItems = owner?.items || [];
+    let ownerToggle;
+    for (const [index, item] of ownerItems.entries()) {
+      if (index === phoneOwnerPreviewCount) {
+        const toggle = put(ownerBody, 'button', '', 'overview-owner-toggle');
+        toggle.type = 'button';
+        const updateToggle = () => {
+          const expanded = host.dataset.overviewOwnerExpanded === 'true';
+          toggle.setAttribute('aria-expanded', String(expanded));
+          toggle.textContent = expanded ? 'たたむ' : 'あと' + (ownerItems.length - phoneOwnerPreviewCount) + '件を表示';
+        };
+        updateToggle();
+        toggle.addEventListener('click', () => {
+          host.dataset.overviewOwnerExpanded = String(host.dataset.overviewOwnerExpanded !== 'true');
+          updateToggle();
+          toggle.focus({ preventScroll: true });
+        });
+        ownerToggle = toggle;
+      }
+      const row = put(ownerBody, item.url ? 'a' : 'div', '', 'overview-row'
+        + (index >= phoneOwnerPreviewCount ? ' overview-owner-extra' : '')
+        + (ownerStale ? ' overview-stale' : ''));
       if (item.url) { row.href = item.url; row.target = '_blank'; row.rel = 'noopener noreferrer'; }
       put(row, 'span', item.title, 'overview-note overview-line');
       put(row, 'span', item.ask, 'overview-line');
     }
-    const ownerMore = owner?.count - (owner?.items.length || 0);
+    const ownerMore = owner?.count - ownerItems.length;
     if (ownerMore > 0) put(ownerBody, 'p', 'ほか ' + ownerMore + '件', 'overview-note');
     const requests = panel(host, '依頼の回収状況');
+    requests.className += ' overview-requests';
     const requestStale = staleFor(['audit', 'requests']);
     if (requestStale) put(requests, 'p', '未更新 ' + requestStale, 'overview-note overview-stale');
     for (const [key, label] of Object.entries(requestLabels)) {
@@ -123,6 +149,7 @@
       put(changes, 'div', item.title + ' · ' + item.summary, 'overview-row overview-change' + (changeStale ? ' overview-stale' : ''));
     const more = data?.changes.total - (data?.changes.items.length || 0);
     if (more > 0) put(changes, 'p', 'ほか ' + more + '件', 'overview-note');
+    if (restoreToggleFocus) ownerToggle?.focus({ preventScroll: true });
   }
   function summaryCard(host, current) {
     // A failed read is not "no candidate": say so. Loading stays silent.

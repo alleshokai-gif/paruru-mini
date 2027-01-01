@@ -8,21 +8,27 @@
     <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./assets/icons/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=v20261226-gardener-cards-v1">
-  <link rel="stylesheet" href="./features/kaz-os/location-history.css?v=v20261226-gardener-cards-v1">
+  <link rel="stylesheet" href="./style.css?v=v20270102-gardener-cards-v31">
+  <link rel="stylesheet" href="./features/kaz-os/location-history.css?v=v20270102-gardener-cards-v31">
+  <link rel="stylesheet" href="./features/member-access/view.css?v=v20270102-gardener-cards-v31">
+  <link rel="stylesheet" href="./features/ai-routines/view.css?v=v20270102-gardener-cards-v31">
   <link rel="stylesheet" href="./features/bus/bus.css">
-  <link rel="stylesheet" href="./features/bus/hub.css?v=v20261226-gardener-cards-v1">
+  <link rel="stylesheet" href="./features/bus/hub.css?v=v20270102-gardener-cards-v31">
   <link rel="stylesheet" href="./features/bus/journey.css">
-  <link rel="stylesheet" href="./features/bus/home-route.css?v=v20261226-gardener-cards-v1">
-    <link rel="stylesheet" href="./features/kaz-os/personal.css?v=v20261226-gardener-cards-v1">
-    <link rel="stylesheet" href="./features/match-videos/view.css?v=v20261226-gardener-cards-v1">
-    <link rel="stylesheet" href="./features/study/view.css?v=v20261226-gardener-cards-v1">
-    <link rel="stylesheet" href="./features/family-health/view.css?v=v20261226-gardener-cards-v1">
-    <link rel="stylesheet" href="./features/daily-study/view.css?v=v20261226-gardener-cards-v1">
-    <link rel="stylesheet" href="./features/daily-study/game.css?v=v20261226-gardener-cards-v1">
-    <link rel="stylesheet" href="./features/family-schedules/view.css?v=v20261226-gardener-cards-v1">
-    <link rel="stylesheet" href="./features/shopping/view.css?v=v20261226-gardener-cards-v1">
-    <link rel="stylesheet" href="./features/notifications/view.css?v=v20261226-gardener-cards-v1">
+  <link rel="stylesheet" href="./features/bus/home-route.css?v=v20270102-gardener-cards-v31">
+    <link rel="stylesheet" href="./features/kaz-os/personal.css?v=v20270102-gardener-cards-v31">
+    <link rel="stylesheet" href="./features/match-videos/view.css?v=v20270102-gardener-cards-v31">
+    <link rel="stylesheet" href="./features/study/view.css?v=v20270102-gardener-cards-v31">
+    <link rel="stylesheet" href="./features/study-reward/view.css?v=v20270102-gardener-cards-v31">
+    <link rel="stylesheet" href="./features/family-health/view.css?v=v20270102-gardener-cards-v31">
+    <link rel="stylesheet" href="./features/family-works/view.css?v=v20270102-gardener-cards-v31">
+    <link rel="stylesheet" href="./features/finance/view.css?v=v20270102-gardener-cards-v31">
+    <link rel="stylesheet" href="./features/daily-study/view.css?v=v20270102-gardener-cards-v31">
+    <link rel="stylesheet" href="./features/daily-study/game.css?v=v20270102-gardener-cards-v31">
+    <link rel="stylesheet" href="./features/daily-study/photo.css?v=v20270102-gardener-cards-v31">
+    <link rel="stylesheet" href="./features/family-schedules/view.css?v=v20270102-gardener-cards-v31">
+    <link rel="stylesheet" href="./features/shopping/view.css?v=v20270102-gardener-cards-v31">
+    <link rel="stylesheet" href="./features/notifications/view.css?v=v20270102-gardener-cards-v31">
   </head>
   <body>
     <div id="splash" class="splash" aria-label="Loading">
@@ -97,8 +103,22 @@
           <div id="homeAgentContent" class="home-agent-content"></div>
         </section>
 
-        <section class="home-feature-launcher" aria-label="よく使う機能">
+        <section class="home-feature-launcher" aria-labelledby="homePinsTitle">
+          <div class="home-pins-heading">
+            <h2 id="homePinsTitle">ショートカット</h2>
+            <button id="homePinsEdit" class="home-pin-control" type="button" hidden>編集</button>
+          </div>
           <div id="homeFeatureLauncher" class="home-feature-grid"></div>
+          <div id="homePinsEmpty" class="home-pins-empty" hidden>
+            <p>メニューの「固定」でよく使う機能を置けます</p>
+            <button id="homePinsEmptyMenu" class="home-pin-control" type="button">メニューを開く</button>
+          </div>
+          <div id="homePinsEditActions" class="home-pins-actions" hidden>
+            <button id="homePinsAdd" class="home-pin-control" type="button">メニューから追加</button>
+            <button id="homePinsDone" class="home-pin-control" type="button">完了</button>
+          </div>
+          <p id="homePinsStatus" class="home-pins-status" role="status"></p>
+          <p id="homePinsAnnouncement" class="home-pins-announcement" role="status"></p>
         </section>
 
         <section id="homeMemoQuick" class="home-memo-quick" aria-labelledby="homeMemoQuickTitle">
@@ -180,11 +200,33 @@
           <h1>スタサプ学習</h1>
           <button class="secondary-button" type="button" id="studySapuriBack">ホームへ</button>
         </div>
-        <section id="studySapuriPanel" aria-label="スタサプ学習の記録" aria-busy="false">
-          <div class="study-sapuri-actions"><button id="studySapuriReload" type="button">再読み込み</button></div>
+        <div class="study-tabs" role="tablist" aria-label="スタサプ学習の表示">
+          <button type="button" role="tab" id="studyTabReward" aria-controls="studyAdminRewardView" aria-selected="true">ごほうび</button>
+          <button type="button" role="tab" id="studyTabAnalysis" aria-controls="studySapuriPanel" aria-selected="false" tabindex="-1">学習分析</button>
+        </div>
+        <section id="studyAdminRewardView" role="tabpanel" aria-labelledby="studyTabReward">
+          <div class="study-sapuri-actions">
+            <p id="studyAdminRewardStatus" role="status" aria-live="polite"></p>
+            <button class="reward-button" type="button" id="studyAdminRewardReload">再読み込み</button>
+          </div>
+          <div id="studyAdminRewardContent" aria-busy="false"></div>
+        </section>
+        <section id="studySapuriPanel" role="tabpanel" aria-labelledby="studyTabAnalysis" aria-busy="false" hidden>
+          <div class="study-sapuri-actions"><button class="reward-button" id="studySapuriReload" type="button">再読み込み</button></div>
           <p id="studySapuriStatus" role="status" aria-live="polite"></p>
           <div id="studySapuriContent"></div>
         </section>
+      </section>
+      <section id="studyRewardView" class="app-view" data-view="study-reward" hidden>
+        <div class="view-header">
+          <h1>スタサプごほうび</h1>
+          <div class="reward-toolbar">
+            <button class="reward-button" type="button" id="studyRewardReload">さいしんにする</button>
+            <button class="reward-button" type="button" id="studyRewardBack">ホームへ</button>
+          </div>
+        </div>
+        <p id="studyRewardStatus" role="status" aria-live="polite"></p>
+        <div id="studyRewardContent" aria-busy="false"></div>
       </section>
       <section id="dailyStudyView" class="app-view" data-view="daily-study" hidden>
         <div id="dailyStudyAdmin" hidden>
@@ -207,6 +249,36 @@
           <p id="familyHealthStatus" role="status" aria-live="polite"></p>
           <div id="familyHealthContent"></div>
         </section>
+      </section>
+      <section id="familyWorksView" class="app-view" data-view="family-works" hidden>
+        <div id="familyWorksList">
+          <div class="view-header fw-header">
+            <h1>家族の作品</h1>
+            <div class="fw-actions"><button id="familyWorksReload" type="button">再読み込み</button><button id="familyWorksHome" type="button">ホームへ</button></div>
+          </div>
+          <section id="familyWorksPanel" class="fw-panel" aria-labelledby="familyWorksListHeading" aria-busy="false">
+            <h2 id="familyWorksListHeading" class="fw-band">作品一覧</h2>
+            <p id="familyWorksListStatus" class="fw-status" role="status"></p>
+            <ul id="familyWorksRows" class="fw-rows"></ul>
+            <p id="familyWorksSkipped" class="fw-skipped"></p>
+          </section>
+        </div>
+        <section id="familyWorksPlayer" aria-labelledby="familyWorksTitle" hidden>
+          <div class="fw-player-header">
+            <button id="familyWorksBack" type="button">作品の一覧へもどる</button>
+            <h1 id="familyWorksTitle" class="fw-band"></h1>
+          </div>
+          <p id="familyWorksPlayerStatus" class="fw-status" role="status"></p>
+          <div id="familyWorksFrame"></div>
+        </section>
+      </section>
+      <section id="financeView" class="app-view" data-view="finance" aria-label="ファイナンス" hidden>
+        <div class="finance-bar">
+          <button type="button" data-finance-back>ホームへ</button>
+          <select data-finance-select aria-label="ページを選ぶ"></select>
+          <div class="finance-tabs" data-finance-tabs role="group" aria-label="ページを選ぶ"></div>
+        </div>
+        <div class="finance-stage" data-finance-stage></div>
       </section>
       <section id="familySchedulesView" class="app-view" data-view="family-schedules" hidden>
         <div class="view-header">
@@ -342,14 +414,16 @@
               <button id="authLogoutButton" class="secondary-button" type="button">ログアウト</button>
             </div>
           </section>
+          <button id="memberAccessSettings" class="secondary-button" type="button" data-target-view="member-access" hidden>家族の利用権限</button>
           <section id="authAdminLinkingSection" class="settings-fieldset" aria-live="polite" hidden>
             <div class="family-inbox-review-heading">
               <div>
                 <h2>家族との紐付け</h2>
-                <p>登録済みユーザーを既存の家族memberへ一度だけ紐付けます。紐付けると、その家族のロールに応じたPALURUの利用権限が有効になります。書類の対象者にするだけなら紐付けは不要です。</p>
+                <p>登録した人のGoogleアカウントが本人のものか確かめてから、家族へ一度だけ紐付けます。紐付けると、その家族のロールに応じたPALURUの利用権限が有効になります。書類の対象者にするだけなら紐付けは不要です。</p>
               </div>
               <button id="authAdminLinkingRefresh" class="secondary-button" type="button">更新</button>
             </div>
+            <ul id="authAdminRoster" class="auth-roster" aria-label="家族の登録状況"></ul>
             <p id="authAdminLinkingStatus"></p>
             <div id="authAdminLinkingList"></div>
           </section>
@@ -359,6 +433,44 @@
             <pre id="transportDiagnosticsOutput" aria-live="polite">診断はまだありません。</pre>
           </details>
           <p id="buildVersion" class="build-version">アプリVersion: 読み込み中…</p>
+        </div>
+      </section>
+
+      <section id="aiRoutinesView" class="app-view" data-view="ai-routines" aria-labelledby="aiRoutinesTitle" hidden>
+        <div class="ai-routines-head">
+          <h1 id="aiRoutinesTitle">AIの定期業務</h1>
+          <button class="ai-routines-button" type="button" data-routines-refresh>更新</button>
+        </div>
+        <p class="ai-routines-status" data-routines-status role="status"></p>
+        <button class="ai-routines-button" type="button" data-routines-retry hidden>もう一度読み込む</button>
+        <div data-routines-body hidden>
+          <label class="ai-routines-search">仕組みをさがす
+            <input type="search" data-routines-search placeholder="給食、天気、バス…" autocomplete="off" enterkeyhint="search">
+          </label>
+          <div class="ai-routines-body">
+            <div class="ai-routines-side" data-routines-side></div>
+            <div data-routines-list></div>
+            <p class="ai-routines-foot" data-routines-foot></p>
+          </div>
+        </div>
+      </section>
+
+      <section id="memberAccess" class="app-view member-access-page" data-view="member-access" aria-labelledby="memberAccessTitle" hidden>
+        <h1 id="memberAccessTitle">家族の利用権限</h1>
+        <section class="member-access-picker" aria-labelledby="memberAccessPickerTitle">
+          <h2 id="memberAccessPickerTitle">家族を選ぶ</h2>
+          <div class="member-access-members" data-access-members></div>
+        </section>
+        <p class="member-access-status" data-access-status role="status" tabindex="-1" hidden></p>
+        <button class="secondary-button member-access-retry" type="button" data-access-retry hidden>もう一度読み込む</button>
+        <section class="member-access-result" data-access-result aria-label="保存結果" hidden></section>
+        <div data-access-features></div>
+        <div class="member-access-save-bar" data-access-save-bar hidden>
+          <strong data-access-count role="status"></strong>
+          <div>
+            <button class="secondary-button" type="button" data-access-reset>元に戻す</button>
+            <button class="primary-button" type="button" data-access-save>保存</button>
+          </div>
         </div>
       </section>
 
@@ -441,6 +553,8 @@
         </div>
         <button id="drawerCloseButton" class="paw-close-button" type="button" aria-label="メニューを閉じる"><img src="./assets/icons/paw-close.svg" alt="" aria-hidden="true"></button>
       </div>
+      <p id="drawerPinsHint" class="drawer-pins-hint" hidden>「固定」でホームに追加できます</p>
+      <p id="drawerPinsStatus" class="home-pins-status drawer-pins-status" aria-hidden="true"></p>
       <nav id="drawerFeatureMenu" class="drawer-menu" aria-label="PALURUの機能"></nav>
     </aside>
 
@@ -627,43 +741,51 @@
       <div id="familyInboxReviewCandidates" class="family-inbox-review-candidates"></div>
     </dialog>
 
-    <script src="./build.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/navigation/config.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/notifications/config.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/notifications/page.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/transport/diagnostics.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/transport/read-v2-config.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/kaz-os/overview.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/kaz-os/autonomous-work.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/kaz-os/time-fit.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/transport/read-v2.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/auth/firebase-auth.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/auth/firebase-auth-runtime.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/nurse-okan/health-routine.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/kaz-os/location-history.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/match-videos/media.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/match-videos/page.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/match-videos/integration.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./app.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/study/page.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/family-health/page.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/daily-study/page.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/daily-study/guardians.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/daily-study/game.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/shopping/supermarket-poc.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/shopping/page.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/family-schedules/page.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/nurse-okan/nurse-okan.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/popio-health/popio-health.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/bus/config.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/bus/bus.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/bus/journey.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/bus/hub.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/bus/home-route.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/kaz-os/inbox.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/kaz-os/personal.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/kaz-os/v3-component-data.js?v=v20261226-gardener-cards-v1" defer></script>
-    <script src="./features/kaz-os/navigation.js?v=v20261226-gardener-cards-v1" defer></script>
+    <script src="./build.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/navigation/config.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/navigation/home-pins.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/notifications/config.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/notifications/page.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/transport/diagnostics.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/transport/read-v2-config.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/kaz-os/overview.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/kaz-os/autonomous-work.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/kaz-os/time-fit.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/transport/read-v2.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/auth/firebase-auth.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/auth/firebase-auth-runtime.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/nurse-okan/health-routine.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/kaz-os/location-history.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/match-videos/media.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/match-videos/page.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/match-videos/integration.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/member-access/session.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./app.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/member-access/page.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/ai-routines/page.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/study/page.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/study-reward/page.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/study-reward/admin.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/family-health/page.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/family-works/page.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/finance/page.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/daily-study/photo.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/daily-study/page.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/daily-study/game.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/shopping/supermarket-poc.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/shopping/page.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/family-schedules/page.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/nurse-okan/nurse-okan.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/popio-health/popio-health.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/bus/config.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/bus/bus.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/bus/journey.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/bus/hub.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/bus/home-route.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/kaz-os/inbox.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/kaz-os/personal.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/kaz-os/v3-component-data.js?v=v20270102-gardener-cards-v31" defer></script>
+    <script src="./features/kaz-os/navigation.js?v=v20270102-gardener-cards-v31" defer></script>
   </body>
 </html>
 

@@ -54,6 +54,7 @@ function petHealthGatewayForTrustedActor_(input, actor, trustedSource, dashboard
   const operation = String(input && input.action || '').trim();
   const capability = PET_HEALTH_GATEWAY_OPERATION_CAPABILITIES[operation];
   if (!capability) throw petHealthGatewayError_('FORBIDDEN');
+  if (actor && actor.featureAccess && !isActorFeatureAllowed_(actor, 'popio')) throw petHealthGatewayError_('FORBIDDEN');
   authorizeCapability_(actor, capability);
   petHealthGatewayValidateInput_(input, operation);
   if (trustedSource !== 'manual' && trustedSource !== 'agent') throw petHealthGatewayError_('CONFIGURATION_ERROR');

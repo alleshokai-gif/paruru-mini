@@ -22,19 +22,91 @@ class Node {
   prepend(...nodes) { this.children.unshift(...nodes); }
   replaceChildren(...nodes) { this.own = ''; this.children = nodes; }
   querySelectorAll() { return []; }
-  querySelector() { return null; }
-  setAttribute() {}
-  addEventListener() {}
+  querySelector(selector) { return all(this).find(node => node.className?.split(' ').includes(selector.slice(1))) || null; }
+  setAttribute(name, value) { this[name] = value; }
+  addEventListener(name, handler) { this['on' + name] = handler; }
   after() {}
 }
 const all = node => [node,...node.children.flatMap(all)];
 const headings = node => all(node).filter(n => n.tag === 'h2').map(n => n.own);
 const load = (sandbox, name) => vm.runInContext(fs.readFileSync(name,'utf8'),sandbox);
 function setup() {
-  const sandbox = vm.createContext({ Date, Intl, URL, document:{createElement:tag => new Node(tag)} });
+  const document = {createElement(tag) {
+    const node = new Node(tag);
+    node.focus = () => { document.activeElement = node; };
+    return node;
+  }};
+  const sandbox = vm.createContext({ Date, Intl, URL, document });
   load(sandbox,'features/kaz-os/overview.js');
   return sandbox;
 }
+test('phone-only overview uses shared type tokens and two equally sized KPI columns', () => {
+  const css = fs.readFileSync('features/kaz-os/personal.css', 'utf8');
+  const start = css.lastIndexOf('@media (max-width: 768px), (hover: none) and (pointer: coarse) {');
+  assert(start >= 0);
+  assert.doesNotMatch(css.slice(0, start), /--kaz-(page-title|section-title|kpi):|\.overview-requests\s*\{/);
+  const mobile = css.slice(start);
+  const shell = fs.readFileSync('style.css', 'utf8');
+  assert(shell.includes('@media (max-width: 768px), (hover: none) and (pointer: coarse) {'));
+  assert.match(mobile, /#kazOsView,\s*#locationHistory\s*\{[^}]*--kaz-page-title:\s*1\.375rem;[^}]*--kaz-section-title:\s*1rem;[^}]*--kaz-kpi:\s*1\.625rem;/);
+  assert.match(mobile, /#kazOsView \.overview-requests\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);/);
+});
+test('owner preview toggles the extra rows and restores button state and focus after render', () => {
+  const {KazOverview:api, document} = setup();
+  const value = fixture();
+  value.owner.count = 7;
+  value.owner.items = Array.from({ length: 5 }, () => ({ title: '案件', ask: '要確認', url: null }));
+  const host = new Node('main');
+  const button = () => host.querySelector('.overview-owner-toggle');
+  api.render(host, value, now);
+
+  const first = button();
+  assert.equal(first.type, 'button');
+  assert.equal(first['aria-expanded'], 'false');
+  assert.equal(first.own, 'あと3件を表示');
+  const rows = all(host).filter(n => n.className?.includes('overview-row'));
+  assert.deepEqual(rows.map(n => n.className.includes('overview-owner-extra')), [false, false, true, true, true]);
+  assert.match(host.textContent, /ほか 2件/);
+  first.onclick();
+  assert.equal(first['aria-expanded'], 'true');
+  assert.equal(first.own, 'たたむ');
+  assert.equal(document.activeElement, first);
+
+  api.render(host, value, now + 60000);
+  const refreshed = button();
+  assert.notEqual(refreshed, first);
+  assert.equal(refreshed['aria-expanded'], 'true');
+  assert.equal(document.activeElement, refreshed);
+  refreshed.onclick();
+  assert.equal(refreshed['aria-expanded'], 'false');
+  assert.equal(refreshed.own, 'あと3件を表示');
+  assert.equal(document.activeElement, refreshed);
+
+  for (const count of [2, 1, 0]) {
+    value.owner.items.length = count;
+    api.render(host, value, now);
+    assert.equal(button(), null);
+  }
+});
+test('only a confirmed request zero gets the quiet count class', () => {
+  const {KazOverview:api} = setup();
+  const value = fixture();
+  value.requests.running = { count: 0, partial: true };
+  value.requests.reported = { count: null, partial: false };
+  value.requests.stalled = { count: 3, partial: true };
+  const host = new Node('main');
+  api.render(host, value, now);
+  const cells = all(host).find(n => n.className?.includes('overview-requests')).children;
+  assert.equal(cells.length, 4);
+  assert.deepEqual(cells.map(cell => cell.children[1].own), ['0件', '--件', '--件', '3件以上']);
+  assert.deepEqual(cells.map(cell => cell.children[1].className.includes('overview-zero')), [true, false, false, false]);
+  value.sources.audit.at = iso(-120);
+  api.render(host, value, now);
+  const stale = all(host).find(n => n.className?.includes('overview-requests')).children;
+  assert.equal(stale[1].children[1].own, '--件');
+  assert.match(stale[1].children[1].className, /overview-stale/);
+  assert.doesNotMatch(stale[1].children[1].className, /overview-zero/);
+});
 test('strict overview contract rejects malformed fields and disallowed URL shapes', () => {
   const {KazOverview:api} = setup();
   const value = fixture();

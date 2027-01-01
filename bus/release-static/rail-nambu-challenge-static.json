@@ -17,7 +17,11 @@
     ],
     "earliestSourceDeparture": "12:00"
   },
-  "calendarOverrides": {},
+  "calendarOverrides": {
+    "2026-12-30": "weekend",
+    "2026-12-31": "weekend",
+    "2027-01-01": "weekend"
+  },
   "trains": [
     {
       "provider": "jr_east",

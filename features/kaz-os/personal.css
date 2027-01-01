@@ -358,6 +358,7 @@
 #kazOsView .panel-body > .overview-change:first-child {border-top:0;padding-top:0}
 #kazOsView .overview-change {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 #kazOsView .overview-line {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#kazOsView .overview-owner-toggle {display:none}
 #kazOsView .overview-request {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 8px;padding:4px 0}
 #kazOsView .overview-request + .overview-request {border-top:1px solid #D8DCE3}
 #kazOsView .overview-request-attention .overview-number {color:#C2410C}
@@ -388,3 +389,296 @@
 #kazOsView .kp-brief:not([data-tone]) {background:transparent}
 #kazOsView .kp-brief {font-size:16px}
 #kazOsView .kai-entry>p,#kazOsView .kai-action-row p {font-size:16px}
+
+/* Kaz OS phone typography, also used by the standalone visit-history view. */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  #kazOsView,
+  #locationHistory {
+    --kaz-page-title: 1.375rem;
+    --kaz-section-title: 1rem;
+    --kaz-kpi: 1.625rem;
+    --kaz-body: 1rem;
+    --kaz-secondary: .9375rem;
+    --kaz-tab: .875rem;
+    --kaz-note: .875rem;
+    --kaz-space: 8px;
+    --kaz-inset: 12px;
+  }
+
+  #kazOsView .kaz-heading {
+    padding: 0;
+    min-height: 44px;
+    margin-block-end: 4px;
+  }
+
+  #kazOsView .kaz-heading h1,
+  #locationHistory h1 {
+    margin: 0;
+    font-size: var(--kaz-page-title);
+    line-height: 1.25;
+  }
+
+  #kazOsView .kaz-heading h1 {
+    color: #1A1A1C;
+  }
+
+  #kazOsView .kaz-metrics-link {
+    flex-basis: 44px;
+    width: 44px;
+    height: auto;
+    min-height: 44px;
+  }
+
+  #kazOsView #kazOsNav {
+    flex-wrap: wrap;
+    margin-block-end: 4px;
+  }
+
+  #kazOsView #kazOsNav a {
+    flex: 1 1 max-content;
+    min-height: 44px;
+    padding: 2px 4px;
+    font-size: var(--kaz-tab);
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #kazOsView #kazPersonalContent {
+    font-size: var(--kaz-body);
+  }
+
+  .app-shell > #kazOsView #kazPersonalContent {
+    padding-bottom: 0;
+  }
+
+  #kazOsView .panel {
+    margin-block-end: var(--kaz-space);
+  }
+
+  #kazOsView .panel-head {
+    padding: 5px var(--kaz-inset);
+    font-size: var(--kaz-section-title);
+  }
+
+  #kazOsView .panel-body {
+    padding: var(--kaz-space) var(--kaz-inset);
+    font-size: var(--kaz-body);
+  }
+
+  #kazOsView .overview-update {
+    margin-block-end: 4px;
+    font-size: var(--kaz-note);
+    line-height: 1.35;
+  }
+
+  #kazOsView .overview-owner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px var(--kaz-space);
+  }
+
+  #kazOsView .overview-owner > :is(.overview-row, .overview-owner-toggle, p) {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+
+  #kazOsView .overview-owner-toggle {
+    display: block;
+    min-height: 44px;
+    padding: 4px var(--kaz-space);
+    border: 1px solid #80858E;
+    background: #FFFFFF;
+    color: #1A1A1C;
+    font-size: var(--kaz-body);
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #kazOsView .overview-owner-toggle[aria-expanded="false"] ~ .overview-owner-extra {
+    display: none;
+  }
+
+  #kazOsView .overview-big,
+  #kazOsView .overview-number {
+    font-size: var(--kaz-kpi);
+    line-height: 1.1;
+    white-space: normal;
+  }
+
+  #kazOsView .overview-note {
+    font-size: var(--kaz-note);
+  }
+
+  #kazOsView .overview-owner > .overview-row {
+    padding-block: 5px;
+  }
+
+  #kazOsView a.overview-row {
+    position: relative;
+    min-height: 44px;
+    padding-inline-end: 18px;
+  }
+
+  #kazOsView a.overview-row::after {
+    content: "";
+    position: absolute;
+    inset-inline-end: 3px;
+    inset-block-start: 50%;
+    width: 7px;
+    height: 7px;
+    border-block-start: 2px solid currentColor;
+    border-inline-end: 2px solid currentColor;
+    transform: translateY(-50%) rotate(45deg);
+  }
+
+  #kazOsView :is(a.overview-row, .overview-owner-toggle):focus-visible {
+    outline: 2px solid #C2410C;
+    outline-offset: 1px;
+  }
+
+  #kazOsView .overview-line,
+  #kazOsView .overview-change {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #kazOsView .overview-line + .overview-line {
+    font-size: var(--kaz-body);
+  }
+
+  #kazOsView .overview-change {
+    padding: 0;
+    border: 0;
+  }
+
+  #kazOsView .overview-change + .overview-change {
+    margin-block-start: var(--kaz-space);
+  }
+
+  #kazOsView .overview-requests {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--kaz-space);
+  }
+
+  #kazOsView .overview-requests > .overview-note {
+    grid-column: 1 / -1;
+  }
+
+  #kazOsView .overview-request {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    grid-row: span 3;
+    align-items: baseline;
+    gap: 0;
+    padding: 3px var(--kaz-space) 5px;
+    background: #F4F5F7;
+    font-size: var(--kaz-note);
+    line-height: 1.35;
+  }
+
+  #kazOsView .overview-request + .overview-request {
+    border-top: 0;
+  }
+
+  #kazOsView .overview-request > :is(span:first-child, .overview-number) {
+    text-wrap: balance;
+  }
+
+  #kazOsView .overview-request:nth-last-child(-n+2) {
+    margin-block-start: 4px;
+  }
+
+  #kazOsView .overview-request .overview-zero {
+    color: #59595F;
+    font-weight: 500;
+  }
+
+  #kazOsView .overview-next {
+    font-size: var(--kaz-body);
+  }
+
+  #kazOsView .kp-section,
+  #kazOsView .kp-card {
+    margin-block-end: var(--kaz-inset);
+  }
+
+  #kazOsView .kp-section h2,
+  #kazOsView .kp-section h3,
+  #kazOsView .kp-project-title,
+  #kazOsView .ki-detail-title,
+  #kazOsView #kazPersonalContent > h2,
+  #kazOsView .development-productivity :is(h3, h4, h5),
+  #locationHistory :is(h2, h3) {
+    font-size: var(--kaz-section-title);
+  }
+
+  #kazOsView .kp-kpis strong,
+  #kazOsView .kt-clock,
+  #kazOsView .kt-capacity dd,
+  #kazOsView .ki-count > strong,
+  #kazOsView :is(.kc-flow-node, .kc-profile-bubble):not(.kc-unobserved) > strong,
+  #kazOsView #kazPersonalContent .development-metrics-card:not([data-metric-verdict=hold]) strong {
+    font-size: var(--kaz-kpi);
+  }
+
+  #kazOsView .kp-kpis {
+    gap: var(--kaz-space) var(--kaz-inset);
+    margin-block: var(--kaz-space);
+  }
+
+  #kazOsView .kp-kpis span,
+  #kazOsView .kp-muted,
+  #kazOsView .kp-notice,
+  #kazOsView #kazPersonalContent .development-metrics-card :is(h3, h4),
+  #locationHistory :is(.location-heading p, .location-source),
+  #locationHistory [data-location-results] > li > details > summary span {
+    font-size: var(--kaz-note);
+  }
+
+  #kazOsView .kp-work-progress > p:not(.kp-muted),
+  #kazOsView .kc-context-row .kp-project-head > strong {
+    font-size: var(--kaz-secondary);
+  }
+
+  #kazOsView .kp-work-title,
+  #kazOsView .kp-project-head > strong,
+  #locationHistory :is(summary, label, input, select, button) {
+    font-size: var(--kaz-body);
+  }
+
+  #kazOsView :is(.kai-chip, .kp-state) {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #kazOsView .kp-brief > dt {
+    white-space: normal;
+  }
+
+  @media (width > 360px) {
+    #kazOsView .kp-brief {
+      grid-template-columns: fit-content(32%) minmax(0, 1fr);
+    }
+  }
+
+  #kazOsView #kazPersonalContent :is(button, input, select, textarea) {
+    border-radius: 4px;
+    box-shadow: none;
+  }
+
+  #locationHistory h2 {
+    margin-block-start: var(--kaz-inset);
+  }
+
+  #locationHistory :is(.location-search, .location-import) {
+    padding: var(--kaz-space);
+  }
+}

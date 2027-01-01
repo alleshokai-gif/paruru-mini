@@ -1,10 +1,9 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const build = 'v20261226-gardener-cards-v1';
+const build = read('build.js').match(/BUILD_ID = "([^"]+)"/)[1];
 const context = {}; context.globalThis = context;
 vm.runInNewContext(read('features/daily-study/page.js'), context);
-vm.runInNewContext(read('features/daily-study/guardians.js'), context);
 vm.runInNewContext(read('features/daily-study/game.js'), context);
 const api = context.PALURUDailyStudy;
 const question = (slot, extra = {}) => ({slot, subject: '架空', unit: '架空の単元', kind: 'term', prompt: '問い', unit_label: '', items: [], review: false, reported: false, result: null, ...extra});
@@ -24,24 +23,41 @@ test('payload shape, counts, period and record wording', () => {
 test('page is wired and never persists, logs or injects study data', () => {
   const page = read('features/daily-study/page.js'), app = read('app.js'), index = read('index.html');
   assert.match(index, /id="dailyStudyView"[^>]+data-view="daily-study"/);
-  for (const file of ['page.js', 'view.css', 'guardians.js', 'game.js', 'game.css']) {
+  for (const file of ['page.js', 'view.css', 'game.js', 'game.css', 'photo.js', 'photo.css']) {
     assert.match(index, new RegExp('features/daily-study/' + file));
     assert(read('sw.js').includes(`versioned("features/daily-study/${file}")`));
   }
-  assert.match(index, /daily-study\/page\.js[^>]* defer><\/script>\s*<script[^>]*daily-study\/guardians\.js[^>]* defer><\/script>\s*<script[^>]*daily-study\/game\.js[^>]* defer>/);
+  assert.match(index, /daily-study\/page\.js[^>]* defer><\/script>\s*<script[^>]*daily-study\/game\.js[^>]* defer>/);
   assert.deepEqual([...new Set(Array.from(index.matchAll(/\?v=([^"]+)/g), match => match[1]))], [build]);
   assert(read('build.js').includes(build) && read('sw.js').includes(build));
   assert.match(app, /dailyStudyApi: callAuthenticatedDailyStudy_/);
   assert.match(app, /hash === "#daily-study"/);
-  for (const source of [page, read('features/daily-study/game.js')]) assert.doesNotMatch(source, /innerHTML|localStorage|sessionStorage|indexedDB|caches\.|console\./);
+  for (const source of [page, read('features/daily-study/game.js'), read('features/daily-study/photo.js')]) assert.doesNotMatch(source, /innerHTML|localStorage|sessionStorage|indexedDB|caches\.|console\./);
 });
 
-test('only the learner and the administrator see it', () => {
+test('the standalone guardian script is removed from disk and the app shell', () => {
+  for (const file of ['index.html', 'sw.js']) {
+    assert.doesNotMatch(read(file), /guardians\.js/);
+  }
+  assert.equal(fs.existsSync(path.join(__dirname, '..', 'features/daily-study/guardians.js')), false);
+});
+
+test('study navigation requires Home access and allows the learner, admin and granted viewers', () => {
   const app = read('app.js'), c = vm.createContext({appAuthenticationState: 'active_member', activeMembershipContext: {allowedViews: ['home']}});
   vm.runInContext(app.slice(app.indexOf('function isViewAllowed_('), app.indexOf('\nfunction getViewNavigationItems_')), c);
-  const allowed = (role, memberUserId) => { Object.assign(c.activeMembershipContext, {role, memberUserId}); return c.isViewAllowed_('daily-study'); };
+  const allowed = (role, memberUserId, features) => {
+    Object.assign(c.activeMembershipContext, {role, memberUserId, features});
+    return c.isViewAllowed_('daily-study');
+  };
   assert(allowed('admin', 'x')); assert(allowed('self_record', 'second_son'));
   assert(!allowed('self_record', 'x')); assert(!allowed('guardian', 'second_son')); assert(!allowed('viewer', 'second_son'));
+  for (const role of ['', 'self_record', 'guardian']) {
+    assert(!allowed(role, 'x'));
+    assert(allowed(role, 'x', {'daily-study': true}));
+    assert(!allowed(role, 'x', {'daily-study': false}));
+  }
+  c.activeMembershipContext.allowedViews = [];
+  assert(!allowed('', 'x', {'daily-study': true}));
 });
 
 function studyTransport(fetchReply, xhrReply) {
@@ -180,10 +196,51 @@ test('sign-out, role change and loss of view access block a retry', async () => 
   }
 });
 
-function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z') {
+// Just enough of the browser's picture handling: a file is {data, bad}, its converted photo keeps the data.
+function photoBrowser(c) {
+  const files = new Map();
+  let next = 0;
+  c.photoUrls = files;
+  c.AbortController = AbortController;
+  c.URL = class extends URL {
+    static createObjectURL(file) { const url = `blob:fixture-${++next}`; files.set(url, file); return url; }
+    static revokeObjectURL(url) { files.delete(url); }
+  };
+  c.Image = class {
+    naturalWidth = 3000;
+    naturalHeight = 4000;
+    set src(url) { this.file = files.get(url); setImmediate(() => this.file.bad ? this.onerror() : this.onload()); }
+  };
+  c.FileReader = class {
+    readAsDataURL(blob) { this.result = 'data:image/jpeg;base64,' + blob.data; setImmediate(() => this.onload()); }
+  };
+  const createElement = c.document.createElement;
+  c.document.createElement = tag => {
+    const el = createElement(tag);
+    if (tag === 'input') el.click = () => {};
+    if (tag === 'canvas') {
+      el.getContext = () => ({fillRect() {}, drawImage(image) { el.photo = image.file || image.photo; }});
+      el.toBlob = done => done({type: 'image/jpeg', size: 10, data: `${el.photo.data}-${el.width}x${el.height}`});
+    }
+    return el;
+  };
+}
+async function choosePhotos(v, files, library = false) {
+  const input = v.find('input').find(el => library ? el.multiple : el.attributes.capture === 'environment');
+  assert.equal(input.accept, 'image/*');
+  input.files = files;
+  input.onchange();
+  for (let i = 0; i < 4 * files.length + 4; i++) await new Promise(resolve => setImmediate(resolve));
+}
+const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); };
+
+const fixtureBase = 'https://example.test/paluru/';
+function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z', {
+  hash = '#daily-study', diagnosticsThrows = false, loadDiagnostics = true, photo = false,
+} = {}) {
   const listeners = {}, nodes = {}, timers = new Map();
-  const images = [];
-  let now = Date.parse(startsAt), timerId = 0, failingTag;
+  const images = [], reloads = [], routeChanges = [], stored = new Map(), logged = [];
+  let now = Date.parse(startsAt), timerId = 0, renderFailure;
   const addTimer = (callback, delay, interval = 0) => {
     timers.set(++timerId, { callback, at: now + delay, interval });
     return timerId;
@@ -226,20 +283,29 @@ function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z') {
   });
   for (const id of ['Panel', 'Status', 'Content', 'Reload', 'Back', 'Admin']) nodes['dailyStudy' + id] = element('div');
   nodes.dailyStudyAdmin.hidden = true;
+  nodes.dailyStudyReload.textContent = '再読み込み';
   const emit = (name, detail) => listeners[name]?.({ detail });
   const c = {
     BUILD_ID: build,
+    location: { hash, reload() { reloads.push(this.hash); } },
+    history: { replaceState(_, __, next) { routeChanges.push(next); c.location.hash = next; } },
+    localStorage: { getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value) },
+    console: { info: (...args) => logged.push(args) },
     document: {
-      hidden: false, body: element('body'), getElementById: id => nodes[id],
+      baseURI: fixtureBase, hidden: false, body: element('body'), getElementById: id => nodes[id],
       createElement(tag) {
-        if (failingTag === tag) {
-          failingTag = null;
-          throw new Error('fixture render exception');
+        if (renderFailure?.tag === tag) {
+          const { error } = renderFailure;
+          renderFailure = null;
+          throw error ?? new Error('fixture render exception');
         }
         return element(tag);
       },
       createElementNS: (_, tag) => element(tag),
-      addEventListener: (name, callback) => { listeners[name] = callback; },
+      addEventListener(name, callback) {
+        const earlier = listeners[name];
+        listeners[name] = event => { earlier?.(event); callback(event); };
+      },
       dispatchEvent(event) { view.events.push(event.type); emit(event.type, event.detail); },
     },
     Date: class extends Date { static now() { return now; } },
@@ -250,21 +316,35 @@ function screen(guardianOverrides, startsAt = '2026-12-31T12:00:00Z') {
     confirm: message => { view.confirms.push(message); return view.confirm(message); },
   };
   c.globalThis = c;
-  vm.runInNewContext(read('features/daily-study/page.js'), c);
-  vm.runInNewContext(read('features/daily-study/guardians.js'), c);
-  if (guardianOverrides) c.PALURUStudyGuardians = {...c.PALURUStudyGuardians, ...guardianOverrides};
-  vm.runInNewContext(read('features/daily-study/game.js'), c);
+  c.URL = URL;
+  const runScript = file => vm.runInNewContext(read(file), c, {filename: `${fixtureBase}${file}?v=${build}`});
+  if (loadDiagnostics) runScript('features/transport/diagnostics.js');
+  const diagnostics = c.PALURUTransportDiagnostics;
+  if (diagnosticsThrows) c.PALURUTransportDiagnostics = { ...diagnostics, record() { throw new Error('diagnostics exception'); } };
+  if (photo) {
+    photoBrowser(c);
+    runScript('features/daily-study/photo.js');
+  }
+  runScript('features/daily-study/page.js');
+  runScript('features/daily-study/game.js');
+  if (guardianOverrides === null) c.PALURUStudyGuardians = null;
+  else if (guardianOverrides) c.PALURUStudyGuardians = {...c.PALURUStudyGuardians, ...guardianOverrides};
   const dialog = c.document.body.children[0];
   const flush = () => new Promise(resolve => setImmediate(resolve));
   const view = {
-    calls: [], confirms: [], events: [], images, respond: async () => today(), confirm: () => true,
-    now: () => now,
-    failNextElement: tag => { failingTag = tag; },
-    signIn: role => emit('paruru:authenticated', {
-      context: {role}, dailyStudyApi: p => { view.calls.push(p); return view.respond(p); },
+    sent: [], receive: async () => ({saved: true, duplicate: false}),
+    calls: [], confirms: [], events: [], images, reloads, routeChanges, logged, respond: async () => today(), confirm: () => true,
+    diagnostics: () => JSON.parse(stored.get(diagnostics?.storageKey) ?? '[]'),
+    recordReload: () => nodes.dailyStudyReload,
+    request: payload => c.PALURUDailyStudy.request(payload),
+    now: () => now, photoUrls: () => c.photoUrls,
+    failNextElement: (tag, error) => { renderFailure = { tag, error }; },
+    signIn: (role, memberUserId, features) => emit('paruru:authenticated', {
+      context: {role, memberUserId, features}, dailyStudyApi: p => { view.calls.push(p); return view.respond(p); },
+      studyPhotoApi: (p, signal) => { view.sent.push({...p, signal}); return view.receive(p); },
     }),
     open: () => { let pending; emit('daily-study:opened', {waitUntil: x => { pending = x; }}); return pending; },
-    text: () => all(dialog).map(n => n.textContent).filter(Boolean).join('|'),
+    text: (root = dialog) => all(root).map(n => n.textContent).filter(Boolean).join('|'),
     adminText: () => all(nodes.dailyStudyContent).map(n => n.textContent).filter(Boolean).join('|'),
     status: () => nodes.dailyStudyStatus.textContent, adminHidden: () => nodes.dailyStudyAdmin.hidden,
     find: tag => all(dialog).filter(n => n.tag === tag),
@@ -319,6 +399,15 @@ const sampleQuestions = () => [
   question(2, {subject: '科学', prompt: '架空 B', kind: 'number'}),
   question(3, {subject: '公共', prompt: '架空 C', kind: 'order', items: ['架空項目一', '架空項目二'], review: true}),
 ];
+const reviewFolder = 'https://drive.google.com/drive/folders/synthetic-test-example';
+const testFever = (extra = {}) => ({
+  state: 'active', checked: true, upload_url: reviewFolder, started_at: '2026-12-31T20:55:00+09:00',
+  ends_at: '2027-01-01T07:00:00+09:00', correct: 2, bonus: 10, next: {correct: 5, bonus: 20},
+  good: false, queued: false, week_left: 1, ...extra,
+});
+const idleFever = (extra = {}) => testFever({
+  state: 'idle', started_at: null, ends_at: null, correct: 0, bonus: 0, next: null, ...extra,
+});
 function grade(v, questions = sampleQuestions(), attach = null) {
   v.respond = async p => {
     if (p.action === 'answer') questions = questions.map(q => q.slot === p.slot && !q.result
@@ -334,33 +423,487 @@ async function begin(v) {
   if (v.stage() === 'ready') await v.press('スタート');
 }
 
-test('a valid Today response with failed rendering shows the D1 title and can be reloaded', async () => {
+test('optional fever is isolated from quests and only strict Drive folders can reach a link', async () => {
+  const old = {...today(), badges: badges()};
+  assert.equal(api.validate(old), old);
+  const invalid = [
+    null, testFever({checked: 0}), testFever({week_left: 3}), testFever({good: 'true'}),
+    testFever({correct: -1}), testFever({bonus: 51}), testFever({queued: null}),
+    testFever({next: {correct: 5, bonus: 40}}), testFever({next: {correct: 2, bonus: 20}}),
+    testFever({ends_at: '2027-02-30T07:00:00+09:00'}), testFever({ends_at: '2026-12-31T22:00:00Z'}),
+    testFever({ends_at: '2026-12-31T20:00:00+09:00'}), idleFever({started_at: testFever().started_at}),
+    ...['javascript:alert(1)', 'https://drive.google.com.evil.invalid/drive/folders/synthetic',
+      'https://drive.google.com@evil.invalid/drive/folders/synthetic', 'http://drive.google.com/drive/folders/synthetic',
+      'https://drive.google.com/drive/folders/%2fsynthetic'].map(upload_url => testFever({upload_url})),
+  ];
+  for (const fever of invalid) {
+    const response = api.validate({...old, badges: badges({fever, bonus: 20, requests: [{...asked('open')[0], bonus: 20}]})});
+    assert.equal(response.questions, old.questions);
+    assert.equal(response.badges.fever, undefined);
+    assert.equal(response.badges.bonus, undefined);
+    assert.equal(response.badges.requests[0].bonus, undefined);
+  }
+  assert.equal(api.validate({...old, badges: badges({fever: testFever(), bonus: '10'})}).badges.fever, undefined);
+  const requestBonus = [{...asked('open')[0], bonus: 201}];
+  const sanitized = api.validate({...old, badges: badges({fever: testFever(), bonus: 10, requests: requestBonus})});
+  assert(sanitized.badges.fever);
+  assert.equal(sanitized.badges.requests[0].bonus, undefined);
+
+  const v = screen();
+  grade(v, sampleQuestions(), badges({fever: invalid.at(-1), bonus: 20}));
+  await begin(v);
+  assert.equal(v.stage(), 'quest');
+  await v.press('もどる');
+  await v.press('紋章');
+  assert.doesNotMatch(v.text(), /フィーバー|小テスト/);
+  assert.match(v.text(), /2枚 = 200円/);
+});
+
+test('only a crest tag appears on Home, and Palulu shows progress and refreshes after upload', async () => {
+  const v = screen();
+  let current = testFever({ends_at: '2027-01-02T01:11:00+09:00'});
+  v.respond = async () => ({...today(), badges: badges({ready: 0, fever: current, bonus: current.bonus})});
+  v.signIn('self_record');
+  await v.open();
+  assert.equal(v.select('.dsg-fever-crest').attributes['aria-label'], '紋章・フィーバー');
+  assert.equal(v.select('.dsg-fever-tag').textContent, 'フィーバー');
+  assert.doesNotMatch(v.text(), /残り時間|フィーバー中|\+10円/);
+  await v.press('紋章・フィーバー');
+  assert.match(v.text(), /いまフィーバー中やで！.*残り時間.*あと1日4時間.*次の交換に.*\+10円.*あと3問.*正解で.*\+20円/);
+  const gauge = v.find('progress').find(el => /次のボーナス/.test(el.attributes['aria-label']));
+  assert.deepEqual([gauge.value, gauge.max], [2, 5]);
+  const [upload] = v.find('a').filter(a => a.textContent === '小テストを出す');
+  assert.deepEqual([upload.href, upload.target, upload.rel], [reviewFolder, '_blank', 'noopener noreferrer']);
+  assert.match(upload.className, /dsg-primary/);
+  assert.match(v.text(), /写真を出すと \+10円。.*5問正解で \+20円、.*10問で \+40円。.*最高 \+50円.*朝7時.*週に2回/);
+  upload.onclick();
+  v.hidden(true);
+  current = testFever({correct: 8, bonus: 20, next: {correct: 10, bonus: 40}});
+  v.hidden(false);
+  await v.advance(0);
+  assert.equal(v.stage(), 'badges');
+  assert.match(v.text(), /\+20円.*あと2問.*正解で.*\+40円/);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+  current = testFever({correct: 10, bonus: 50, next: null, good: true, queued: true});
+  await v.press('出したよ');
+  assert.match(v.text(), /\+50円.*最高まで育ったよ.*いい点のごほうび \+10円.*次のフィーバーも1回/);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today', 'today']);
+});
+
+test('idle shows the normal guide, the checked error, or the weekly limit and pending bonus as supplied', async () => {
+  const v = screen();
+  let current = idleFever(), bonus = 0;
+  v.respond = async () => ({...today(), badges: badges({ready: 0, fever: current, bonus})});
+  v.signIn('self_record');
+  await v.open();
+  assert.equal(v.select('.dsg-fever-tag'), undefined);
+  await v.press('紋章');
+  assert.equal(v.select('.dsg-palulu-balloon').textContent, 'おつかれさま。よう頑張ったね');
+  assert.match(v.text(), /小テストの写真を出すと.*フィーバーになるよ/);
+  current = idleFever({checked: false});
+  await v.press('出したよ');
+  assert.match(v.text(), /写真の確認がうまくいかんかった。.*あとでもう一回見てみるね/);
+  current = idleFever({week_left: 0}); bonus = 20;
+  await v.press('出したよ');
+  assert.match(v.text(), /今週のフィーバーはおしまい。.*また来週な.*前のフィーバーの.*\+20円.*次の交換で渡すね/);
+  assert.doesNotMatch(v.text(), /小テストの写真を出すと|のこり|育ったよ/);
+});
+
+test('a successful submission recheck adds the matching guide until the learner leaves the room', async t => {
+  for (const [fever, crest, line] of [
+    [idleFever(), '紋章', '確認できたら始まるよ'],
+    [testFever(), '紋章・フィーバー', '確認できたら順番に入れるね'],
+  ]) {
+    for (const trigger of ['button', 'folder']) {
+      await t.test(`${fever.state} via ${trigger}`, async () => {
+        const v = screen();
+        v.respond = async () => ({...today(), badges: badges({fever, bonus: fever.bonus})});
+        v.signIn('self_record'); await v.open(); await v.press(crest);
+        v.hidden(true);
+        v.hidden(false);
+        await v.advance(0);
+        assert.doesNotMatch(v.text(), /ありがとう。/);
+        assert.equal(v.calls.length, 1);
+        assert.match(v.text(), /フィーバーのきまり\|確認は朝と夕方の1日2回。\|出した時からの正解も数えるよ。/);
+        if (trigger === 'button') await v.press('出したよ');
+        else {
+          v.find('a').find(a => a.textContent === '小テストを出す').onclick();
+          v.hidden(true);
+          v.hidden(false);
+          await v.advance(0);
+        }
+        assert.equal(v.calls.length, 2);
+        assert.equal(v.text(v.select('.dsg-fever-confirmation-wait')), `ありがとう。|${line}`);
+        await v.advance(60000);
+        assert.match(v.text(), /ありがとう。/);
+        await v.press('もどる');
+        assert.doesNotMatch(v.text(), /ありがとう。|確認できたら/);
+        await v.press(crest);
+        assert.doesNotMatch(v.text(), /ありがとう。/);
+      });
+    }
+  }
+});
+
+test('a submission recheck suppresses the confirmation wait when the response settles or blocks it', async t => {
+  for (const [label, previous, next, expected] of [
+    ['new fever', idleFever(), testFever(), /いまフィーバー中やで！/],
+    ['replacement fever', testFever(), testFever({started_at: '2026-12-31T20:58:00+09:00'}), /いまフィーバー中やで！/],
+    ['new queue', testFever(), testFever({queued: true}), /次のフィーバーも1回/],
+    ['unchecked', idleFever(), idleFever({checked: false}), /写真の確認がうまくいかんかった/],
+    ['weekly limit', idleFever(), idleFever({week_left: 0}), /今週のフィーバーはおしまい/],
+    ['weekly limit while active', testFever(), testFever({week_left: 0}), /いまフィーバー中やで！/],
+  ]) {
+    await t.test(label, async () => {
+      const v = screen();
+      let fever = previous;
+      v.respond = async () => ({...today(), badges: badges({fever, bonus: fever.bonus})});
+      v.signIn('self_record'); await v.open();
+      await v.press(previous.state === 'active' ? '紋章・フィーバー' : '紋章');
+      fever = next;
+      await v.press('出したよ');
+      assert.match(v.text(), expected);
+      assert.doesNotMatch(v.text(), /ありがとう。/);
+    });
+  }
+});
+
+test('a failed submission recheck reports the error without leaving a confirmation wait', async () => {
+  const v = screen();
+  v.respond = async () => ({...today(), badges: badges({fever: idleFever(), bonus: 0})});
+  v.signIn('self_record'); await v.open(); await v.press('紋章');
+  await v.press('出したよ');
+  assert.match(v.text(), /ありがとう。/);
+  v.respond = async () => { throw new Error('fixture request failed'); };
+  await v.press('出したよ');
+  assert.equal(v.stage(), 'badges');
+  assert(v.select('.dsg-error').textContent);
+  assert.doesNotMatch(v.text(), /ありがとう。/);
+});
+
+test('exchanging mid-fever shows the amount still to earn at the next step', async () => {
+  const v = screen();
+  const fever = testFever({correct: 8, bonus: 20, next: {correct: 10, bonus: 40}});
+  let current = badges({ready: 2, fever, bonus: 20});
+  v.respond = async ({action}) => {
+    if (action === 'redeem') current = badges({ready: 0, fever, bonus: 0, requests: [{...asked('open')[0], yen: 220, bonus: 20}]});
+    return {...today(), badges: current};
+  };
+  v.signIn('self_record'); await v.open(); await v.press('紋章・フィーバー');
+  assert.match(v.text(), /次の交換に.*\+20円.*あと2問.*正解で.*\+40円/);
+  await v.press('換金する');
+  assert.match(v.text(), /2枚を220円に換金します/);
+  await v.press('はい');
+  assert.match(v.text(), /申請中 2枚・220円/);
+  current = {...current, requests: [{...current.requests[0], state: 'paid', closed_at: '2026-12-31T21:00:00+09:00'}]};
+  await v.press('出したよ');
+  const guide = v.text(v.select('.dsg-fever-lines'));
+  assert.match(guide, /ここまでの分は渡したよ.*あと2問.*正解で.*\+20円/);
+  assert.doesNotMatch(guide, /次の交換に|\+0円|\+40円/);
+});
+
+test('the next step keeps good-mark and earlier fever yen in the exchange total', async () => {
+  for (const [extra, bonus, expected] of [
+    [{good: true, bonus: 20}, 20, 30],
+    [{}, 30, 40],
+    [{good: true, bonus: 30, correct: 8, next: {correct: 10, bonus: 40}}, 10, 30],
+  ]) {
+    const v = screen();
+    const fever = testFever({correct: 3, ...extra});
+    v.respond = async () => ({...today(), badges: badges({fever, bonus})});
+    v.signIn('self_record'); await v.open(); await v.press('紋章・フィーバー');
+    assert.match(v.text(v.select('.dsg-fever-lines')), new RegExp(`次の交換に.*\\+${bonus}円.*あと2問.*正解で.*\\+${expected}円`));
+  }
+});
+
+test('expiry at the legacy 07:00 check uses that same refresh and can show the queued fever', async () => {
+  const v = screen(undefined, '2027-01-01T06:59:00+09:00');
+  let current = testFever();
+  v.respond = async () => ({...today(), badges: badges({fever: current, bonus: current.bonus})});
+  v.signIn('self_record'); await v.open(); await v.press('紋章・フィーバー');
+  current = testFever({started_at: '2027-01-01T07:00:00+09:00', ends_at: '2027-01-02T07:00:00+09:00'});
+  await v.advance(60000);
+  assert.match(v.text(), /いまフィーバー中やで！.*あと1日0時間/);
+  assert.doesNotMatch(v.text(), /ありがとう。/);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+});
+
+test('the countdown ticks in place and expiry returns to idle and refreshes once', async () => {
+  const v = screen();
+  const current = testFever({ends_at: '2026-12-31T21:02:00+09:00'});
+  v.respond = async () => ({...today(), badges: badges({fever: current, bonus: 10})});
+  v.signIn('self_record'); await v.open(); await v.press('紋章・フィーバー');
+  const clock = v.select('.dsg-fever-time');
+  assert.equal(clock.textContent, 'あと2分');
+  await v.advance(60000);
+  assert.equal(v.select('.dsg-fever-time'), clock);
+  assert.equal(clock.textContent, 'あと1分');
+  assert.equal(v.calls.length, 1);
+  await v.advance(60000);
+  assert.equal(v.select('.dsg-fever-time'), undefined);
+  assert.doesNotMatch(v.text(), /いまフィーバー中|あと0分/);
+  assert.match(v.text(), /前のフィーバーの.*\+10円/);
+  await v.advance(180000);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+  await v.press('もどる');
+  assert.equal(v.select('.dsg-fever-tag'), undefined);
+});
+
+test('expiry while confirming an exchange defers refresh and never rewrites its total', async () => {
+  const v = screen();
+  let data = badges({ready: 1, bonus: 20, fever: testFever({ends_at: '2026-12-31T21:00:10+09:00'})});
+  v.respond = async () => ({...today(), badges: data});
+  v.signIn('self_record'); await v.open(); await v.press('紋章・フィーバー');
+  assert.match(v.text(), /1枚 100円 ＋ フィーバー 20円 = 120円/);
+  assert.doesNotMatch(v.find('a').find(el => el.textContent === '小テストを出す').className, /dsg-primary/);
+  await v.press('換金する');
+  assert.match(v.text(), /1枚を120円に換金します/);
+  data = badges({ready: 1, bonus: 20, fever: idleFever()});
+  await v.advance(10000);
+  assert.deepEqual(v.calls.map(p => p.action), ['today']);
+  await v.press('やめる');
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+  assert.match(v.text(), /前のフィーバーの.*\+20円/);
+});
+
+test('Palulu celebrates a crossed step using the amount still pending after the answer', async () => {
+  for (const [before, after, correct, expected, pending = after.bonus] of [
+    [4, testFever({correct: 5, bonus: 20, next: {correct: 10, bonus: 40}}), true, 20],
+    [9, testFever({correct: 10, bonus: 40, next: null}), true, 40],
+    [9, testFever({correct: 10, bonus: 40, next: null}), true, 20, 20],
+    [4, testFever({correct: 5, bonus: 20, next: {correct: 10, bonus: 40}}), true, 40, 40],
+    [2, testFever({correct: 3}), true, null],
+    [4, testFever({correct: 5, bonus: 20, started_at: '2026-12-31T21:00:00+09:00', next: {correct: 10, bonus: 40}}), true, null],
+    [4, testFever({correct: 5, bonus: 20, next: {correct: 10, bonus: 40}}), false, null],
+  ]) {
+    const v = screen();
+    const previous = testFever(before >= 5 ? {correct: before, bonus: 20, next: {correct: 10, bonus: 40}} : {correct: before});
+    v.respond = async p => {
+      const saved = p.action === 'answer', fever = saved ? after : previous;
+      const bonus = saved ? pending : previous.bonus + pending - after.bonus;
+      return {...today([question(1, {result: saved ? result(correct) : null})]), badges: badges({fever, bonus})};
+    };
+    await begin(v);
+    v.type('架空'); await v.submit();
+    assert.equal(v.stage(), 'judgement');
+    const pop = v.select('.dsg-fever-growth');
+    if (expected === null) assert.equal(pop, undefined);
+    else {
+      assert.equal(pop.children[1].textContent, `ボーナスが +${expected}円に育ったよ！`);
+      assert.match(pop.children[0].src, /palulu\.webp/);
+      await v.press('もどる');
+      await v.press('紋章・フィーバー');
+      assert.match(v.text(v.select('.dsg-fever-lines')), new RegExp(`次の交換に.*\\+${expected}円`));
+    }
+  }
+  assert.match(read('features/daily-study/game.css'), /prefers-reduced-motion: reduce[\s\S]*animation: none !important/);
+});
+
+test('admin status shows a fever ledger and requests with bonus; marks honor confirmation, busy and failures', async () => {
+  const v = screen();
+  const start = testFever().started_at, end = testFever().ends_at;
+  const rows = [
+    {number: 1, state: 'active', started_at: start, ends_at: end, photos: 2, correct: 5, bonus: 20, good: false},
+    {number: 2, state: 'waiting', started_at: null, ends_at: null, photos: 1, correct: 0, bonus: 10, good: false},
+    {number: 3, state: 'ended', started_at: start, ends_at: end, photos: 1, correct: 10, bonus: 50, good: true},
+    {number: 4, state: 'excluded', started_at: null, ends_at: null, photos: 1, correct: 0, bonus: 0, good: false},
+  ];
+  const response = (fevers = rows) => ({days: [], badges: badges({bonus: 20, fever: idleFever(), fevers,
+    requests: [{...asked('open')[0], yen: 220, bonus: 20}]})});
+  v.signIn('self_record');
+  await assert.rejects(v.request({action: 'fever_mark', number: 1, result: 'good'}), {code: 'FORBIDDEN'});
+  assert.equal(v.calls.length, 0);
+  v.signIn('admin', 'fixture-admin', {'daily-study': true});
+  v.respond = async () => response();
+  await v.open();
+  assert.match(v.adminText(), /換金の申請：.*2枚・220円.*内訳 200円 ＋.*フィーバー 20円/);
+  assert.match(v.adminText(), /まだ換金していないバッジ：.*2枚・220円.*内訳 200円 ＋.*フィーバー 20円/);
+  assert.match(v.adminText(), /小テストのフィーバー.*目安は6割以上.*開催中.*写真 2枚.*正解 5問.*ボーナス 20円.*順番待ち.*終了.*対象外/);
+  assert.deepEqual(v.findAdmin('a').map(el => [el.href, el.rel]), [[reviewFolder, 'noopener noreferrer']]);
+  assert.equal(v.findAdmin('button').filter(el => el.textContent === 'いい点（+10円）').length, 2);
+  v.confirm = () => false;
+  await v.press('いい点（+10円）', true);
+  assert.match(v.confirms.at(-1), /いい点.*あとから変えられません/);
+  assert.equal(v.calls.length, 1);
+  v.confirm = () => true;
+  let release;
+  v.respond = () => new Promise(resolve => { release = resolve; });
+  await v.press('いい点（+10円）', true);
+  assert.deepEqual({...v.calls.at(-1)}, {action: 'fever_mark', number: 1, result: 'good'});
+  assert.match(v.status(), /保存中/);
+  assert(v.findAdmin('button').every(el => el.disabled));
+  const marked = [{...rows[0], good: true, bonus: 30}, ...rows.slice(1)];
+  release(response(marked));
+  await v.advance(0);
+  assert.match(v.status(), /いい点.*記録しました/);
+  assert.equal(v.findAdmin('button').filter(el => el.textContent === 'いい点（+10円）').length, 1);
+  v.respond = async () => response(marked);
+  await v.press('対象外にする', true);
+  assert.match(v.confirms.at(-1), /対象外.*あとから変えられません/);
+  assert.deepEqual({...v.calls.at(-1)}, {action: 'fever_mark', number: 2, result: 'excluded'});
+  assert.match(v.adminText(), /受け取ったデータの形を確認できませんでした/);
+  v.respond = async () => response([marked[0], {...rows[1], state: 'excluded'}, ...rows.slice(2)]);
+  await v.press('対象外にする', true);
+  assert.match(v.status(), /対象外として記録しました/);
+  assert.equal(v.findAdmin('button').filter(el => el.textContent === '対象外にする').length, 0);
+  v.respond = async () => response([{...rows[0], photos: -1}]);
+  await v.open();
+  assert.doesNotMatch(v.adminText(), /小テストのフィーバー/);
+  assert.match(v.adminText(), /本人のバッジ/);
+});
+
+test('granted viewers only load the read-only record and a denied reload clears it', async () => {
+  for (const role of ['', 'self_record', 'guardian']) {
+    const v = screen();
+    v.respond = async () => ({released: true, bank_total: 42, days: [{day: '2026-12-31', opened_at: null, results: []}],
+      badges: badges({fever: idleFever(), fevers: [{number: 1, state: 'waiting', started_at: null, ends_at: null,
+        photos: 1, correct: 0, bonus: 0, good: false}], requests: [...asked('open'), {...asked('paid')[0], number: 2}]})});
+    v.signIn(role, 'fixture-viewer', {'daily-study': true});
+    await v.open();
+    assert.deepEqual(v.calls.map(p => p.action), ['status']);
+    assert.equal(v.adminHidden(), false);
+    assert.equal(v.stage(), null);
+    const [intro] = v.findAdmin('p');
+    assert.equal(intro.className, 'ds-sub');
+    assert.equal(intro.textContent, '見るだけの画面です。');
+    assert.match(v.adminText(), /^見るだけの画面です。.*本人のバッジ.*換金の申請：2枚・200円.*これまでの換金.*小テストのフィーバー.*順番待ち.*本人の記録（14日分）.*未開封.*最後に読み込んだ時刻/);
+    assert.equal(v.findAdmin('button').length, 0);
+    assert.equal(v.findAdmin('a').length, 0);
+    assert.doesNotMatch(v.adminText(), /渡した|取り消す|いい点の目安|対象外にする|写真フォルダ|本人の画面を試す/);
+    for (const action of ['settle', 'fever_mark', 'today', 'answer', 'redeem', 'nudge_seen']) {
+      await assert.rejects(v.request({action}), {code: 'FORBIDDEN'});
+    }
+    assert.equal(v.calls.length, 1);
+    v.respond = async () => { throw Object.assign(new Error('fixture access revoked'), {code: 'FORBIDDEN'}); };
+    v.recordReload().onclick();
+    await v.advance(0);
+    assert.deepEqual(v.calls.map(p => p.action), ['status', 'status']);
+    assert.match(v.status(), /使える人が決まっています/);
+    assert.equal(v.adminText(), '見るだけの画面です。');
+  }
+});
+
+test('changing between the granted learner and a viewer resets the previous screen', async () => {
+  const v = screen();
+  const features = {'daily-study': true};
+  v.signIn('self_record', 'second_son', features);
+  await v.open();
+  assert.equal(v.stage(), 'home');
+  assert(v.adminHidden());
+  v.signIn('self_record', 'fixture-viewer', features);
+  assert.equal(v.stage(), null);
+  v.respond = async p => p.action === 'status' ? {days: [], badges: badges()} : today();
+  await v.open();
+  assert.match(v.adminText(), /本人のバッジ/);
+  v.signIn('self_record', 'fixture-viewer', {'daily-study': false});
+  assert.equal(v.adminText(), '');
+  assert(v.adminHidden());
+  v.signIn('self_record', 'second_son', features);
+  await v.open();
+  assert.equal(v.stage(), 'home');
+  assert(v.adminHidden());
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'status', 'today']);
+});
+
+test('a number answer displays its unit separately from the submitted value', async () => {
+  const v = screen();
+  grade(v, [question(1, {kind: 'number', unit_label: 'mL'})]);
+  await begin(v);
+  const unit = v.select('.dsg-unit');
+  assert.equal(unit?.tag, 'span');
+  assert.equal(unit.textContent, 'mL');
+  v.type('12.5');
+  await v.submit();
+  assert.equal(v.calls.at(-1).action, 'answer');
+  assert.equal(v.calls.at(-1).value, '12.5');
+});
+
+test('a valid Today response with a render failure stores one safe D1 and reloads the existing route', async () => {
   const v = screen();
   v.respond = async () => { v.failNextElement('img'); return today(); };
   v.signIn('self_record');
   await v.open();
   assert.equal(v.heading(), '塔を表示できません');
-  assert.match(v.text(), /（D1）/);
-  v.respond = async () => today();
-  await v.press('もう一度');
-  assert.equal(v.stage(), 'home');
+  const location = v.text().match(/（D1・(page\.js:\d+)）/)?.[1];
+  assert(location);
+  const records = v.diagnostics();
+  assert.equal(records.length, 1);
+  const {requestClass, action, errorCode, classification, outcome, buildId} = records[0];
+  assert.deepEqual({requestClass, action, errorCode, classification, outcome, buildId}, {
+    requestClass: 'study', action: 'study.render', errorCode: `D1_${location.toUpperCase().replace(/[.:]/g, '_')}`,
+    classification: 'unknown', outcome: 'unresolved', buildId: build,
+  });
+  assert.doesNotMatch(JSON.stringify([v.text(), records, v.logged]), /fixture render exception|問い|架空|https:\/\//);
+  await v.advance(86400000);
+  assert.deepEqual(v.reloads, []);
+  await v.press('画面を読み直す');
+  assert.deepEqual(v.routeChanges, []);
+  assert.deepEqual(v.reloads, ['#daily-study']);
+  assert.deepEqual(v.calls.map(p => p.action), ['today']);
 });
 
-test('admin record distinguishes a display failure from a transport error', async () => {
-  const v = screen();
+test('admin record distinguishes N1 and reloads the document for D1, adding the study route if needed', async () => {
+  const v = screen(undefined, undefined, {hash: ''});
   v.signIn('admin');
   v.respond = async () => { throw {code: 'DAILY_STUDY_NETWORK'}; };
   await v.open();
   assert.match(v.adminText(), /（N1）/);
+  assert.equal(v.recordReload().textContent, '再読み込み');
   v.respond = async () => { v.failNextElement('table'); return {days: []}; };
   await v.open();
-  assert.match(v.status(), /（D1）$/);
+  assert.match(v.status(), /（D1・page\.js:\d+）$/);
   assert.doesNotMatch(v.adminText(), /（N1）/);
-  v.respond = async () => ({days: []});
-  await v.open();
-  assert.equal(v.status(), '');
-  assert.match(v.adminText(), /本人の記録（14日分）/);
-  assert.doesNotMatch(v.adminText(), /（N1）|（D1）/);
+  assert.equal(v.recordReload().textContent, '画面を読み直す');
+  v.recordReload().onclick();
+  assert.deepEqual(v.routeChanges, ['#daily-study']);
+  assert.deepEqual(v.reloads, ['#daily-study']);
+  assert.deepEqual(v.calls.map(p => p.action), ['status', 'status']);
+});
+
+test('D1 accepts Safari frames from the study scripts only and survives broken diagnostics', async () => {
+  const v = screen(undefined, undefined, {diagnosticsThrows: true});
+  const stack = [
+    'sceneFor@https://third-party.test/paluru/features/daily-study/game.js:20:5',
+    'sceneFor@https://example.test/other/features/daily-study/game.js:23:5',
+    `sceneFor@${fixtureBase}features/daily-study/game.js?v=${build}:33:5`,
+  ].join('\n');
+  v.respond = async () => {
+    v.failNextElement('img', {message: 'fixture private message', stack});
+    return today();
+  };
+  v.signIn('self_record'); await v.open();
+  assert.match(v.text(), /（D1・game\.js:33）/);
+  assert.doesNotMatch(v.text(), /private message|https:\/\//);
+  assert.equal(v.diagnostics().length, 0);
+  await v.press('画面を読み直す');
+  assert.deepEqual(v.reloads, ['#daily-study']);
+  assert.deepEqual(v.calls.map(p => p.action), ['today']);
+});
+
+test('D1 without an owned frame stores and shows only the base code', async () => {
+  for (const error of [{}, {stack: '    at render (https://third-party.test/features/daily-study/game.js:4:1)'}]) {
+    const v = screen();
+    v.respond = async () => { v.failNextElement('img', error); return today(); };
+    v.signIn('self_record'); await v.open();
+    assert.match(v.text(), /（D1）/);
+    assert.deepEqual(v.diagnostics().map(record => record.errorCode), ['D1']);
+  }
+});
+
+test('network and unreadable response errors keep the request retry button', async () => {
+  for (const [code, label] of [['DAILY_STUDY_NETWORK', 'N1'], ['DAILY_STUDY_UNREADABLE', 'R1']]) {
+    const v = screen();
+    v.respond = async () => { throw {code}; };
+    v.signIn('self_record'); await v.open();
+    assert.equal(v.heading(), '塔につながりません');
+    assert(v.text().includes(`（${label}）`));
+    v.respond = async () => today();
+    await v.press('もう一度');
+    assert.equal(v.stage(), 'home');
+    assert.deepEqual(v.calls.map(p => p.action), ['today', 'today']);
+    assert.deepEqual(v.reloads, []);
+    assert.deepEqual(v.diagnostics(), []);
+  }
 });
 
 test('an answer whose first response was lost is sent twice and applied once', async () => {
@@ -383,7 +926,7 @@ test('an answer whose first response was lost is sent twice and applied once', a
   assert.equal(v.text().match(/撃破！/g)?.length, 1);
 });
 
-test('an answer display failure shows D1 and reloads the saved answer without resubmitting', async () => {
+test('an answer display failure reloads the document without resubmitting or fetching', async () => {
   const v = screen(), questions = sampleQuestions();
   let saved = today(questions);
   v.respond = async payload => {
@@ -397,10 +940,11 @@ test('an answer display failure shows D1 and reloads the saved answer without re
   v.type('架空の答え');
   await v.submit();
   assert.equal(v.heading(), '塔を表示できません');
-  assert.match(v.text(), /（D1）/);
-  await v.press('もう一度');
-  assert.equal(v.stage(), 'home');
-  assert.deepEqual(v.calls.map(payload => payload.action), ['today', 'answer', 'today']);
+  assert.match(v.text(), /（D1・page\.js:\d+）/);
+  await v.press('画面を読み直す');
+  assert.deepEqual(v.reloads, ['#daily-study']);
+  assert.deepEqual(v.calls.map(payload => payload.action), ['today', 'answer']);
+  assert.doesNotMatch(JSON.stringify([v.text(), v.diagnostics(), v.logged]), /fixture render exception|架空の答え|<架空 A>|解説/);
 });
 
 test('pure limits, floors from units, nearest badge and retained admin badge rows', () => {
@@ -1401,6 +1945,67 @@ const completedQuests = questions => questions.map(q => ({...q, result: result(t
 const atJst = (day, time) => `${day}T${time}+09:00`;
 const announce = (data, next_at = data.schedule?.next_at ?? closesAt) => ({...data, next_at});
 
+test('Home uses initials for unregistered subjects in completed morning, open evening and legacy days', async () => {
+  const cases = [
+    [plan(false, completedQuests(planQuestions())), beforeEvening, /朝のクエスト 3\/3/],
+    [plan(true), eveningAt, /夜のクエスト 0\/3/],
+    [today(sampleQuestions()), eveningAt, /1の間・未登録化学/],
+  ];
+  for (const [data, time, expected] of cases) {
+    const v = screen(null, time);
+    v.respond = async () => ({...data, questions: data.questions.map(q => ({...q, subject: `未登録${q.subject}`}))});
+    v.signIn('self_record'); await v.open();
+    assert.equal(v.stage(), 'home');
+    assert.match(v.text(), expected);
+    assert(v.select('.dsg-stage-initial'));
+    assert(v.images.every(image => !image.src.includes('-icon.webp')));
+  }
+});
+
+test('unregistered subjects use fallback art in battle, judgement and review', async () => {
+  const v = screen();
+  grade(v, [question(2, {subject: '未登録科目', kind: 'number'})]);
+  await begin(v);
+  assert.equal(v.stage(), 'quest');
+  assert.equal(v.select('.dsg-nameplate').textContent, '未登録科目の守護者');
+  for (const stage of ['quest', 'judgement', 'review']) {
+    if (stage === 'judgement') {
+      v.type('1'); await v.submit();
+    } else if (stage === 'review') {
+      await v.press('結果へ');
+      assert.equal(v.stage(), 'result');
+      await v.press('復習の間');
+    }
+    assert.equal(v.stage(), stage);
+    assert.match(v.select('.dsg-character').className, /dsg-rune/);
+    assert.match(v.select('.dsg-room').className, /dsg-neutral-room/);
+  }
+  await v.press('答えを見る');
+  assert.match(v.text(), /正しい答え/);
+  assert.deepEqual(v.calls.map(p => p.action), ['today', 'answer']);
+});
+
+test('page.js and game.js alone show the real stage icons, battle figures and rooms', async () => {
+  const subjects = [
+    ['英検', 'lexion-lion', 'eiken-trial-hall'],
+    ['化学', 'flask-slime', 'alchemy-workshop'],
+    ['科学', 'gear-golem', 'gear-chamber'],
+    ['公共', 'scale-griffin', 'justice-hall'],
+  ];
+  const artUrl = file => `./features/daily-study/art/${file}.webp?v=${build}`;
+  for (const [subject, figure, room] of subjects) {
+    const v = screen(undefined, undefined, {loadDiagnostics: false});
+    grade(v, [question(1, {subject, kind: 'number'})]);
+    v.signIn('self_record'); await v.open();
+    assert.equal(v.select('.dsg-stage-icon').src, artUrl(`${figure}-icon`), subject);
+    assert.equal(v.select('.dsg-stage-initial'), undefined, subject);
+    await v.press('冒険に出る');
+    assert.equal(v.stage(), 'quest', subject);
+    assert.equal(v.select('.dsg-character').src, artUrl(figure), subject);
+    assert.equal(v.select('.dsg-room').src, artUrl(room), subject);
+  }
+});
+
 for (const scheduled of [false, true]) {
   test(`${scheduled ? 'scheduled evening' : 'legacy'} completion follows next_at over midnight and opens the next morning`, async () => {
     const v = screen(undefined, atJst('2026-12-31', '23:59:59'));
@@ -2182,4 +2787,150 @@ test('admin record gives six released answers a line each', async () => {
   await v.open();
   assert.equal(v.findAdmin('li').length, 6);
   assert.doesNotMatch(v.adminText(), /20:00区切り/);
+});
+
+async function photoScreen(role = 'self_record', member = 'second_son') {
+  const v = screen(undefined, undefined, {photo: true});
+  v.respond = async () => ({...today(), trial: role === 'admin'});
+  v.signIn(role, member);
+  if (role === 'admin') { await v.open(); await v.press('本人の画面を試す', true); } else await v.open();
+  await v.press('成績・小テスト');
+  assert.equal(v.stage(), 'photo');
+  return v;
+}
+
+test('the crest and the photo entry share one row under the full-width quest button', async () => {
+  const v = screen(undefined, undefined, {photo: true});
+  v.signIn('self_record', 'second_son'); await v.open();
+  const crest = v.select('.dsg-fever-crest'), photo = v.select('.dsg-photo-entry');
+  assert.equal(crest.parent, photo.parent);
+  assert.equal(crest.parent.children.indexOf(photo), crest.parent.children.indexOf(crest) + 1);
+  for (const el of [crest, photo]) assert.doesNotMatch(el.className, /dsg-full-row/);
+  assert.match(v.find('button').find(el => el.textContent === '冒険に出る').parent.className, /^dsg-dock/);
+});
+
+test('photos are shown as submitted only after the server confirms, and a retry sends the same picture', async () => {
+  const v = await photoScreen();
+  await choosePhotos(v, []);
+  assert.match(v.text(), /撮って出そう/);
+  await choosePhotos(v, [{data: 'A'}]);
+  assert.match(v.text(), /送信前/);
+  assert.equal(v.sent.length, 0);
+  for (const failure of [async () => { throw new TypeError('offline'); }, async () => ({}), async () => ({saved: false, duplicate: false})]) {
+    v.receive = failure;
+    await v.press(v.sent.length ? 'もう一度送る' : '提出する'); await settle();
+    assert.match(v.text(), /未提出.*届いたか確認できませんでした/);
+    assert.doesNotMatch(v.text(), /提出しました|ログイン/);
+  }
+  v.receive = async () => ({saved: true, duplicate: true});
+  await v.press('もう一度送る'); await settle();
+  assert.match(v.text(), /1枚 提出しました.*前に提出ずみ/);
+  assert.deepEqual([...new Set(v.sent.map(p => p.image))], ['A-2100x2800']);
+  assert.deepEqual(Object.keys(v.sent[0]).sort(), ['image', 'signal']);
+});
+
+test('a camera result that arrives after leaving or signing out is dropped', async () => {
+  for (const leave of [v => v.press('もどる'), v => v.lock()]) {
+    const v = await photoScreen(), input = v.find('input')[0];
+    await leave(v); await settle();
+    const stage = v.stage();
+    input.files = [{data: 'A'}]; input.onchange(); await settle();
+    assert.equal(v.stage(), stage);
+    assert.equal(v.photoUrls().size, 0);
+  }
+});
+
+test('a retake replaces only its own photo, and every picture is released on leaving', async () => {
+  const v = await photoScreen();
+  await choosePhotos(v, [{data: 'A'}, {data: 'B'}], true);
+  await v.press('1枚目・送信前');
+  await v.press('撮り直す');
+  await choosePhotos(v, [{data: 'C'}]);
+  await v.press('提出する（2枚）'); await settle();
+  assert.deepEqual(v.sent.map(p => p.image[0]), ['C', 'B']);
+  await v.press('塔にもどる'); await settle();
+  assert.equal(v.photoUrls().size, 0);
+});
+
+test('several photos are sent in order and only the unsent ones are repeated', async () => {
+  const v = await photoScreen();
+  await choosePhotos(v, [{data: 'A'}, {bad: true}, {data: 'B'}, {data: 'C'}], true);
+  assert.match(v.text(), /3\/3枚目.*1枚の写真を読めませんでした/);
+  v.receive = async p => { if (p.image.startsWith('B')) throw Object.assign(new Error('x'), {code: 'BUSY'}); return {saved: true, duplicate: false}; };
+  await v.press('提出する（3枚）'); await settle();
+  assert.match(v.text(), /2\/3枚目・未提出.*保存先を今は使えません/);
+  v.receive = async () => ({saved: true, duplicate: false});
+  await v.press('もう一度送る（2枚）'); await settle();
+  assert.match(v.text(), /3枚 提出しました/);
+  assert.deepEqual(v.sent.map(p => p.image[0]), ['A', 'B', 'B', 'C']);
+});
+
+test('sending locks the screen, and signing out aborts it and drops every photo', async () => {
+  const v = await photoScreen();
+  await choosePhotos(v, [{data: 'A'}]);
+  let finish;
+  v.receive = () => new Promise(resolve => { finish = resolve; });
+  await v.press('提出する'); await settle();
+  assert(v.find('button').every(el => el.disabled));
+  v.key('Escape');
+  assert.equal(v.stage(), 'photo');
+  v.lock();
+  assert.equal(v.stage(), null);
+  assert.equal(v.sent[0].signal.aborted, true);
+  finish({saved: true, duplicate: false}); await settle();
+  assert.equal(v.stage(), null);
+  assert.equal(v.text(), '');
+});
+
+test('a new study day does not replace photos that are not sent yet', async () => {
+  const v = await photoScreen();
+  await choosePhotos(v, [{data: 'A'}]);
+  await v.advance(24 * 60 * 60 * 1000);
+  v.hidden(true); v.hidden(false); await settle();
+  assert.equal(v.stage(), 'photo');
+  assert.match(v.text(), /送信前/);
+  await v.press('もどる'); await settle();
+  assert.notEqual(v.stage(), 'photo');
+  assert(v.calls.length > 1);
+});
+
+test('an administrator sends a test unless the learner is chosen', async () => {
+  const v = await photoScreen('admin', 'father');
+  assert.match(v.text(), /試し解きとは別の操作です/);
+  assert.doesNotMatch(v.text(), /本人の記録には入りません/);
+  await choosePhotos(v, [{data: 'A'}]);
+  await v.press('テスト送信する'); await settle();
+  assert.match(v.text(), /テストの写真を1枚保存しました.*成績には入りません/);
+  await v.press('続けて出す');
+  v.find('input').filter(el => el.type === 'radio')[1].onchange();
+  await choosePhotos(v, [{data: 'B'}]);
+  await v.press('次男の成績として提出する'); await settle();
+  assert.deepEqual(v.sent.map(({target, test}) => [target, test]), [['second_son', true], ['second_son', undefined]]);
+});
+
+test('the photo request is limited to the learner and administrators and keeps to its fields', async () => {
+  const source = read('app.js'), sent = [];
+  const c = vm.createContext({appAuthenticationState: 'active_member', AbortController, setTimeout, clearTimeout,
+    activeMembershipContext: null, callHomeControlApi: async body => { sent.push(body); return {saved: true}; }});
+  for (const [start, end] of [['function isViewAllowed_(', '\nfunction getViewNavigationItems_'],
+    ['function createHomeControlError(', '\nfunction buildHomeAgentPayload'],
+    ['async function callAuthenticatedStudyPhoto_(', '\nasync function callAuthenticatedDailyStudy_']]) {
+    vm.runInContext(source.slice(source.indexOf(start), source.indexOf(end)), c);
+  }
+  const as = (role, memberUserId, features) => { c.activeMembershipContext = {role, memberUserId, features, allowedViews: ['home']}; };
+  for (const who of [['self_record', 'mother', {'daily-study': true}], ['guardian', 'x', {'daily-study': true}], ['self_record', 'second_son', {'daily-study': false}]]) {
+    as(...who);
+    await assert.rejects(c.callAuthenticatedStudyPhoto_({image: 'x'}), {code: 'FORBIDDEN'});
+  }
+  as('self_record', 'second_son');
+  await c.callAuthenticatedStudyPhoto_({image: 'x', homeId: 'y'});
+  assert.deepEqual({...sent[0]}, {action: 'studyPhoto.submit', image: 'x'});
+  assert.equal(sent.length, 1);
+
+  // Even a sign-in step that never answers ends at the deadline, so the screen can be used again.
+  let expire;
+  Object.assign(c, {setTimeout: (run, ms) => { assert.equal(ms, 90000); expire = run; }, clearTimeout() {}, callHomeControlApi: () => new Promise(() => {})});
+  const pending = assert.rejects(c.callAuthenticatedStudyPhoto_({image: 'x'}), {code: 'STUDY_PHOTO_TIMEOUT'});
+  expire();
+  await pending;
 });

@@ -79,6 +79,7 @@ const context = {
 };
 vm.createContext(context);
 new vm.Script(appSource, { filename: 'app.js' }).runInContext(context);
+context.refreshBuildVersion_ = () => {};
 vm.runInContext('appAuthenticationState = \"active_member\"; activeMembershipContext = { capabilities: [\"home.read\", \"health.self.read\"] }; firebaseAuthService = { getAuthEnvelope: async () => ({ provider: \"firebase\", idToken: \"test-firebase-token\" }) };', context);
 
 function at(value) { return Date.parse(value); }

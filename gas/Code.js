@@ -79,10 +79,27 @@ function doPost(e) {
     if (action === 'studySapuriLearning.get') {
       return studySapuriLearning_(body);
     }
+    if (action.startsWith('studyReward.')) {
+      return studyReward_(body);
+    }
+
+    // kaz-context#777: test-paper photo to the existing private folder. Authenticated POST only.
+    if (action === 'studyPhoto.submit') {
+      return studyPhoto_(body);
+    }
 
     // kaz-context#633: family medicines and lab results. Authenticated POST only.
     if (action === 'familyHealth.get') {
       return familyHealth_(body);
+    }
+
+    if (action === 'familyWorks.list' || action === 'familyWorks.get') {
+      return familyWorks_(body);
+    }
+
+    // kaz-context#768: page permission check for the shared finance pages.
+    if (action === 'finance.access') {
+      return financeAccess_(body);
     }
 
     if (action === 'auth.config.get') {
@@ -96,6 +113,14 @@ function doPost(e) {
 
     if (action === 'auth.session.resolve') {
       return authSessionResolve_(body, transportTrace);
+    }
+
+    if (action === 'home.pins.save') {
+      return homePinsSave_(body);
+    }
+
+    if (action === 'members.access.list' || action === 'members.access.save') {
+      return memberAccessAction_(body, action);
     }
 
     if (action === 'auth.session.invalidate') {

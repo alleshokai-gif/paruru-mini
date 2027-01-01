@@ -153,6 +153,13 @@ test("concurrent duplicate IDs send once and keep the originally stored event", 
   assert.equal((await f.list()).json.items[0].occurred_at, TEST_DATE);
 });
 
+test("home events are urgent and expire quickly; other categories keep the default", async () => {
+  const f = fixture();
+  await f.subscribe();
+  await f.ingest(event({ category: "home", status: "info" }));
+  assert.deepEqual(f.sends[0].pushOptions, { TTL: 600, urgency: "high" });
+});
+
 test("a failed index write can be repaired without resending the event", async () => {
   const store = makeStore();
   const create = store.create;
