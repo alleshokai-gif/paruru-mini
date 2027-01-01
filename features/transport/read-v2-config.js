@@ -30,6 +30,7 @@
       aiEngine: 'DIRECT_V2',
       aiObservation: 'DIRECT_V2',
       overview: 'DIRECT_V2',
+      routines: 'DIRECT_V2',
       autonomousWork: 'DIRECT_V2', autonomousReview: 'DIRECT_V2'
     })
   });

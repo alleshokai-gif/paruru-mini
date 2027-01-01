@@ -210,6 +210,7 @@
     if (dialog.open) dialog.close();
     dialog.replaceChildren();
     clearFeverRoom();
+    photo?.reset();
     currentScreen = '';
   }
 
@@ -268,7 +269,7 @@
     quit.setAttribute('aria-label', 'とじる');
     header.append(back ? button('もどる', back) : make('span'), heading, quit);
     const body = make('div', 'dsg-screen');
-    if (data?.trial) body.append(note('管理者の試し解きです。本人の記録には入りません。'));
+    if (data?.trial && screen !== 'photo') body.append(note('管理者の試し解きです。本人の記録には入りません。'));
     if (notice) {
       const banner = note(notice);
       banner.setAttribute('role', 'status');
@@ -342,7 +343,8 @@
 
   function watchDay(learnerAction = false) {
     clearTimeout(dayAlarm);
-    if (!dialog.open || document.hidden || busy) return;
+    // Photos being submitted are never replaced by a new quest; the tower catches up on return.
+    if (!dialog.open || document.hidden || busy || currentScreen === 'photo') return;
     const now = Date.now();
     const point = refreshPoint(refreshWindow, now);
     const fever = data?.badges?.fever;
@@ -745,8 +747,10 @@
       const crest = button('紋章', badgesRoom);
       crest.classList.add('dsg-fever-crest');
       paintCrest(crest);
-      if (data.schedule) crest.classList.add('dsg-full-row');
-      actions.append(crest, ...(data.schedule ? [] : [chatLink()]));
+      const chat = data.schedule ? null : chatLink();
+      if (photo && chat) chat.classList.add('dsg-full-row');
+      if (!photo && !chat) crest.classList.add('dsg-full-row');
+      actions.append(crest, ...(photo ? [photo.entry()] : []), ...(chat ? [chat] : []));
       dock.append(actions);
       body.append(dock);
     });
@@ -1477,6 +1481,12 @@
     }
     return art;
   }
+
+  const photo = root.PALURUStudyPhoto?.create({
+    show, home, button, text, note, section, svg, path, circle, setBusy, trial: () => data?.trial === true,
+    status(value) { feedback.className = 'dsg-photo-progress'; feedback.textContent = value; },
+    error(value) { feedback.className = 'dsg-error'; feedback.textContent = value; },
+  });
 
   root.PALURUStudyGame = Object.freeze(Object.assign(api, { open, hide, reset, resize, visibility }));
 })(globalThis);

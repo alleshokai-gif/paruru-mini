@@ -1213,6 +1213,7 @@ const activateMembershipContext_ = function(membershipContext) {
       kazOsAiObservationApi: callAuthenticatedKazOsAiObservation_,
       kazOsAiProgressStatusApi: callAuthenticatedKazOsAiProgressStatus_,
       kazOsOverviewApi: callAuthenticatedKazOsOverview_,
+      aiRoutinesApi: callAuthenticatedAiRoutines_,
       kazOsAutonomousWorkApi: callAuthenticatedKazOsAutonomousWork_,
       kazOsAutonomousReviewApi: callAuthenticatedKazOsAutonomousReview_,
       kazOsInboxAnswerApi: callAuthenticatedKazOsInboxAnswer_,
@@ -1226,6 +1227,7 @@ const activateMembershipContext_ = function(membershipContext) {
       familyHealthApi: callAuthenticatedFamilyHealth_,
       familyWorksApi: callAuthenticatedFamilyWorks_,
       dailyStudyApi: callAuthenticatedDailyStudy_,
+      studyPhotoApi: callAuthenticatedStudyPhoto_,
       shoppingApi: callAuthenticatedShopping_,
       nurseOkanCommentApi: callNurseOkanComment_,
       petHealthApi: callAuthenticatedPetHealth_,
@@ -1260,7 +1262,7 @@ const activateMembershipContext_ = function(membershipContext) {
   if (globalThis.location?.hash === "#location-history" && isViewAllowed_("location-history")) activeView = "location-history";
   if (globalThis.PALURUFinance?.isFinanceHash(globalThis.location?.hash) && isViewAllowed_("finance")) activeView = "finance";
   const featureHash = globalThis.location?.hash?.slice(1);
-  if (["member-access", "bus", "nurse-okan", "popio-health"].includes(featureHash) && isViewAllowed_(featureHash)) activeView = featureHash;
+  if (["member-access", "ai-routines", "bus", "nurse-okan", "popio-health"].includes(featureHash) && isViewAllowed_(featureHash)) activeView = featureHash;
   if (globalThis.PALURUNotifications?.isLaunchTarget() && isViewAllowed_("notifications")) activeView = "notifications";
   const initialViewLoad = switchView(activeView);
   void scheduleAuthenticatedBackgroundReads_(membershipContext, initialViewLoad);
@@ -2109,7 +2111,7 @@ async function switchView(viewName) {
   if (resolvedView !== "match-videos") document.dispatchEvent(new CustomEvent("match-videos:closed"));
   if (resolvedView !== "family-works") document.dispatchEvent(new CustomEvent("family-works:closed"));
   if (resolvedView !== "finance") document.dispatchEvent(new CustomEvent("finance:closed"));
-  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "study-reward", "family-health", "family-works", "daily-study", "notifications", "member-access", "bus", "nurse-okan", "popio-health"];
+  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "study-reward", "family-health", "family-works", "daily-study", "notifications", "member-access", "ai-routines", "bus", "nurse-okan", "popio-health"];
   const currentHash = globalThis.location?.hash?.slice(1);
   if (standaloneHashes.includes(resolvedView) || standaloneHashes.includes(currentHash)
       || (resolvedView !== "finance" && globalThis.PALURUFinance?.isFinanceHash(globalThis.location?.hash))
@@ -2155,6 +2157,11 @@ async function switchView(viewName) {
   if (resolvedView === "member-access") {
     window.scrollTo({top: 0, behavior: "instant"});
     document.dispatchEvent(new CustomEvent("paruru:member-access-opened"));
+    return;
+  }
+  if (resolvedView === "ai-routines") {
+    window.scrollTo({top: 0, behavior: "instant"});
+    document.dispatchEvent(new CustomEvent("paruru:ai-routines-opened"));
     return;
   }
   if (resolvedView === "match-videos") {
@@ -5802,6 +5809,7 @@ function isViewAllowed_(viewName) {
     && (["admin", "guardian", "self_record"].includes(activeMembershipContext?.role)
       || (activeMembershipContext?.role === "" && activeMembershipContext.features?.[feature] === true));
   if (viewName === "kaz-os" && activeMembershipContext?.role !== "admin") return false;
+  if (viewName === "ai-routines") return activeMembershipContext?.role === "admin" && isViewAllowed_("kaz-os");
   // Learner, administrator and granted viewers; the server decides again on every request.
   if (viewName === "daily-study") return isViewAllowed_("home") && (activeMembershipContext?.role === "admin"
     || (activeMembershipContext?.role === "self_record" && activeMembershipContext?.memberUserId === "second_son")
@@ -5920,6 +5928,7 @@ async function callDirectKazOsRead_(kind, requestId) {
   if (kind === "context") return client.context();
   if (kind === "aiEngine") return client.aiEngine();
   if (kind === "overview") return client.overview();
+  if (kind === "routines") return client.routines();
   if (kind === 'autonomousWork') return client.autonomousWork();
   throw createHomeControlError("DIRECT_READ_ROUTE_INVALID");
 }
@@ -6185,6 +6194,35 @@ async function callAuthenticatedFamilyWorks_(payload, signal) {
   }
 }
 
+// One photo per POST. The server decides who may submit, whose paper it is and where it goes.
+async function callAuthenticatedStudyPhoto_(payload, signal) {
+  const { role, memberUserId } = activeMembershipContext || {};
+  if (!isViewAllowed_("daily-study") || (role !== "admin" && !(role === "self_record" && memberUserId === "second_son"))) throw createHomeControlError("FORBIDDEN");
+  const body = { action: "studyPhoto.submit", image: payload.image };
+  if (payload.target !== undefined) body.target = payload.target;
+  if (payload.test !== undefined) body.test = payload.test;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  // The deadline also covers the sign-in step, which cannot be aborted.
+  const deadline = new Promise((_, reject) => {
+    controller.signal.addEventListener("abort", () => reject(createHomeControlError("STUDY_PHOTO_TIMEOUT")), { once: true });
+  });
+  if (signal?.aborted) abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 90000);
+  try {
+    const data = await Promise.race([callHomeControlApi(body, { signal: controller.signal }), deadline]);
+    if (activeMembershipContext?.memberUserId !== memberUserId || !isViewAllowed_("daily-study")) throw createHomeControlError("UNAUTHENTICATED");
+    return data;
+  } catch (error) {
+    if (controller.signal.aborted) throw createHomeControlError("STUDY_PHOTO_TIMEOUT");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+}
+
 async function callAuthenticatedDailyStudy_(payload) {
   if (!isViewAllowed_("daily-study") || !firebaseAuthService) throw createHomeControlError("FORBIDDEN");
   const { role, memberUserId } = activeMembershipContext;
@@ -6362,6 +6400,10 @@ async function callAuthenticatedKazOsOverview_() {
   if(!isViewAllowed_('kaz-os')||activeMembershipContext?.role!=='admin'
     ||selectedKazOsReadTransport_('overview')!=='DIRECT_V2')throw createHomeControlError('FORBIDDEN');
   return callDirectKazOsRead_('overview');
+}
+async function callAuthenticatedAiRoutines_() {
+  if (!isViewAllowed_("ai-routines") || selectedKazOsReadTransport_("routines") !== "DIRECT_V2") throw createHomeControlError("FORBIDDEN");
+  return callDirectKazOsRead_("routines");
 }
 async function callAuthenticatedKazOsAutonomousWork_() {
   if(!isViewAllowed_('kaz-os')||activeMembershipContext?.role!=='admin'
