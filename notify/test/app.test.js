@@ -59,6 +59,7 @@ function fixture(options = {}) {
   const sends = [];
   const logs = [];
   const handle = createApp({
+    now: options.now,
     store, ownerEmail: OWNER, ingestToken: INGEST, allowedOrigins: [ORIGIN], vapidPublicKey: "fixture-public",
     verifyFirebase: async (token) => {
       if (token === "invalid") throw new Error("verifier details");
@@ -153,11 +154,24 @@ test("concurrent duplicate IDs send once and keep the originally stored event", 
   assert.equal((await f.list()).json.items[0].occurred_at, TEST_DATE);
 });
 
-test("home events are urgent and expire quickly; other categories keep the default", async () => {
-  const f = fixture();
+test("home pushes expire 10 minutes after the event, however late they are sent", async () => {
+  const at = Date.parse(TEST_DATE);
+  for (const [ageMs, TTL] of [[0, 600], [2_500, 597], [599_000, 1], [599_500, null], [3_600_000, null], [-3_600_000, 600]]) {
+    const f = fixture({ now: () => at + ageMs });
+    await f.subscribe();
+    const { json } = await f.ingest(event({ category: "home", status: "info" }));
+    assert.deepEqual(f.sends.map(({ pushOptions }) => pushOptions), TTL === null ? [] : [{ TTL, urgency: "high" }], String(ageMs));
+    assert.deepEqual([json.ok, json.delivered, json.failed], [true, TTL === null ? 0 : 1, 0]);
+    assert.equal((await f.list()).json.items.length, 1);
+  }
+});
+
+test("old events of other categories and invalid times keep their existing handling", async () => {
+  const f = fixture({ now: () => Date.parse(TEST_DATE) + 3_600_000 });
   await f.subscribe();
-  await f.ingest(event({ category: "home", status: "info" }));
-  assert.deepEqual(f.sends[0].pushOptions, { TTL: 600, urgency: "high" });
+  assert.equal((await f.ingest(event({ category: "home", occurred_at: "2026-12-24 09:00" }))).statusCode, 400);
+  await f.ingest(event());
+  assert.deepEqual(f.sends.map(({ pushOptions }) => pushOptions), [{ TTL: 86400, urgency: "normal" }]);
 });
 
 test("a failed index write can be repaired without resending the event", async () => {
