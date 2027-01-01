@@ -47,6 +47,12 @@
   const flatten = data => data.owners.flatMap(owner => owner.routines.map(row => ({ ...row, ai: owner.label, owner: owner.owner })));
   const byTime = (a, b) => (a.time || '99').localeCompare(b.time || '99') || a.title.localeCompare(b.title, 'ja');
 
+  // "win:Task" → "Task（家のPC）"
+  function place(name) {
+    const [, kind, rest] = /^(win|gcs|codex):(.+)$/.exec(name) || [];
+    return kind ? `${rest}（${{ win: '家のPC', gcs: 'クラウド', codex: 'コデオ' }[kind]}）` : name;
+  }
+
   function search(data, query) {
     const words = fold(query).split(/\s+/).filter(Boolean);
     return flatten(data).filter(row => {
@@ -71,7 +77,7 @@
     const old = rows.filter(row => row.state === 'active' && now - Date.parse(row.confirmed_at) > CONFIRM_DAYS * DAY);
     if (old.length) lines.push({ text: `1か月以上、確認していない ${old.length}件`, names: named(old) });
     const drift = data.drift;
-    if (drift?.unregistered.length) lines.push({ text: `動いているのに未登録 ${drift.unregistered.length}件`, names: drift.unregistered });
+    if (drift?.unregistered.length) lines.push({ text: `動いているのに未登録 ${drift.unregistered.length}件`, names: drift.unregistered.map(place) });
     if (drift?.missing.length) lines.push({ text: `登録にあるのに見つからない ${drift.missing.length}件`, names: drift.missing.map(row => row.title) });
     return lines;
   }

@@ -57,11 +57,12 @@ test('the check list names gaps, old confirmations and drift without claiming ze
   const { checks } = pure();
   const data = sample({ kurando: [row('a', '古い', { confirmed_at: '2026-11-30T00:00:00Z' }), row('b', '新しい')],
     pururu: [row('c', '未定', { state: 'unset' }), row('d', '終了', { state: 'retired' })] },
-  { drift: { checked_at: '2027-01-04T00:00:00Z', unregistered: ['T1', 'T2'], missing: [{ owner: 'kurando', id: 'a', title: '古い' }], unchecked: [] } });
+  { drift: { checked_at: '2027-01-04T00:00:00Z', unregistered: ['win:T1', 'gcs:sample/T2'], missing: [{ owner: 'kurando', id: 'a', title: '古い' }], unchecked: [] } });
   data.owners[3].broken = true;
   assert.deepEqual(plain(checks(data, NOW)).map(line => line.text), ['ぷるる 登録 1/15件', 'コデオ 登録を読めません',
     '未登録：ちぃ兄、くろべー、つな吉、ミューズ、オルモリ', '必要だが未設定 1件', '1か月以上、確認していない 1件',
     '動いているのに未登録 2件', '登録にあるのに見つからない 1件']);
+  assert.deepEqual(plain(checks(data, NOW)[5].names), ['T1（家のPC）', 'sample/T2（クラウド）']);
 });
 
 test('only GitHub sources become links', () => {
