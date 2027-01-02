@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20270102-gardener-cards-v31");
+importScripts("./build.js?v=v20270102-gardener-cards-v34");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
