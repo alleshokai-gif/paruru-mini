@@ -31,10 +31,12 @@ test('the contract is strict', () => {
   const { validate } = pure();
   const good = sample({ kurando: [row('a', '見本')] });
   assert.equal(validate(good), good);
+  const yearly = sample({ chiinii: [row('a', '見本', { frequency: 'yearly', when: '毎年 4/20 9:00' })] });
+  assert.equal(validate(yearly), yearly);
   const bad = [value => { value.schema_version = 'x'; }, value => { value.owners = []; }, value => { value.owners[1].owner = 'pururu'; },
     value => { delete value.owners[1].owner; }, value => { value.owners[1] = null; },
     value => { value.fetched_at = null; }, value => { value.owners[2].routines[0].state = 'other'; },
-    value => { value.owners[2].routines[0].frequency = 'yearly'; }, value => { value.owners[2].routines[0].time = '25:00'; },
+    value => { value.owners[2].routines[0].frequency = 'hourly'; }, value => { value.owners[2].routines[0].time = '25:00'; },
     value => { value.owners[2].routines[0].notify = null; }, value => { value.owners[0].declared = -1; }, value => { delete value.drift; },
     value => { value.owners[2].routines[0].state = ['retired']; }, value => { value.owners[2].routines[0].time = ['07:00']; },
     value => { delete value.owners[2].updated_at; }];

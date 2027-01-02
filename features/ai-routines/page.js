@@ -4,6 +4,7 @@
   // kaz-context#802: every AI's registered recurring work, read only.
   const GROUPS = [
     ['毎日', ['daily']], ['毎週', ['weekly']], ['毎月・数か月ごと', ['monthly', 'quarterly']],
+    ['毎年', ['yearly']],
     ['くり返し・随時', ['interval', 'event']],
   ];
   const FREQUENCIES = GROUPS.flatMap(group => group[1]);

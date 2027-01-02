@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20270102-ai-routines-roster-v32");
+importScripts("./build.js?v=v20270102-ai-routines-yearly-v34");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
