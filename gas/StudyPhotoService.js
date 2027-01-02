@@ -11,21 +11,41 @@ const STUDY_PHOTO_ERRORS = ['FORBIDDEN', 'UNAUTHENTICATED', 'INVALID_INPUT', 'IN
   'FILE_TOO_LARGE', 'NOT_CONFIGURED', 'BUSY', 'SERVICE_UNAVAILABLE'];
 
 function studyPhoto_(body) {
+  const started = Date.now();
+  let test = false, ref = '';
   try {
     if (!studySapuriObject_(body) || body.action !== STUDY_PHOTO_ACTION
         || !Object.keys(body).every(key => ['action', 'auth', 'image', 'target', 'test'].includes(key))) {
       throw studySapuriError_('INVALID_INPUT');
     }
     // Authorization completes before the photo is decoded or Drive is touched.
-    const test = studyPhotoAuthorize_(body);
+    test = studyPhotoAuthorize_(body);
     const bytes = studyPhotoBytes_(body.image);
-    const saved = studyPhotoSave_(bytes, test);
+    const digest = studyPhotoDigest_(bytes);
+    ref = digest.slice(0, 8);
+    const saved = studyPhotoSave_(bytes, test, digest);
+    if (test) studyPhotoEvidence_(saved.duplicate ? 'duplicate' : 'saved', ref, started);
     return json_({ success: true, schemaVersion: STUDY_PHOTO_SCHEMA,
       data: { saved: true, duplicate: saved.duplicate, test: test }, error: null, message: 'ok' });
   } catch (error) {
     const code = STUDY_PHOTO_ERRORS.includes(error && error.code) ? error.code : 'SERVICE_UNAVAILABLE';
+    if (test) studyPhotoEvidence_(code, ref, started);
     return json_({ success: false, schemaVersion: STUDY_PHOTO_SCHEMA, data: {}, error: { code: code }, message: 'study photo request failed' });
   }
+}
+
+// One log line per administrator test, so its result can be checked without asking the person who sent
+// it. `saved` means the file was read back and then seen in the trash. No name, file, ID or picture is
+// written, real submissions are never logged, and a logging failure does not change the answer.
+function studyPhotoEvidence_(result, ref, started) {
+  try {
+    UrlFetchApp.fetch('https://logging.googleapis.com/v2/entries:write', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Goog-User-Project': 'paluru-bus' },
+      payload: JSON.stringify({ entries: [{ logName: 'projects/paluru-bus/logs/paluru-study-photo', resource: { type: 'global' },
+        jsonPayload: { event: 'study-photo-test', result: result, ref: ref, ms: Date.now() - started } }] }),
+    });
+  } catch (_) { /* evidence only */ }
 }
 
 // Returns true for an administrator's connection test, false for the learner's real submission.
@@ -82,11 +102,14 @@ function studyPhotoSettle_(file, test) {
   return file.isTrashed() === test;
 }
 
-function studyPhotoSave_(bytes, test) {
+function studyPhotoDigest_(bytes) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes)
+    .map(value => ('0' + (value & 0xff).toString(16)).slice(-2)).join('').slice(0, 24);
+}
+
+function studyPhotoSave_(bytes, test, digest) {
   const folder = studyPhotoFolder_();
   // The name comes from the picture itself, so sending the same picture again finds the first copy.
-  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes)
-    .map(value => ('0' + (value & 0xff).toString(16)).slice(-2)).join('').slice(0, 24);
   const name = (test ? 'テスト用_成績に入れない_' : 'PALURU提出_') + digest + '.jpg';
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) throw studySapuriError_('BUSY');

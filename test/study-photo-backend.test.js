@@ -13,7 +13,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 
 const FOLDER = 'synthetic_photo_folder_01';
 function setup({ actor = learner, folderId = FOLDER } = {}) {
-  const env = { actor, files: [], history: [], driveCalls: 0, locked: false, lockFree: true, canonicalHome: HOME };
+  const env = { actor, files: [], history: [], logs: [], driveCalls: 0, locked: false, lockFree: true, canonicalHome: HOME };
   const folder = (id, name = 'みほん_小テスト写真', access = 'PRIVATE') => ({
     getId: () => id, getName: () => name, isTrashed: () => false, getSharingAccess: () => access,
     getFilesByName(wanted) { assert.ok(env.locked); return iterate(env.files.filter(file => file.name === wanted)); },
@@ -45,6 +45,12 @@ function setup({ actor = learner, folderId = FOLDER } = {}) {
       computeDigest: (algorithm, bytes) => Array.from(new Int8Array(crypto.createHash(algorithm).update(Uint8Array.from(bytes, b => b & 255)).digest())),
       newBlob: (bytes, type, name) => ({ bytes, type, name }),
     },
+    ScriptApp: { getOAuthToken: () => 'synthetic-token' },
+    UrlFetchApp: { fetch(url, options) {
+      assert.equal(url, 'https://logging.googleapis.com/v2/entries:write');
+      if (env.logThrows) throw new Error('private fixture text');
+      env.logs.push(...JSON.parse(options.payload).entries.map(entry => entry.jsonPayload));
+    } },
     LockService: { getScriptLock: () => ({ tryLock: () => env.lockFree && (env.locked = true), releaseLock: () => { env.locked = false; } }) },
     DriveApp: {
       Access: { PRIVATE: 'PRIVATE' },
@@ -131,6 +137,33 @@ test('a test photo is saved, checked and removed, so the folder never offers it 
   assert.equal(stuck.send(jpeg(), trial).data.duplicate, true);
   assert.equal(stuck.files.length, 1);
   assert.equal(stuck.files[0].trashed, true);
+});
+
+test('each administrator test leaves one anonymous log line; real papers and refused callers leave none', () => {
+  const trial = { target: 'second_son', test: true }, env = setup({ actor: admin });
+  env.send(jpeg(), trial);
+  env.send(jpeg(), trial);
+  env.send('@@@@', trial);
+  env.lockFree = false;
+  env.send(jpeg(), trial);
+  assert.deepEqual(env.logs.map(line => line.result), ['saved', 'duplicate', 'INVALID_FILE', 'BUSY']);
+  for (const line of env.logs) {
+    assert.deepEqual(Object.keys(line), ['event', 'result', 'ref', 'ms']);
+    assert.match(line.ref, /^([0-9a-f]{8})?$/);
+  }
+  assert.equal(env.logs[0].ref, env.logs[1].ref);
+
+  const real = setup({ actor: admin });
+  real.send(jpeg(), { target: 'second_son' });
+  const own = setup();
+  own.send();
+  own.send(jpeg(), trial);
+  const stranger = setup({ actor: null });
+  stranger.send(jpeg(), trial);
+  assert.deepEqual([...real.logs, ...own.logs, ...stranger.logs], []);
+
+  const down = Object.assign(setup({ actor: admin }), { logThrows: true });
+  assert.equal(down.send(jpeg(), trial).data.saved, true);
 });
 
 test('only complete JPEG files of a bounded size reach Drive', () => {
