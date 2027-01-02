@@ -2,7 +2,6 @@
   'use strict';
 
   // kaz-context#802: every AI's registered recurring work, read only.
-  const OWNERS = ['pururu', 'chiinii', 'kurando', 'codeo', 'kurobe', 'tsunakichi', 'muse', 'olmori'];
   const GROUPS = [
     ['毎日', ['daily']], ['毎週', ['weekly']], ['毎月・数か月ごと', ['monthly', 'quarterly']],
     ['くり返し・随時', ['interval', 'event']],
@@ -31,7 +30,9 @@
 
   function validate(value) {
     const ok = object(value) && value.schema_version === 'kaz-ai-routines-v1' && time(value.fetched_at)
-      && Array.isArray(value.owners) && value.owners.map(owner => owner?.owner).join() === OWNERS.join()
+      && Array.isArray(value.owners) && value.owners.length > 0
+      && value.owners.every(owner => object(owner) && text(owner.owner) && owner.owner !== '')
+      && new Set(value.owners.map(owner => owner.owner)).size === value.owners.length
       && value.owners.every(owner => text(owner.label) && typeof owner.broken === 'boolean'
         && (owner.updated_at === null || time(owner.updated_at))
         && (owner.declared === null || (Number.isSafeInteger(owner.declared) && owner.declared >= 0))
@@ -39,7 +40,7 @@
       && (value.drift === null || (object(value.drift) && time(value.drift.checked_at)
         && texts(value.drift.unregistered) && texts(value.drift.unchecked)
         && Array.isArray(value.drift.missing) && value.drift.missing.every(row => object(row) && text(row.id) && text(row.title)
-          && OWNERS.includes(row.owner))));
+          && text(row.owner))));
     if (!ok) throw Object.assign(new Error('ROUTINES_CONTRACT_INVALID'),
       { code: 'ROUTINES_CONTRACT_INVALID', transportClassification: 'parse' });
     return value;
