@@ -77,6 +77,7 @@ function createWorld() {
   };
   const context = vm.createContext({
     SpreadsheetApp: { getActiveSpreadsheet: () => spreadsheet, flush() {} },
+    DriveApp: { searchFolders() { control.privateReads++; return { hasNext: () => false }; } },
     LockService: { getScriptLock: () => ({
       waitLock() { assert.equal(control.locked, false); control.locked = true; },
       releaseLock() { assert.equal(control.locked, true); control.locked = false; },
@@ -101,7 +102,7 @@ function createWorld() {
   });
   const files = [
     'HomeMemberPolicy', 'HomeMembershipService', 'FirebaseAuthVerifier', 'HomeIdentityService', 'FeatureAccessService', 'FinanceAccessService',
-    'AuthenticatedActorService', 'PaluruUserAccountService', 'Code', 'HomePinsService', 'HandballMatchVideoService', 'FamilyHealthService',
+    'AuthenticatedActorService', 'PaluruUserAccountService', 'Code', 'HomePinsService', 'HandballMatchVideoService', 'FamilyHealthService', 'FamilyWorksService',
     'HealthGatewayService', 'NurseOkanCommentService', 'PetHealthGatewayService', 'FamilyInboxGatewayService',
   ];
   for (const name of files) vm.runInContext(fs.readFileSync(path.join(root, 'gas', name + '.js'), 'utf8'), context, { filename: name });
