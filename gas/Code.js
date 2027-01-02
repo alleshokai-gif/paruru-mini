@@ -93,6 +93,10 @@ function doPost(e) {
       return familyHealth_(body);
     }
 
+    if (action === 'familyWorks.list' || action === 'familyWorks.get') {
+      return familyWorks_(body);
+    }
+
     // kaz-context#768: page permission check for the shared finance pages.
     if (action === 'finance.access') {
       return financeAccess_(body);

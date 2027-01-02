@@ -1,4 +1,4 @@
-importScripts("./build.js?v=v20270102-ai-routines-roster-v32");
+importScripts("./build.js?v=v20270102-family-works-v33");
 const CACHE_NAME = `paruru-mini-${globalThis.BUILD_ID}`;
 const versioned = (path) => `${path}?v=${globalThis.BUILD_ID}`;
 const DEBUG = false;
@@ -23,6 +23,8 @@ const APP_SHELL_RUNTIME_ASSETS = [
   versioned("features/study-reward/view.css"),
   versioned("features/family-health/page.js"),
   versioned("features/family-health/view.css"),
+  versioned("features/family-works/page.js"),
+  versioned("features/family-works/view.css"),
   versioned("features/finance/page.js"),
   versioned("features/finance/view.css"),
   versioned("features/daily-study/page.js"),

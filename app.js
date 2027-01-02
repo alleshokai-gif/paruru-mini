@@ -1147,6 +1147,7 @@ const refreshMembershipFeatures_ = globalThis.PALURUMembershipRefresh?.create({
   resolve: () => firebaseAuthService?.refreshActor(),
   apply: (context, changed) => {
     Object.assign(activeMembershipContext, context, { features: context.features });
+    if (!isViewAllowed_("family-works")) document.dispatchEvent(new CustomEvent("family-works:access-revoked"));
     if (changed) purgeDeniedFeatureCaches_(context.features);
     applyAllowedViews_();
     applyMembershipCapabilityVisibility_();
@@ -1224,6 +1225,7 @@ const activateMembershipContext_ = function(membershipContext) {
       studySapuriApi: callAuthenticatedStudySapuri_,
       studyRewardApi: callAuthenticatedStudyReward_,
       familyHealthApi: callAuthenticatedFamilyHealth_,
+      familyWorksApi: callAuthenticatedFamilyWorks_,
       dailyStudyApi: callAuthenticatedDailyStudy_,
       studyPhotoApi: callAuthenticatedStudyPhoto_,
       shoppingApi: callAuthenticatedShopping_,
@@ -1254,6 +1256,7 @@ const activateMembershipContext_ = function(membershipContext) {
   if (globalThis.location?.hash === "#study-sapuri" && isViewAllowed_("study-sapuri")) activeView = "study-sapuri";
   if (globalThis.location?.hash === "#study-reward" && isViewAllowed_("study-reward")) activeView = "study-reward";
   if (globalThis.location?.hash === "#family-health" && isViewAllowed_("family-health")) activeView = "family-health";
+  if (globalThis.location?.hash === "#family-works" && isViewAllowed_("family-works")) activeView = "family-works";
   if (globalThis.location?.hash === "#daily-study" && isViewAllowed_("daily-study")) activeView = "daily-study";
   if (globalThis.location?.hash === "#shopping" && isViewAllowed_("shopping")) activeView = "shopping";
   if (globalThis.location?.hash === "#location-history" && isViewAllowed_("location-history")) activeView = "location-history";
@@ -2106,8 +2109,9 @@ async function switchView(viewName) {
   activeView = resolvedView;
   globalThis.PALURUNotifications?.setActive(resolvedView === "notifications");
   if (resolvedView !== "match-videos") document.dispatchEvent(new CustomEvent("match-videos:closed"));
+  if (resolvedView !== "family-works") document.dispatchEvent(new CustomEvent("family-works:closed"));
   if (resolvedView !== "finance") document.dispatchEvent(new CustomEvent("finance:closed"));
-  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "study-reward", "family-health", "daily-study", "notifications", "member-access", "ai-routines", "bus", "nurse-okan", "popio-health"];
+  const standaloneHashes = ["family-schedules", "shopping", "location-history", "match-videos", "study-sapuri", "study-reward", "family-health", "family-works", "daily-study", "notifications", "member-access", "ai-routines", "bus", "nurse-okan", "popio-health"];
   const currentHash = globalThis.location?.hash?.slice(1);
   if (standaloneHashes.includes(resolvedView) || standaloneHashes.includes(currentHash)
       || (resolvedView !== "finance" && globalThis.PALURUFinance?.isFinanceHash(globalThis.location?.hash))
@@ -2188,11 +2192,12 @@ async function switchView(viewName) {
     window.scrollTo({top:0,behavior:"instant"});
     return;
   }
-  if (resolvedView === "family-health") {
+  if (resolvedView === "family-health" || resolvedView === "family-works") {
     const pending = [];
-    document.dispatchEvent(new CustomEvent("family-health:opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
+    document.dispatchEvent(new CustomEvent(resolvedView + ":opened", {detail:{waitUntil(promise){pending.push(promise);}}}));
+    if (resolvedView === "family-works") window.scrollTo({top:0,behavior:"instant"});
     await Promise.allSettled(pending);
-    window.scrollTo({top:0,behavior:"instant"});
+    if (resolvedView === "family-health") window.scrollTo({top:0,behavior:"instant"});
     return;
   }
   if (resolvedView === "family-schedules") {
@@ -2788,7 +2793,7 @@ async function callHomeControlApi(payload, options = {}) {
       transportClassification: String(cause?.name || "") === "AbortError" ? "timeout" : "network",
     });
   }
-  const featureCall = /^(?:health\.|pet\.health\.|familyInbox\.|familyHealth\.|nurseOkanComment$|(?:list|get)HandballMatchVideo)/.test(String(payload?.action || ""));
+  const featureCall = /^(?:health\.|pet\.health\.|familyInbox\.|familyHealth\.|familyWorks\.|nurseOkanComment$|(?:list|get)HandballMatchVideo)/.test(String(payload?.action || ""));
   if (!response.ok) {
     const errorResponse = await readHomeControlErrorResponse_(response);
     const forbidden = featureCall && errorResponse?.error?.code === "FORBIDDEN";
@@ -5798,9 +5803,11 @@ function isViewAllowed_(viewName) {
   if (activeMembershipContext?.features?.[feature] === false) return false;
   if (viewName === "notifications") return isViewAllowed_("home");
   if (viewName === "location-history" || viewName === "member-access") return activeMembershipContext?.role === "admin" && isViewAllowed_("settings");
-  if (viewName === "family-schedules" || viewName === "shopping" || viewName === "match-videos" || viewName === "family-health") return isViewAllowed_("home")
+  if (viewName === "family-health" || viewName === "family-works") return isViewAllowed_("home")
+    && ["admin", "guardian", "self_record"].includes(activeMembershipContext?.role);
+  if (viewName === "family-schedules" || viewName === "shopping" || viewName === "match-videos") return isViewAllowed_("home")
     && (["admin", "guardian", "self_record"].includes(activeMembershipContext?.role)
-      || (viewName !== "family-health" && activeMembershipContext?.role === "" && activeMembershipContext.features?.[feature] === true));
+      || (activeMembershipContext?.role === "" && activeMembershipContext.features?.[feature] === true));
   if (viewName === "kaz-os" && activeMembershipContext?.role !== "admin") return false;
   if (viewName === "ai-routines") return activeMembershipContext?.role === "admin" && isViewAllowed_("kaz-os");
   // Learner, administrator and granted viewers; the server decides again on every request.
@@ -6166,6 +6173,25 @@ async function callAuthenticatedFamilyHealth_() {
     if (controller.signal.aborted) throw createHomeControlError("FAMILY_HEALTH_TIMEOUT");
     throw error;
   } finally { clearTimeout(timer); }
+}
+
+async function callAuthenticatedFamilyWorks_(payload, signal) {
+  if (appAuthenticationState !== "active_member") throw createHomeControlError("UNAUTHENTICATED");
+  if (!isViewAllowed_("family-works")) throw createHomeControlError("FORBIDDEN");
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 45000);
+  try {
+    return await callHomeControlApi(payload, { signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted) throw createHomeControlError("FAMILY_WORKS_TIMEOUT");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
 }
 
 // One photo per POST. The server decides who may submit, whose paper it is and where it goes.
