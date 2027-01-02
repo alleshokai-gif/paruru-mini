@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const LABELS = { pururu: 'ぷるる', chiinii: 'ちぃ兄', kurando: '蔵人', codeo: 'コデオ', kurobe: 'くろべー',
-  tsunakichi: 'つな吉', muse: 'ミューズ', olmori: 'オルモリ' };
+  tsunakichi: 'つな吉', olmori: 'オルモリ' };
 const NOW = Date.parse('2027-01-05T00:00:00Z');
 
 function pure() {
@@ -31,7 +31,8 @@ test('the contract is strict', () => {
   const { validate } = pure();
   const good = sample({ kurando: [row('a', '見本')] });
   assert.equal(validate(good), good);
-  const bad = [value => { value.schema_version = 'x'; }, value => { value.owners.pop(); }, value => { value.owners.reverse(); },
+  const bad = [value => { value.schema_version = 'x'; }, value => { value.owners = []; }, value => { value.owners[1].owner = 'pururu'; },
+    value => { delete value.owners[1].owner; }, value => { value.owners[1] = null; },
     value => { value.fetched_at = null; }, value => { value.owners[2].routines[0].state = 'other'; },
     value => { value.owners[2].routines[0].frequency = 'yearly'; }, value => { value.owners[2].routines[0].time = '25:00'; },
     value => { value.owners[2].routines[0].notify = null; }, value => { value.owners[0].declared = -1; }, value => { delete value.drift; },
@@ -42,6 +43,17 @@ test('the contract is strict', () => {
     change(value);
     assert.throws(() => validate(value), error => error.code === 'ROUTINES_CONTRACT_INVALID');
   }
+});
+
+test('the server decides the roster, so adding or removing an AI keeps the page working', () => {
+  const { validate, checks } = pure();
+  const more = sample();
+  more.owners.push({ owner: 'newcomer', label: '見本の新人', declared: null, updated_at: null, broken: false, routines: [] });
+  assert.equal(validate(more), more);
+  assert.match(checks(more, NOW)[1].text, /見本の新人/);
+  const fewer = sample({}, { drift: { checked_at: '2027-01-04T00:00:00Z', unregistered: [], unchecked: [], missing: [{ owner: 'gone', id: 'a', title: '前の仕事' }] } });
+  fewer.owners.pop();
+  assert.equal(validate(fewer), fewer);
 });
 
 test('search covers folded and retired work, width and every word', () => {
@@ -62,7 +74,7 @@ test('the check list names gaps, old confirmations and drift without claiming ze
   { drift: { checked_at: '2027-01-04T00:00:00Z', unregistered: ['win:T1', 'gcs:sample/T2'], missing: [{ owner: 'kurando', id: 'a', title: '古い' }], unchecked: [] } });
   data.owners[3].broken = true;
   assert.deepEqual(plain(checks(data, NOW)).map(line => line.text), ['ぷるる 登録 1/15件', 'コデオ 登録を読めません',
-    '未登録：ちぃ兄、くろべー、つな吉、ミューズ、オルモリ', '必要だが未設定 1件', '1か月以上、確認していない 1件',
+    '未登録：ちぃ兄、くろべー、つな吉、オルモリ', '必要だが未設定 1件', '1か月以上、確認していない 1件',
     '動いているのに未登録 2件', '登録にあるのに見つからない 1件']);
   assert.deepEqual(plain(checks(data, NOW)[5].names), ['T1（家のPC）', 'sample/T2（クラウド）']);
 });
@@ -154,7 +166,7 @@ test('the read goes to the v3 host with the strict validator', async () => {
     getAuthEnvelope: async () => ({ provider: 'firebase', idToken: 'sample' }),
     fetchImpl: async url => { calls.push(url); return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }); },
   });
-  assert.equal((await client.routines()).owners.length, 8);
+  assert.equal((await client.routines()).owners.length, 7);
   assert.equal(calls[0], 'https://v3.example.invalid/v2/read/routines');
   body = { ...body, owners: [] };
   await assert.rejects(client.routines(), error => error.code === 'ROUTINES_CONTRACT_INVALID');
