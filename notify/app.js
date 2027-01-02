@@ -6,6 +6,8 @@ import {
 
 const MAX_BODY_BYTES = 16 * 1024;
 const DEFAULT_LIMIT = 30;
+const DEFAULT_TTL_SECONDS = 86400;
+const HOME_FRESH_SECONDS = 600;
 const EVENT_ORDER_PREFIX = "event-order/";
 const INVERSE_TIME_BASE = 8_640_000_000_000_000;
 const eventKey = (id) => "events/" + id + ".json";
@@ -93,7 +95,7 @@ async function deliver(store, sendPush, key, payload, options, logSkippedEndpoin
 
 export function createApp({
   store, sendPush, verifyFirebase, ownerEmail, ingestToken, vapidPublicKey, allowedOrigins,
-  log = (entry) => console.log(JSON.stringify(entry)),
+  log = (entry) => console.log(JSON.stringify(entry)), now = Date.now,
 }) {
   const resolveMember = createMemberResolver(ownerEmail);
   const origins = new Set(allowedOrigins);
@@ -109,10 +111,15 @@ export function createApp({
     const result = { ok: true, event_id, duplicate: !created, delivered: 0, failed: 0, removed: 0 };
     if (created) {
       const payload = JSON.stringify({ event_id, title, body, url, category, status, tag: event_id });
-      // Home events (arrival/exit) are only useful right away: wake the device, and drop them after 10 minutes.
       const home = category === "home";
-      const options = { TTL: home ? 600 : 86400, urgency: home || ["failed", "needs_approval"].includes(status) ? "high" : "normal" };
-      const keys = await store.list(subscriptionPrefix(event.target.member));
+      const urgency = home || ["failed", "needs_approval"].includes(status) ? "high" : "normal";
+      const subscriptions = await store.list(subscriptionPrefix(event.target.member));
+      // Home events (arrival/exit) expire 10 minutes after they happened, not after this send.
+      const TTL = home
+        ? Math.min(HOME_FRESH_SECONDS, Math.floor(HOME_FRESH_SECONDS - (now() - Date.parse(event.occurred_at)) / 1000))
+        : DEFAULT_TTL_SECONDS;
+      const options = { TTL, urgency };
+      const keys = TTL >= 1 ? subscriptions : [];
       const logSkippedEndpoint = () => log({ correlationId, status: "push_endpoint_skipped" });
       const attempts = (await Promise.all(keys.map((key) =>
         deliver(store, sendPush, key, payload, options, logSkippedEndpoint)))).filter(Boolean);
